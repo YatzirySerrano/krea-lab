@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
+use App\Support\Listas;
+use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,10 +41,31 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
-            'auth' => [
-                'user' => $request->user(),
-            ],
+            'auth' => fn (): array => $this->datosAutorizacion($request->user()),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * Permisos efectivos para mostrar u ocultar navegación. El backend vuelve a autorizar cada acción.
+     *
+     * @return array{user: User|null, permisos: list<string>, roles: list<string>, accesoErp: bool}
+     */
+    private function datosAutorizacion(?User $usuario): array
+    {
+        if ($usuario === null) {
+            return ['user' => null, 'permisos' => [], 'roles' => [], 'accesoErp' => false];
+        }
+
+        $permisos = $usuario->esSuperadministrador()
+            ? CatalogoPermisos::nombres()
+            : Listas::cadenas($usuario->getAllPermissions()->pluck('name'));
+
+        return [
+            'user' => $usuario,
+            'permisos' => $usuario->activo ? $permisos : [],
+            'roles' => Listas::cadenas($usuario->getRoleNames()),
+            'accesoErp' => $usuario->tieneAccesoErp(),
         ];
     }
 }

@@ -2,24 +2,18 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Ejecuta únicamente la configuración esencial. No crea usuarios ni datos comerciales.
+ *
+ * El primer superadministrador se crea con `php artisan krea:crear-superadministrador`.
+ * Los datos de demostración, cuando existan, se cargarán solo de forma explícita en entornos locales.
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $this->call(PermisosYRolesSeeder::class);
     }
 }

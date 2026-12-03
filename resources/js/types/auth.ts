@@ -12,6 +12,9 @@ export type User = {
 
 export type Auth = {
     user: User;
+    permisos: string[];
+    roles: string[];
+    accesoErp: boolean;
 };
 
 export type Passkey = {

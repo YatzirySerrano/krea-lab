@@ -57,4 +57,22 @@ class UserFactory extends Factory
             'two_factor_confirmed_at' => now(),
         ]);
     }
+
+    /**
+     * Usuario desactivado.
+     */
+    public function inactivo(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'activo' => false,
+        ]);
+    }
+
+    /**
+     * Personal interno con 2FA confirmada y el rol indicado (requiere el catálogo sembrado).
+     */
+    public function conRol(string $rol): static
+    {
+        return $this->withTwoFactor()->afterCreating(fn (User $user) => $user->assignRole($rol));
+    }
 }
