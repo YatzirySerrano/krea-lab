@@ -35,6 +35,19 @@ final class DefinicionesConfiguracion
                     'horario_atencion' => ['etiqueta' => 'Horario de atención', 'reglas' => ['nullable', 'string', 'max:300']],
                 ],
             ],
+            'auditoria' => [
+                'etiqueta' => 'Retención de auditoría',
+                'permiso_consultar' => 'seguridad.auditoria.consultar',
+                'permiso_editar' => 'seguridad.auditoria.configurar_retencion',
+                'campos' => [
+                    'retencion_meses' => [
+                        'etiqueta' => 'Meses de retención',
+                        'reglas' => ['nullable', 'integer', 'min:24', 'max:240'],
+                        'ayuda' => 'Vacío = conservar indefinidamente. Mínimo 24 meses. El sistema no elimina registros automáticamente: '
+                            .'una depuración futura exigirá exportar y resguardar la evidencia antes de ejecutarse.',
+                    ],
+                ],
+            ],
         ];
     }
 

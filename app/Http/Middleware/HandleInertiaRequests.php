@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\Configuracion\ServicioConfiguracion;
 use App\Support\Listas;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Http\Request;
@@ -42,6 +43,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => fn (): array => $this->datosAutorizacion($request->user()),
+            'empresa' => fn (): array => $this->datosPublicosEmpresa(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
@@ -66,6 +68,24 @@ class HandleInertiaRequests extends Middleware
             'permisos' => $usuario->activo ? $permisos : [],
             'roles' => Listas::cadenas($usuario->getRoleNames()),
             'accesoErp' => $usuario->tieneAccesoErp(),
+        ];
+    }
+
+    /**
+     * Datos de contacto públicos configurados en el ERP (nunca datos fiscales ni sensibles).
+     *
+     * @return array{nombre: string, telefono: string|null, correo: string|null, horario: string|null}
+     */
+    private function datosPublicosEmpresa(): array
+    {
+        $empresa = app(ServicioConfiguracion::class)->grupo('empresa');
+        $nombre = config('app.name');
+
+        return [
+            'nombre' => $empresa['nombre_comercial'] ?? (is_string($nombre) ? $nombre : 'KREA LAB'),
+            'telefono' => $empresa['telefono'],
+            'correo' => $empresa['correo_contacto'],
+            'horario' => $empresa['horario_atencion'],
         ];
     }
 }

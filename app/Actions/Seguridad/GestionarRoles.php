@@ -3,6 +3,7 @@
 namespace App\Actions\Seguridad;
 
 use App\Models\Rol;
+use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Support\Listas;
 use App\Support\Permisos\CatalogoPermisos;
@@ -16,13 +17,18 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class GestionarRoles
 {
-    public function __construct(private readonly RegistradorAuditoria $auditoria) {}
+    public function __construct(
+        private readonly RegistradorAuditoria $auditoria,
+        private readonly PrevenirEscalacionPrivilegios $escalacion,
+    ) {}
 
     /**
      * @param  array{etiqueta: string, descripcion?: string|null, permisos: list<string>}  $datos
      */
-    public function crear(array $datos): Rol
+    public function crear(array $datos, User $actor): Rol
     {
+        $this->escalacion->asegurarPuedeOtorgarPermisos($actor, $this->filtrarCatalogo($datos['permisos']));
+
         return DB::transaction(function () use ($datos): Rol {
             $rol = Rol::query()->create([
                 'name' => $this->nombreUnico($datos['etiqueta']),
@@ -52,9 +58,13 @@ class GestionarRoles
     /**
      * @param  array{etiqueta: string, descripcion?: string|null, permisos: list<string>}  $datos
      */
-    public function actualizar(Rol $rol, array $datos): Rol
+    public function actualizar(Rol $rol, array $datos, User $actor): Rol
     {
         $this->asegurarEditable($rol);
+        $this->escalacion->asegurarPuedeOtorgarPermisos(
+            $actor,
+            array_values(array_diff($this->filtrarCatalogo($datos['permisos']), $this->nombresPermisos($rol))),
+        );
 
         return DB::transaction(function () use ($rol, $datos): Rol {
             $anteriores = [
@@ -91,7 +101,7 @@ class GestionarRoles
         });
     }
 
-    public function duplicar(Rol $original): Rol
+    public function duplicar(Rol $original, User $actor): Rol
     {
         $permisos = $original->esSuperadministrador() ? CatalogoPermisos::nombres() : $this->nombresPermisos($original);
 
@@ -99,7 +109,7 @@ class GestionarRoles
             'etiqueta' => 'Copia de '.$original->etiquetaVisible(),
             'descripcion' => $original->descripcion,
             'permisos' => $permisos,
-        ]);
+        ], $actor);
     }
 
     public function eliminar(Rol $rol): void

@@ -60,7 +60,7 @@ class ServicioConfiguracion
     /**
      * Guarda los valores validados de un grupo y audita únicamente lo que cambió.
      *
-     * @param  array<string, string|null>  $valores
+     * @param  array<string, scalar|null>  $valores
      */
     public function guardar(string $grupo, array $valores, User $actor): void
     {
@@ -77,7 +77,7 @@ class ServicioConfiguracion
                     continue;
                 }
 
-                $valor = is_string($valor) && trim($valor) !== '' ? trim($valor) : null;
+                $valor = is_scalar($valor) && trim((string) $valor) !== '' ? trim((string) $valor) : null;
                 $cifrado = $campos[$clave]['cifrado'] ?? false;
                 $actual = $cifrado && $actuales[$clave] !== null ? Crypt::decryptString($actuales[$clave]) : $actuales[$clave];
 

@@ -43,7 +43,7 @@ class ConfiguracionController extends Controller
 
     public function update(GuardarConfiguracionRequest $request, string $grupo): RedirectResponse
     {
-        /** @var array<string, string|null> $valores */
+        /** @var array<string, scalar|null> $valores */
         $valores = $request->validated();
         $this->configuracion->guardar($grupo, $valores, $request->user());
 

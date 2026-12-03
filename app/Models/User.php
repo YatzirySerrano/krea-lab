@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Permission\Contracts\Permission;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -38,7 +39,11 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use Auditable, HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use Auditable, HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    use HasRoles {
+        hasPermissionTo as protected tienePermisoPorRoles;
+    }
 
     protected string $moduloAuditoria = 'seguridad';
 
@@ -73,6 +78,21 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected function camposExcluidosDeAuditoria(): array
     {
         return ['ultimo_acceso_en', 'two_factor_confirmed_at'];
+    }
+
+    /**
+     * Una cuenta desactivada no posee permisos por ninguna vía (incluido el Gate::before de Spatie,
+     * que se ejecuta antes que el de la aplicación).
+     *
+     * @param  string|int|Permission|\BackedEnum  $permission
+     */
+    public function hasPermissionTo($permission, ?string $guardName = null): bool
+    {
+        if (! $this->activo) {
+            return false;
+        }
+
+        return $this->tienePermisoPorRoles($permission, $guardName);
     }
 
     public function esSuperadministrador(): bool

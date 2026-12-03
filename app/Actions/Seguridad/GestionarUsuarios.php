@@ -12,36 +12,44 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Operaciones administrativas sobre usuarios. Protege el acceso del último superadministrador.
+ * Operaciones administrativas sobre usuarios. Cada operación (datos, roles, estado, sesiones) es independiente
+ * y tiene su propio permiso. Protege el acceso del último superadministrador e impide la escalación de privilegios.
  */
 class GestionarUsuarios
 {
-    public function __construct(private readonly RegistradorAuditoria $auditoria) {}
+    public function __construct(
+        private readonly RegistradorAuditoria $auditoria,
+        private readonly PrevenirEscalacionPrivilegios $escalacion,
+    ) {}
 
     /**
      * Crea un usuario con contraseña aleatoria y le envía un enlace para establecer la suya.
      *
-     * @param  array{name: string, email: string, roles: list<string>}  $datos
+     * @param  array{name: string, email: string, roles?: list<string>}  $datos
      */
     public function crear(array $datos, User $actor): User
     {
-        $this->validarAsignacionDeRoles($actor, [], $datos['roles']);
+        $roles = Listas::cadenas(array_unique($datos['roles'] ?? []), ordenar: true);
 
-        $usuario = DB::transaction(function () use ($datos): User {
+        $usuario = DB::transaction(function () use ($datos, $roles, $actor): User {
             $usuario = User::query()->create([
                 'name' => $datos['name'],
                 'email' => Str::lower($datos['email']),
                 'password' => Str::password(40),
             ]);
-            $usuario->syncRoles($datos['roles']);
 
-            $this->auditoria->registrar(
-                accion: 'asignar_rol',
-                modulo: 'seguridad',
-                entidad: $usuario,
-                valoresNuevos: ['roles' => $datos['roles']],
-                descripcion: "Roles asignados a {$usuario->email}",
-            );
+            if ($roles !== []) {
+                $this->escalacion->asegurarPuedeOtorgarRoles($actor, $usuario, $roles);
+                $usuario->syncRoles($roles);
+
+                $this->auditoria->registrar(
+                    accion: 'asignar_rol',
+                    modulo: 'seguridad',
+                    entidad: $usuario,
+                    valoresNuevos: ['roles' => $roles],
+                    descripcion: "Roles asignados a {$usuario->email}",
+                );
+            }
 
             return $usuario;
         });
@@ -52,25 +60,21 @@ class GestionarUsuarios
     }
 
     /**
-     * @param  array{name: string, email: string, roles?: list<string>}  $datos
+     * Actualiza nombre y correo. No toca roles ni estado.
+     *
+     * @param  array{name: string, email: string}  $datos
      */
-    public function actualizar(User $usuario, array $datos, User $actor): User
+    public function actualizarDatos(User $usuario, array $datos): User
     {
-        return DB::transaction(function () use ($usuario, $datos, $actor): User {
-            $correo = Str::lower($datos['email']);
+        $correo = Str::lower($datos['email']);
 
-            if ($correo !== $usuario->email) {
-                $usuario->forceFill(['email_verified_at' => null]);
-            }
+        if ($correo !== $usuario->email) {
+            $usuario->forceFill(['email_verified_at' => null]);
+        }
 
-            $usuario->fill(['name' => $datos['name'], 'email' => $correo])->save();
+        $usuario->fill(['name' => $datos['name'], 'email' => $correo])->save();
 
-            if (array_key_exists('roles', $datos)) {
-                $this->sincronizarRoles($usuario, $datos['roles'], $actor);
-            }
-
-            return $usuario;
-        });
+        return $usuario;
     }
 
     /**
@@ -85,26 +89,42 @@ class GestionarUsuarios
             return;
         }
 
-        $this->validarAsignacionDeRoles($actor, $anteriores, $nuevos);
+        $agregados = array_values(array_diff($nuevos, $anteriores));
+        $retirados = array_values(array_diff($anteriores, $nuevos));
 
-        if (in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $anteriores, true)
-            && ! in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $nuevos, true)
-            && $this->esUltimoSuperadministradorActivo($usuario)) {
-            throw ValidationException::withMessages([
-                'roles' => 'No es posible retirar el rol al último superadministrador activo.',
-            ]);
+        if (! $actor->esSuperadministrador() && $actor->is($usuario)) {
+            throw ValidationException::withMessages(['roles' => 'No puedes modificar tus propios roles.']);
         }
 
-        $usuario->syncRoles($nuevos);
+        if (in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $retirados, true)) {
+            if (! $actor->esSuperadministrador()) {
+                throw ValidationException::withMessages([
+                    'roles' => 'Solo un superadministrador puede retirar el rol de superadministrador.',
+                ]);
+            }
 
-        $this->auditoria->registrar(
-            accion: 'asignar_rol',
-            modulo: 'seguridad',
-            entidad: $usuario,
-            valoresAnteriores: ['roles' => $anteriores],
-            valoresNuevos: ['roles' => $nuevos],
-            descripcion: "Roles actualizados de {$usuario->email}",
-        );
+            if ($this->esUltimoSuperadministradorActivo($usuario)) {
+                throw ValidationException::withMessages([
+                    'roles' => 'No es posible retirar el rol al último superadministrador activo.',
+                ]);
+            }
+        }
+
+        $this->escalacion->asegurarPuedeOtorgarRoles($actor, $usuario, $agregados);
+
+        DB::transaction(function () use ($usuario, $nuevos, $anteriores, $agregados, $retirados): void {
+            $usuario->syncRoles($nuevos);
+
+            $this->auditoria->registrar(
+                accion: 'asignar_rol',
+                modulo: 'seguridad',
+                entidad: $usuario,
+                valoresAnteriores: ['roles' => $anteriores],
+                valoresNuevos: ['roles' => $nuevos],
+                descripcion: "Roles actualizados de {$usuario->email}",
+                contexto: ['roles_otorgados' => $agregados, 'roles_retirados' => $retirados],
+            );
+        });
     }
 
     public function cambiarEstado(User $usuario, bool $activo, User $actor, ?string $motivo = null): void
@@ -117,10 +137,6 @@ class GestionarUsuarios
             throw ValidationException::withMessages(['activo' => 'No puedes desactivar tu propia cuenta.']);
         }
 
-        if (! $activo && $usuario->esSuperadministrador() && ! $actor->esSuperadministrador()) {
-            throw ValidationException::withMessages(['activo' => 'Solo un superadministrador puede desactivar a otro superadministrador.']);
-        }
-
         if (! $activo && $this->esUltimoSuperadministradorActivo($usuario)) {
             throw ValidationException::withMessages(['activo' => 'No es posible desactivar al último superadministrador activo.']);
         }
@@ -128,9 +144,7 @@ class GestionarUsuarios
         DB::transaction(function () use ($usuario, $activo, $motivo): void {
             $usuario->forceFill(['activo' => $activo])->saveQuietly();
 
-            if (! $activo && config('session.driver') === 'database') {
-                DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();
-            }
+            $sesionesCerradas = $activo ? 0 : $this->eliminarSesiones($usuario);
 
             $this->auditoria->registrar(
                 accion: $activo ? 'activar' : 'desactivar',
@@ -140,7 +154,29 @@ class GestionarUsuarios
                 valoresNuevos: ['activo' => $activo],
                 descripcion: ($activo ? 'Usuario activado: ' : 'Usuario desactivado: ').$usuario->email,
                 motivo: $motivo,
+                contexto: $activo ? [] : ['sesiones_cerradas' => $sesionesCerradas],
             );
+        });
+    }
+
+    /**
+     * Cierra todas las sesiones del usuario (incluido "recordarme") sin cambiar su estado.
+     */
+    public function cerrarSesiones(User $usuario, ?string $motivo = null): int
+    {
+        return DB::transaction(function () use ($usuario, $motivo): int {
+            $cerradas = $this->eliminarSesiones($usuario);
+
+            $this->auditoria->registrar(
+                accion: 'cerrar_sesiones',
+                modulo: 'seguridad',
+                entidad: $usuario,
+                descripcion: "Sesiones cerradas de {$usuario->email}",
+                motivo: $motivo,
+                contexto: ['sesiones_cerradas' => $cerradas],
+            );
+
+            return $cerradas;
         });
     }
 
@@ -157,20 +193,16 @@ class GestionarUsuarios
     }
 
     /**
-     * Solo un superadministrador puede otorgar o retirar el rol de superadministrador.
-     *
-     * @param  list<string>  $anteriores
-     * @param  list<string>  $nuevos
+     * Elimina sesiones de base de datos e invalida la cookie "recordarme" rotando el token.
      */
-    private function validarAsignacionDeRoles(User $actor, array $anteriores, array $nuevos): void
+    private function eliminarSesiones(User $usuario): int
     {
-        $tocaSuperadmin = in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $anteriores, true)
-            !== in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $nuevos, true);
+        $usuario->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
 
-        if ($tocaSuperadmin && ! $actor->esSuperadministrador()) {
-            throw ValidationException::withMessages([
-                'roles' => 'Solo un superadministrador puede otorgar o retirar el rol de superadministrador.',
-            ]);
+        if (config('session.driver') !== 'database') {
+            return 0;
         }
+
+        return DB::table(config('session.table', 'sessions'))->where('user_id', $usuario->getKey())->delete();
     }
 }

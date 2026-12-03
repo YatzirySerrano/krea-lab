@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Builders\ConsultaAuditoria;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,10 @@ use LogicException;
 
 /**
  * Registro inmutable de la bitácora de auditoría.
+ *
+ * Inmutabilidad en tres capas: eventos del modelo, builder `ConsultaAuditoria` (operaciones masivas)
+ * y triggers de base de datos (consultas directas). `usuario_id` no tiene llave foránea a propósito:
+ * la bitácora sobrevive a las entidades y conserva `usuario_nombre` como evidencia.
  *
  * @property int $id
  * @property int|null $usuario_id
@@ -43,6 +48,14 @@ class RegistroAuditoria extends Model
         'valores_anteriores', 'valores_nuevos', 'contexto', 'motivo', 'direccion_ip', 'agente_usuario',
         'id_correlacion', 'origen',
     ];
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder  $query
+     */
+    public function newEloquentBuilder($query): ConsultaAuditoria
+    {
+        return new ConsultaAuditoria($query);
+    }
 
     protected static function booted(): void
     {

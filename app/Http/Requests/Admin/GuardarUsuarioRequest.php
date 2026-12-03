@@ -32,15 +32,18 @@ class GuardarUsuarioRequest extends FormRequest
     {
         $usuario = $this->route('usuario');
 
-        return [
+        $reglas = [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
                 'required', 'string', 'email', 'max:255',
                 Rule::unique(User::class, 'email')->ignore($usuario instanceof User ? $usuario->getKey() : null),
             ],
-            'roles' => [$usuario instanceof User ? 'sometimes' : 'required', 'array', $usuario instanceof User ? 'min:0' : 'min:1'],
-            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
         ];
+
+        return $reglas + ($usuario instanceof User ? [] : [
+            'roles' => ['array', Rule::prohibitedIf(fn (): bool => ! $this->user()?->can('seguridad.usuarios.asignar_roles'))],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
+        ]);
     }
 
     /**

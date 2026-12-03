@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Seguridad\GestionarRoles;
+use App\Actions\Seguridad\PrevenirEscalacionPrivilegios;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\GuardarRolRequest;
 use App\Models\Rol;
@@ -15,7 +16,10 @@ use Inertia\Response;
 
 class RolController extends Controller
 {
-    public function __construct(private readonly GestionarRoles $roles) {}
+    public function __construct(
+        private readonly GestionarRoles $roles,
+        private readonly PrevenirEscalacionPrivilegios $escalacion,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -46,7 +50,7 @@ class RolController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', Rol::class);
 
@@ -54,6 +58,7 @@ class RolController extends Controller
             'rol' => null,
             'catalogo' => $this->catalogo(),
             'soloLectura' => false,
+            'permisosOtorgables' => $this->escalacion->permisosEfectivos($request->user()),
         ]);
     }
 
@@ -61,7 +66,7 @@ class RolController extends Controller
     {
         /** @var array{etiqueta: string, descripcion?: string|null, permisos: list<string>} $datos */
         $datos = $request->validated();
-        $rol = $this->roles->crear($datos);
+        $rol = $this->roles->crear($datos, $request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Rol «{$rol->etiqueta}» creado."]);
 
@@ -92,6 +97,7 @@ class RolController extends Controller
             'catalogo' => $this->catalogo(),
             'soloLectura' => ! ($request->user()?->can('update', $rol) ?? false),
             'puedeDuplicar' => $request->user()?->can('create', Rol::class) ?? false,
+            'permisosOtorgables' => $this->escalacion->permisosEfectivos($request->user()),
         ]);
     }
 
@@ -99,18 +105,18 @@ class RolController extends Controller
     {
         /** @var array{etiqueta: string, descripcion?: string|null, permisos: list<string>} $datos */
         $datos = $request->validated();
-        $this->roles->actualizar($rol, $datos);
+        $this->roles->actualizar($rol, $datos, $request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Rol actualizado.']);
 
         return to_route('admin.roles.edit', $rol);
     }
 
-    public function duplicar(Rol $rol): RedirectResponse
+    public function duplicar(Request $request, Rol $rol): RedirectResponse
     {
         Gate::authorize('create', Rol::class);
 
-        $copia = $this->roles->duplicar($rol);
+        $copia = $this->roles->duplicar($rol, $request->user());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Se creó «{$copia->etiqueta}»."]);
 

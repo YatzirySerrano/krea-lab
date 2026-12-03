@@ -38,6 +38,11 @@ class UsuarioPolicy
             && $this->puedeGestionar($actor, $usuario);
     }
 
+    public function cerrarSesiones(User $actor, User $usuario): bool
+    {
+        return $actor->can('seguridad.usuarios.cerrar_sesiones') && $this->puedeGestionar($actor, $usuario);
+    }
+
     /**
      * Solo un superadministrador gestiona cuentas de superadministrador.
      */

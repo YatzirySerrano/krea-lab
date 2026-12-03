@@ -44,7 +44,7 @@ test('company settings are validated, saved and audited only when they change', 
 
     expect($servicio->obtener('empresa', 'nombre_comercial'))->toBe('KREA LAB')
         ->and($servicio->obtener('empresa', 'rfc'))->toBe('KLA240101AB1')
-        ->and(RegistroAuditoria::query()->where('modulo', 'configuracion')->count())->toBe(1)
-        ->and(RegistroAuditoria::query()->where('modulo', 'configuracion')->sole()->valores_nuevos)
-        ->toBe(['nombre_comercial' => 'KREA LAB', 'rfc' => 'KLA240101AB1']);
+        ->and(RegistroAuditoria::query()->where('contexto->grupo', 'empresa')->count())->toBe(1)
+        ->and(RegistroAuditoria::query()->where('contexto->grupo', 'empresa')->sole()->valores_nuevos)
+        ->toEqual(['nombre_comercial' => 'KREA LAB', 'rfc' => 'KLA240101AB1']);
 });

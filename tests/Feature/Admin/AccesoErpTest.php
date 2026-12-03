@@ -41,7 +41,7 @@ test('dashboard sends staff to the erp and keeps customers out of it', function 
     $cliente->assignRole(CatalogoPermisos::ROL_CLIENTE);
 
     $this->actingAs($personal)->get(route('dashboard'))->assertRedirect(route('admin.panel'));
-    $this->actingAs($cliente)->get(route('dashboard'))->assertOk();
+    $this->actingAs($cliente)->get(route('dashboard'))->assertRedirect(route('cuenta.inicio'));
 });
 
 test('public registration only creates customer accounts', function () {

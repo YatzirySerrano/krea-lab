@@ -9,8 +9,10 @@ use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 use function Laravel\Prompts\password;
@@ -23,22 +25,27 @@ class CrearSuperadministrador extends Command
     public function handle(SincronizarCatalogoPermisos $sincronizar, RegistradorAuditoria $auditoria): int
     {
         if (! $this->input->isInteractive()) {
-            $this->components->error('Este comando requiere una terminal interactiva.');
+            $this->components->error('Este comando requiere una terminal interactiva: la contraseña no se acepta como argumento.');
 
             return self::FAILURE;
         }
 
-        $sincronizar->ejecutar();
+        $datos = [
+            'nombre' => trim(text('Nombre completo', required: true)),
+            'correo' => mb_strtolower(trim(text('Correo electrónico', required: true))),
+            'password' => password('Contraseña (mínimo 12 caracteres, mayúsculas, minúsculas, números y símbolos)', required: true),
+            'password_confirmation' => password('Confirma la contraseña', required: true),
+        ];
 
-        $nombre = text('Nombre completo', required: true, validate: ['nombre' => 'string|max:255']);
-        $correo = text('Correo electrónico', required: true, validate: ['correo' => 'email|max:255|unique:users,email']);
-        $contrasena = password('Contraseña (mínimo 12 caracteres, mayúsculas, números y símbolos)', required: true);
-        $confirmacion = password('Confirma la contraseña', required: true);
-
-        $validador = Validator::make(
-            ['password' => $contrasena, 'password_confirmation' => $confirmacion],
-            ['password' => ['required', 'confirmed', Password::min(12)->mixedCase()->letters()->numbers()->symbols()]],
-        );
+        $validador = Validator::make($datos, [
+            'nombre' => ['required', 'string', 'max:255'],
+            'correo' => ['required', 'email', 'max:255', Rule::unique(User::class, 'email')],
+            'password' => ['required', 'confirmed', Password::min(12)->mixedCase()->letters()->numbers()->symbols()],
+        ], [], [
+            'nombre' => 'nombre',
+            'correo' => 'correo electrónico',
+            'password' => 'contraseña',
+        ]);
 
         if ($validador->fails()) {
             foreach ($validador->errors()->all() as $error) {
@@ -48,11 +55,14 @@ class CrearSuperadministrador extends Command
             return self::FAILURE;
         }
 
-        $usuario = DB::transaction(function () use ($nombre, $correo, $contrasena, $auditoria): User {
+        $sincronizar->ejecutar();
+        Context::add('origen_auditoria', 'consola');
+
+        $usuario = DB::transaction(function () use ($datos, $auditoria): User {
             $usuario = User::query()->create([
-                'name' => $nombre,
-                'email' => mb_strtolower($correo),
-                'password' => $contrasena,
+                'name' => $datos['nombre'],
+                'email' => $datos['correo'],
+                'password' => $datos['password'],
             ]);
             $usuario->forceFill(['email_verified_at' => now(), 'activo' => true])->save();
             $usuario->assignRole(CatalogoPermisos::ROL_SUPERADMINISTRADOR);
