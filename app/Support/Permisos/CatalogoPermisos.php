@@ -30,6 +30,9 @@ final class CatalogoPermisos
             'erp' => 'Acceso general',
             'seguridad' => 'Seguridad y administración',
             'configuracion' => 'Configuración',
+            'catalogo' => 'Catálogo',
+            'inventario' => 'Inventario',
+            'compras' => 'Compras',
         ];
     }
 
@@ -46,6 +49,7 @@ final class CatalogoPermisos
             'seguridad.usuarios.editar' => ['modulo' => 'seguridad', 'descripcion' => 'Editar datos de usuarios'],
             'seguridad.usuarios.activar' => ['modulo' => 'seguridad', 'descripcion' => 'Activar o desactivar usuarios', 'sensible' => true],
             'seguridad.usuarios.asignar_roles' => ['modulo' => 'seguridad', 'descripcion' => 'Asignar y revocar roles de usuarios', 'sensible' => true],
+            'seguridad.usuarios.cerrar_sesiones' => ['modulo' => 'seguridad', 'descripcion' => 'Cerrar las sesiones activas de un usuario', 'sensible' => true],
 
             'seguridad.roles.consultar' => ['modulo' => 'seguridad', 'descripcion' => 'Consultar roles y sus permisos'],
             'seguridad.roles.crear' => ['modulo' => 'seguridad', 'descripcion' => 'Crear y duplicar roles', 'sensible' => true],
@@ -53,9 +57,37 @@ final class CatalogoPermisos
             'seguridad.roles.eliminar' => ['modulo' => 'seguridad', 'descripcion' => 'Eliminar roles sin usuarios', 'sensible' => true],
 
             'seguridad.auditoria.consultar' => ['modulo' => 'seguridad', 'descripcion' => 'Consultar la bitácora de auditoría', 'sensible' => true],
+            'seguridad.auditoria.configurar_retencion' => ['modulo' => 'seguridad', 'descripcion' => 'Configurar la política de retención de auditoría', 'sensible' => true],
 
             'configuracion.empresa.consultar' => ['modulo' => 'configuracion', 'descripcion' => 'Consultar los datos de la empresa'],
             'configuracion.empresa.editar' => ['modulo' => 'configuracion', 'descripcion' => 'Editar los datos de la empresa', 'sensible' => true],
+            'configuracion.catalogos.gestionar' => ['modulo' => 'configuracion', 'descripcion' => 'Gestionar unidades de medida, impuestos y categorías de materiales'],
+            'configuracion.folios.gestionar' => ['modulo' => 'configuracion', 'descripcion' => 'Gestionar series de folios', 'sensible' => true],
+
+            'catalogo.productos.consultar' => ['modulo' => 'catalogo', 'descripcion' => 'Consultar productos'],
+            'catalogo.productos.crear' => ['modulo' => 'catalogo', 'descripcion' => 'Crear y duplicar productos'],
+            'catalogo.productos.editar' => ['modulo' => 'catalogo', 'descripcion' => 'Editar productos, variantes, multimedia y personalización'],
+            'catalogo.productos.publicar' => ['modulo' => 'catalogo', 'descripcion' => 'Publicar, despublicar y archivar productos'],
+            'catalogo.productos.editar_precios' => ['modulo' => 'catalogo', 'descripcion' => 'Modificar precios de venta', 'sensible' => true],
+            'catalogo.productos.consultar_costos' => ['modulo' => 'catalogo', 'descripcion' => 'Ver y editar costos estimados de productos', 'sensible' => true],
+            'catalogo.categorias.gestionar' => ['modulo' => 'catalogo', 'descripcion' => 'Gestionar categorías y subcategorías'],
+            'catalogo.colecciones.gestionar' => ['modulo' => 'catalogo', 'descripcion' => 'Gestionar colecciones'],
+            'catalogo.atributos.gestionar' => ['modulo' => 'catalogo', 'descripcion' => 'Gestionar atributos y sus valores'],
+
+            'inventario.materiales.consultar' => ['modulo' => 'inventario', 'descripcion' => 'Consultar materiales e insumos'],
+            'inventario.materiales.gestionar' => ['modulo' => 'inventario', 'descripcion' => 'Crear y editar materiales e insumos'],
+            'inventario.almacenes.gestionar' => ['modulo' => 'inventario', 'descripcion' => 'Gestionar almacenes'],
+            'inventario.existencias.consultar' => ['modulo' => 'inventario', 'descripcion' => 'Consultar existencias y movimientos; recibir alertas de inventario bajo'],
+            'inventario.costos.consultar' => ['modulo' => 'inventario', 'descripcion' => 'Ver costos y valoración de inventario', 'sensible' => true],
+            'inventario.movimientos.ajustar' => ['modulo' => 'inventario', 'descripcion' => 'Registrar ajustes, mermas e inventario inicial', 'sensible' => true],
+            'inventario.movimientos.transferir' => ['modulo' => 'inventario', 'descripcion' => 'Transferir existencias entre almacenes'],
+
+            'compras.proveedores.consultar' => ['modulo' => 'compras', 'descripcion' => 'Consultar proveedores'],
+            'compras.proveedores.gestionar' => ['modulo' => 'compras', 'descripcion' => 'Crear y editar proveedores'],
+            'compras.ordenes.consultar' => ['modulo' => 'compras', 'descripcion' => 'Consultar órdenes de compra'],
+            'compras.ordenes.gestionar' => ['modulo' => 'compras', 'descripcion' => 'Crear, editar y enviar órdenes de compra'],
+            'compras.ordenes.cancelar' => ['modulo' => 'compras', 'descripcion' => 'Cancelar órdenes de compra', 'sensible' => true],
+            'compras.recepciones.registrar' => ['modulo' => 'compras', 'descripcion' => 'Registrar recepciones de mercancía'],
         ];
     }
 

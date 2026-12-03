@@ -2,7 +2,7 @@
 
 namespace Tests;
 
-use Database\Seeders\PermisosYRolesSeeder;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Laravel\Fortify\Features;
 
@@ -13,7 +13,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected bool $seed = true;
 
-    protected string $seeder = PermisosYRolesSeeder::class;
+    protected string $seeder = DatabaseSeeder::class;
 
     protected function setUp(): void
     {
