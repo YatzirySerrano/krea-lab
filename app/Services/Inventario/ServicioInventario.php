@@ -11,6 +11,7 @@ use App\Models\MovimientoInventario;
 use App\Models\User;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,7 +52,46 @@ class ServicioInventario
             throw ValidationException::withMessages(['costo_unitario' => 'Esta entrada requiere costo unitario.']);
         }
 
-        $movimiento = DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario): MovimientoInventario {
+        try {
+            $movimiento = $this->registrarEnTransaccion($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario);
+        } catch (UniqueConstraintViolationException $excepcion) {
+            // Dos solicitudes simultáneas con la misma clave: la segunda revierte y devuelve el movimiento ya registrado.
+            $existente = $claveIdempotencia === null
+                ? null
+                : MovimientoInventario::query()->where('clave_idempotencia', $claveIdempotencia)->first();
+
+            if ($existente === null) {
+                throw $excepcion;
+            }
+
+            return $existente;
+        }
+
+        // Las transferencias no cambian la existencia total: la salida no debe disparar la alerta de mínimo.
+        if ($movimiento->wasRecentlyCreated && ! $tipo->esEntrada() && $tipo !== TipoMovimientoInventario::TransferenciaSalida) {
+            $this->notificarSiCruzaMinimo($movimiento);
+        }
+
+        return $movimiento;
+    }
+
+    private function registrarEnTransaccion(
+        ArticuloInventario $articulo,
+        Almacen $almacen,
+        TipoMovimientoInventario $tipo,
+        string $cantidad,
+        ?string $costoUnitario,
+        ?Model $origen,
+        ?string $motivo,
+        ?string $claveIdempotencia,
+        ?string $grupo,
+        ?User $usuario,
+    ): MovimientoInventario {
+        return DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario): MovimientoInventario {
+            /** @var ArticuloInventario $articulo */
+            $articulo = ArticuloInventario::query()->whereKey($articulo->getKey())->lockForUpdate()->firstOrFail();
+
+            // La verificación ocurre con el artículo bloqueado: una solicitud concurrente ya confirmada es visible.
             if ($claveIdempotencia !== null) {
                 $existente = MovimientoInventario::query()->where('clave_idempotencia', $claveIdempotencia)->first();
 
@@ -59,9 +99,6 @@ class ServicioInventario
                     return $existente;
                 }
             }
-
-            /** @var ArticuloInventario $articulo */
-            $articulo = ArticuloInventario::query()->whereKey($articulo->getKey())->lockForUpdate()->firstOrFail();
 
             if (! $articulo->activo) {
                 throw ValidationException::withMessages(['articulo' => 'El artículo está inactivo.']);
@@ -109,12 +146,6 @@ class ServicioInventario
                 'usuario_id' => ($usuario ?? Auth::user())?->getKey(),
             ]);
         });
-
-        if ($movimiento->wasRecentlyCreated && ! $tipo->esEntrada()) {
-            $this->notificarSiCruzaMinimo($movimiento);
-        }
-
-        return $movimiento;
     }
 
     /**

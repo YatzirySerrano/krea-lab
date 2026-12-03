@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Líneas de la orden. `tasa_impuesto` es una copia histórica de la tasa vigente al capturar.
+     * Líneas de la orden. `impuesto_id` identifica el impuesto elegido; `tasa_impuesto` es la copia histórica de su tasa al capturar.
      */
     public function up(): void
     {
@@ -19,6 +19,7 @@ return new class extends Migration
             $table->decimal('cantidad', 14, 4);
             $table->decimal('cantidad_recibida', 14, 4)->default(0);
             $table->decimal('costo_unitario', 18, 6);
+            $table->foreignId('impuesto_id')->nullable()->constrained('impuestos')->restrictOnDelete();
             $table->decimal('tasa_impuesto', 9, 6)->default(0);
             $table->unsignedBigInteger('subtotal_centavos');
             $table->unsignedBigInteger('impuestos_centavos');

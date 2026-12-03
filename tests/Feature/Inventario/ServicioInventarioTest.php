@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TipoMovimientoInventario as Tipo;
+use App\Events\ExistenciaBajoMinimo;
 use App\Models\Almacen;
 use App\Models\Existencia;
 use App\Models\Material;
@@ -10,6 +11,7 @@ use App\Notifications\AlertaExistenciaBaja;
 use App\Services\Inventario\ServicioInventario;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
@@ -102,4 +104,14 @@ test('crossing below the minimum notifies users who can see stock, once', functi
 
     Notification::assertSentToTimes($encargado, AlertaExistenciaBaja::class, 1);
     Notification::assertNotSentTo($ventas, AlertaExistenciaBaja::class);
+});
+
+test('transfers never trigger a low stock alert because total stock does not change', function () {
+    Event::fake([ExistenciaBajoMinimo::class]);
+    $this->articulo->update(['stock_minimo' => '10']);
+    $this->inventario->registrar($this->articulo->fresh(), $this->almacen, Tipo::InventarioInicial, '15', '10');
+
+    $this->inventario->transferir($this->articulo->fresh(), $this->almacen, Almacen::factory()->create(), '10');
+
+    Event::assertNotDispatched(ExistenciaBajoMinimo::class);
 });

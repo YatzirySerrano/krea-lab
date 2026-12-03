@@ -62,12 +62,13 @@ class AuditoriaController extends Controller
         ]);
     }
 
-    public function show(RegistroAuditoria $registro): Response
+    public function show(Request $request, RegistroAuditoria $registro): Response
     {
         Gate::authorize('view', $registro);
 
-        $anteriores = $registro->valores_anteriores ?? [];
-        $nuevos = $registro->valores_nuevos ?? [];
+        $verCostos = $this->puedeVerCostos($request->user());
+        $anteriores = $this->ocultarCostos($registro->valores_anteriores ?? [], $verCostos);
+        $nuevos = $this->ocultarCostos($registro->valores_nuevos ?? [], $verCostos);
         $campos = array_values(array_unique([...array_keys($anteriores), ...array_keys($nuevos)]));
 
         return Inertia::render('admin/auditoria/Detalle', [
@@ -86,7 +87,7 @@ class AuditoriaController extends Controller
                 'agente_usuario' => $registro->agente_usuario,
                 'id_correlacion' => $registro->id_correlacion,
                 'origen' => $registro->origen,
-                'contexto' => $registro->contexto,
+                'contexto' => $registro->contexto === null ? null : $this->ocultarCostos($registro->contexto, $verCostos),
                 'cambios' => array_map(fn (string $campo): array => [
                     'campo' => $campo,
                     'anterior' => $anteriores[$campo] ?? null,
@@ -94,5 +95,35 @@ class AuditoriaController extends Controller
                 ], $campos),
             ],
         ]);
+    }
+
+    /**
+     * Los costos internos solo los ve quien tiene permiso de costos, aunque pueda consultar la auditoría.
+     */
+    private function puedeVerCostos(?User $usuario): bool
+    {
+        return $usuario !== null
+            && ($usuario->can('catalogo.productos.consultar_costos') || $usuario->can('inventario.costos.consultar'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $valores
+     * @return array<string, mixed>
+     */
+    private function ocultarCostos(array $valores, bool $verCostos): array
+    {
+        if ($verCostos) {
+            return $valores;
+        }
+
+        foreach ($valores as $clave => $valor) {
+            if (str_contains((string) $clave, 'costo')) {
+                $valores[$clave] = '[Restringido: requiere permiso de costos]';
+            } elseif (is_array($valor)) {
+                $valores[$clave] = $this->ocultarCostos($valor, false);
+            }
+        }
+
+        return $valores;
     }
 }

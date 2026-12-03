@@ -47,6 +47,14 @@ class Impuesto extends Model
     }
 
     /**
+     * @return HasMany<LineaOrdenCompra, $this>
+     */
+    public function lineasOrdenCompra(): HasMany
+    {
+        return $this->hasMany(LineaOrdenCompra::class, 'impuesto_id');
+    }
+
+    /**
      * @return HasMany<Producto, $this>
      */
     public function productos(): HasMany

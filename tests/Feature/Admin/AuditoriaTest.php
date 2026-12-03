@@ -131,3 +131,20 @@ test('the audit log can be filtered by module', function () {
             ->where('registros.data.0.descripcion', 'Cambio de prueba'),
         );
 });
+
+test('cost values in the audit log are hidden from auditors without cost permissions', function () {
+    $auditor = User::factory()->conRol('auditor')->create();
+    $administrador = User::factory()->conRol('administrador')->create();
+    $registro = app(RegistradorAuditoria::class)->registrar(
+        'editar', 'catalogo',
+        valoresAnteriores: ['costo_estimado_centavos' => 9000, 'nombre' => 'Termo'],
+        valoresNuevos: ['costo_estimado_centavos' => 9500, 'nombre' => 'Termo'],
+    );
+
+    $this->actingAs($auditor)->get(route('admin.auditoria.show', $registro))
+        ->assertInertia(fn ($page) => $page->where('registro.cambios', fn ($cambios) => collect($cambios)->firstWhere('campo', 'costo_estimado_centavos')['nuevo'] === '[Restringido: requiere permiso de costos]'
+            && collect($cambios)->firstWhere('campo', 'nombre')['nuevo'] === 'Termo'));
+
+    $this->actingAs($administrador)->get(route('admin.auditoria.show', $registro))
+        ->assertInertia(fn ($page) => $page->where('registro.cambios', fn ($cambios) => collect($cambios)->firstWhere('campo', 'costo_estimado_centavos')['nuevo'] === 9500));
+});

@@ -40,7 +40,8 @@ class RegistrarRecepcionCompra
                 throw ValidationException::withMessages(['estado' => 'Solo se reciben órdenes enviadas o parcialmente recibidas.']);
             }
 
-            $lineas = array_values(array_filter($lineas, fn (array $l): bool => Decimal::esPositivo(Decimal::normalizar((string) $l['cantidad']))));
+            // Se conservan los índices originales para que los errores apunten a la fila correcta del formulario.
+            $lineas = array_filter($lineas, fn (array $l): bool => Decimal::esPositivo(Decimal::normalizar((string) $l['cantidad'])));
 
             if ($lineas === []) {
                 throw ValidationException::withMessages(['lineas' => 'Indica al menos una cantidad recibida.']);

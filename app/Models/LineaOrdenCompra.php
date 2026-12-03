@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $cantidad
  * @property string $cantidad_recibida
  * @property string $costo_unitario
+ * @property int|null $impuesto_id
  * @property string $tasa_impuesto
  * @property int $subtotal_centavos
  * @property int $impuestos_centavos
@@ -29,7 +30,7 @@ class LineaOrdenCompra extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['orden_compra_id', 'articulo_inventario_id', 'descripcion', 'cantidad', 'costo_unitario', 'tasa_impuesto', 'subtotal_centavos', 'impuestos_centavos'];
+    protected $fillable = ['orden_compra_id', 'articulo_inventario_id', 'descripcion', 'cantidad', 'costo_unitario', 'impuesto_id', 'tasa_impuesto', 'subtotal_centavos', 'impuestos_centavos'];
 
     /**
      * @return array<string, string>

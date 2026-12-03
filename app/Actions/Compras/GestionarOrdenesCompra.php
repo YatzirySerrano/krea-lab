@@ -119,6 +119,7 @@ class GestionarOrdenesCompra
                 'descripcion' => $linea['descripcion'] ?? $articulo->material->nombre ?? $articulo->variante->producto->nombre ?? 'Artículo',
                 'cantidad' => $cantidad,
                 'costo_unitario' => $costo,
+                'impuesto_id' => $linea['impuesto_id'] ?? null,
                 'tasa_impuesto' => $tasa,
                 'subtotal_centavos' => $subtotalLinea,
                 'impuestos_centavos' => $impuestoLinea,
