@@ -29,7 +29,9 @@ yarn-error.log
 /.zed
 /.agents
 /.amp
-/.claude
+/.claude/*
+# Instrucciones compartidas del proyecto (sin secretos): skills de Laravel Boost.
+!/.claude/skills/
 /.codex
 /.cursor
 /.factory
@@ -37,9 +39,13 @@ yarn-error.log
 /.junie
 /.kiro
 /.pi
-/.mcp.json
-/AGENTS.md
-/CLAUDE.md
-/boost.json
 /opencode.json
 /opencode.jsonc
+
+# Configuración personal de agentes y capturas locales de revisión.
+/.claude/settings.local.json
+/.claude/settings.local.*
+/storage/capturas
+
+# Capturas de fallos de pruebas de navegador (Pest).
+/tests/Browser/Screenshots
