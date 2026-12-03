@@ -22,6 +22,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             empresa: EmpresaPublica;
             sidebarOpen: boolean;
+            notificacionesNoLeidas: number | null;
             [key: string]: unknown;
         };
     }
