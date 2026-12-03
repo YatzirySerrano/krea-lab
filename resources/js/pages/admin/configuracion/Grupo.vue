@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { edit, update } from '@/routes/admin/configuracion';
+import { edit, index, update } from '@/routes/admin/configuracion';
 import type { BreadcrumbItem } from '@/types';
 
 type CampoConfiguracion = {
@@ -31,6 +31,7 @@ const props = defineProps<{
 defineOptions({
     layout: (paginaProps: { grupo: string; titulo: string }) => ({
         breadcrumbs: [
+            { title: 'Configuración', href: index() },
             { title: paginaProps.titulo, href: edit(paginaProps.grupo) },
         ] satisfies BreadcrumbItem[],
     }),

@@ -48,12 +48,35 @@ const mediaQuery = () => {
     return window.matchMedia('(prefers-color-scheme: dark)');
 };
 
-const getStoredAppearance = () => {
+const esApariencia = (valor: unknown): valor is Appearance =>
+    valor === 'light' || valor === 'dark' || valor === 'system';
+
+const getCookieAppearance = (): Appearance | null => {
+    if (typeof document === 'undefined') {
+        return null;
+    }
+
+    const valor = document.cookie
+        .split(';')
+        .map((parte) => parte.trim())
+        .find((parte) => parte.startsWith('appearance='))
+        ?.slice('appearance='.length);
+
+    return esApariencia(valor) ? valor : null;
+};
+
+/**
+ * Preferencia guardada: localStorage primero y, si está vacío, la cookie `appearance`
+ * que el servidor usa para pintar el tema inicial (HandleAppearance), para no perderlo al hidratar.
+ */
+const getStoredAppearance = (): Appearance | null => {
     if (typeof window === 'undefined') {
         return null;
     }
 
-    return localStorage.getItem('appearance') as Appearance | null;
+    const guardada = localStorage.getItem('appearance');
+
+    return esApariencia(guardada) ? guardada : getCookieAppearance();
 };
 
 const prefersDark = (): boolean => {
@@ -87,9 +110,7 @@ const appearance = ref<Appearance>('system');
 
 export function useAppearance(): UseAppearanceReturn {
     onMounted(() => {
-        const savedAppearance = localStorage.getItem(
-            'appearance',
-        ) as Appearance | null;
+        const savedAppearance = getStoredAppearance();
 
         if (savedAppearance) {
             appearance.value = savedAppearance;

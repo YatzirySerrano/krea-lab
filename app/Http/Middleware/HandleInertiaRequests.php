@@ -45,6 +45,10 @@ class HandleInertiaRequests extends Middleware
             'auth' => fn (): array => $this->datosAutorizacion($request->user()),
             'empresa' => fn (): array => $this->datosPublicosEmpresa(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Contador del centro de notificaciones; solo en el ERP y con sesión iniciada.
+            'notificacionesNoLeidas' => fn (): ?int => $request->user() !== null && $request->routeIs('admin.*')
+                ? $request->user()->unreadNotifications()->count()
+                : null,
         ];
     }
 
