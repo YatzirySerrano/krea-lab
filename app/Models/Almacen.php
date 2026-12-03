@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use Database\Factories\AlmacenFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -52,5 +53,22 @@ class Almacen extends Model
     public function existencias(): HasMany
     {
         return $this->hasMany(Existencia::class, 'almacen_id');
+    }
+
+    /**
+     * @return HasMany<MovimientoInventario, $this>
+     */
+    public function movimientos(): HasMany
+    {
+        return $this->hasMany(MovimientoInventario::class, 'almacen_id');
+    }
+
+    /**
+     * @param  Builder<Almacen>  $query
+     * @return Builder<Almacen>
+     */
+    public function scopeActivos(Builder $query): Builder
+    {
+        return $query->where('activo', true);
     }
 }
