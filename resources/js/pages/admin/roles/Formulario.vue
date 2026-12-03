@@ -49,9 +49,11 @@ const props = withDefaults(
         catalogo: GrupoCatalogo[];
         soloLectura: boolean;
         puedeDuplicar?: boolean;
+        permisosOtorgables?: string[];
     }>(),
     {
         puedeDuplicar: false,
+        permisosOtorgables: () => [],
     },
 );
 
@@ -102,6 +104,29 @@ function estadoModulo(grupo: GrupoCatalogo): boolean | 'indeterminate' {
     return marcados === grupo.permisos.length ? true : 'indeterminate';
 }
 
+const otorgables = computed(() => new Set(props.permisosOtorgables));
+const concedidosOriginalmente = new Set(props.rol?.permisos ?? []);
+
+function estaBloqueado(nombre: string): boolean {
+    return (
+        !otorgables.value.has(nombre) && !concedidosOriginalmente.has(nombre)
+    );
+}
+
+const hayBloqueados = computed(
+    () =>
+        !props.soloLectura &&
+        props.catalogo.some((grupo) =>
+            grupo.permisos.some((permiso) => estaBloqueado(permiso.nombre)),
+        ),
+);
+
+function seleccionablesDe(grupo: GrupoCatalogo): string[] {
+    return grupo.permisos
+        .map((permiso) => permiso.nombre)
+        .filter((nombre) => !estaBloqueado(nombre));
+}
+
 function marcadosEnModulo(grupo: GrupoCatalogo): number {
     return grupo.permisos.filter((permiso) =>
         seleccionados.value.has(permiso.nombre),
@@ -120,13 +145,14 @@ function alternarPermiso(
 
 function alternarModulo(grupo: GrupoCatalogo): void {
     const nombres = grupo.permisos.map((permiso) => permiso.nombre);
+    const seleccionables = seleccionablesDe(grupo);
+    const todosMarcados = seleccionables.every((nombre) =>
+        seleccionados.value.has(nombre),
+    );
 
-    formulario.permisos =
-        estadoModulo(grupo) === true
-            ? formulario.permisos.filter(
-                  (permiso) => !nombres.includes(permiso),
-              )
-            : [...new Set([...formulario.permisos, ...nombres])];
+    formulario.permisos = todosMarcados
+        ? formulario.permisos.filter((permiso) => !nombres.includes(permiso))
+        : [...new Set([...formulario.permisos, ...seleccionables])];
 }
 
 function guardar(): void {
@@ -296,6 +322,11 @@ function duplicarRol(): void {
                         {{ totalPermisos }}</span
                     >
                 </div>
+                <Aviso v-if="hayBloqueados" tono="info">
+                    Solo puedes otorgar permisos que tú mismo tienes. Los demás
+                    aparecen deshabilitados; si el rol ya los tiene, puedes
+                    quitarlos.
+                </Aviso>
                 <InputError :message="formulario.errors.permisos" />
 
                 <fieldset
@@ -314,7 +345,10 @@ function duplicarRol(): void {
                         >
                             <Checkbox
                                 :model-value="estadoModulo(grupo)"
-                                :disabled="soloLectura"
+                                :disabled="
+                                    soloLectura ||
+                                    seleccionablesDe(grupo).length === 0
+                                "
                                 :aria-label="`Seleccionar todos los permisos de ${grupo.etiqueta}`"
                                 @update:model-value="alternarModulo(grupo)"
                             />
@@ -335,12 +369,16 @@ function duplicarRol(): void {
                             :class="
                                 soloLectura
                                     ? ''
-                                    : 'cursor-pointer hover:bg-accent/50'
+                                    : estaBloqueado(permiso.nombre)
+                                      ? 'text-muted-foreground'
+                                      : 'cursor-pointer hover:bg-accent/50'
                             "
                         >
                             <Checkbox
                                 :model-value="seleccionados.has(permiso.nombre)"
-                                :disabled="soloLectura"
+                                :disabled="
+                                    soloLectura || estaBloqueado(permiso.nombre)
+                                "
                                 class="mt-0.5"
                                 @update:model-value="
                                     (marcado) =>
@@ -364,6 +402,15 @@ function duplicarRol(): void {
                                 <code
                                     class="block font-mono text-2xs text-muted-foreground"
                                     >{{ permiso.nombre }}</code
+                                >
+                                <span
+                                    v-if="
+                                        !soloLectura &&
+                                        estaBloqueado(permiso.nombre)
+                                    "
+                                    class="block text-2xs text-muted-foreground"
+                                    >No puedes otorgar permisos que no
+                                    tienes.</span
                                 >
                             </span>
                         </label>

@@ -1,5 +1,6 @@
 import type { LucideIcon } from '@lucide/vue';
 import {
+    Archive,
     Building2,
     LayoutDashboard,
     ScrollText,
@@ -72,6 +73,12 @@ export const navegacionAdmin: GrupoNavegacion[] = [
                 href: configuracionEdit.url('empresa'),
                 icono: Building2,
                 permiso: 'configuracion.empresa.consultar',
+            },
+            {
+                titulo: 'Retención de auditoría',
+                href: configuracionEdit.url('auditoria'),
+                icono: Archive,
+                permiso: 'seguridad.auditoria.configurar_retencion',
             },
         ],
     },

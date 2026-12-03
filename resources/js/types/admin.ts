@@ -48,3 +48,10 @@ export type OpcionSelector = {
     valor: string;
     etiqueta: string;
 };
+
+export type EmpresaPublica = {
+    nombre: string;
+    telefono: string | null;
+    correo: string | null;
+    horario: string | null;
+};

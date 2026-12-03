@@ -10,8 +10,7 @@ import PageHeader from '@/components/admin/PageHeader.vue';
 import Paginacion from '@/components/admin/Paginacion.vue';
 import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
 import { Button } from '@/components/ui/button';
-import { usePermisos } from '@/composables/usePermisos';
-import { create, edit, index } from '@/routes/admin/usuarios';
+import { create, index, show } from '@/routes/admin/usuarios';
 import type { ColumnaTabla, OpcionSelector, Paginador } from '@/types';
 
 type UsuarioFila = {
@@ -43,9 +42,6 @@ defineOptions({
         breadcrumbs: [{ title: 'Usuarios', href: index() }],
     },
 });
-
-const { puede } = usePermisos();
-const puedeEditar = computed(() => puede('seguridad.usuarios.editar'));
 
 const opcionesRol = computed<OpcionSelector[]>(() =>
     props.roles.map((rol) => ({ valor: rol.nombre, etiqueta: rol.etiqueta })),
@@ -123,14 +119,10 @@ const columnas: ColumnaTabla[] = [
                 <template #celda-nombre="{ fila }">
                     <div class="min-w-0">
                         <Link
-                            v-if="puedeEditar"
-                            :href="edit(fila.id)"
+                            :href="show(fila.id)"
                             class="font-medium text-foreground hover:underline"
                             >{{ fila.nombre }}</Link
                         >
-                        <span v-else class="font-medium">{{
-                            fila.nombre
-                        }}</span>
                         <span class="block text-xs text-muted-foreground">{{
                             fila.correo
                         }}</span>
@@ -181,14 +173,8 @@ const columnas: ColumnaTabla[] = [
                     >
                 </template>
                 <template #celda-acciones="{ fila }">
-                    <Button
-                        v-if="puedeEditar"
-                        as-child
-                        variant="ghost"
-                        size="sm"
-                        class="h-7"
-                    >
-                        <Link :href="edit(fila.id)">Editar</Link>
+                    <Button as-child variant="ghost" size="sm" class="h-7">
+                        <Link :href="show(fila.id)">Ver</Link>
                     </Button>
                 </template>
                 <template #vacio>

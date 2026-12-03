@@ -10,17 +10,26 @@ import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { NavItem } from '@/types';
 
+withDefaults(
+    defineProps<{
+        incrustado?: boolean;
+    }>(),
+    {
+        incrustado: false,
+    },
+);
+
 const sidebarNavItems: NavItem[] = [
     {
-        title: 'Profile',
+        title: 'Perfil',
         href: editProfile(),
     },
     {
-        title: 'Security',
+        title: 'Seguridad',
         href: editSecurity(),
     },
     {
-        title: 'Appearance',
+        title: 'Apariencia',
         href: editAppearance(),
     },
 ];
@@ -29,22 +38,26 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>
 
 <template>
-    <div class="px-4 py-6">
+    <section v-if="incrustado" class="max-w-xl space-y-12">
+        <slot />
+    </section>
+    <div v-else class="px-4 py-6 md:px-6">
         <Heading
-            title="Settings"
-            description="Manage your profile and account settings"
+            title="Mi cuenta"
+            description="Administra tu perfil y la seguridad de tu cuenta"
         />
 
         <div class="flex flex-col lg:flex-row lg:space-x-12">
             <aside class="w-full max-w-xl lg:w-48">
                 <nav
                     class="flex flex-col space-y-1 space-x-0"
-                    aria-label="Settings"
+                    aria-label="Mi cuenta"
                 >
                     <Button
                         v-for="item in sidebarNavItems"
                         :key="toUrl(item.href)"
                         variant="ghost"
+                        size="sm"
                         :class="[
                             'w-full justify-start',
                             { 'bg-muted': isCurrentOrParentUrl(item.href) },

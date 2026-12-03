@@ -17,7 +17,7 @@ type CampoConfiguracion = {
     ayuda: string | null;
     cifrado: boolean;
     multilinea: boolean;
-    valor: string | null;
+    valor: string | number | null;
     configurado: boolean;
 };
 
@@ -40,10 +40,18 @@ const formulario = useForm<Record<string, string>>(
     Object.fromEntries(
         props.campos.map((campo) => [
             campo.clave,
-            campo.cifrado ? '' : (campo.valor ?? ''),
+            campo.cifrado ? '' : String(campo.valor ?? ''),
         ]),
     ),
 );
+
+const descripciones: Record<string, string> = {
+    empresa:
+        'Datos generales que el sistema usa en documentos, correos y la tienda.',
+    auditoria: 'Política de conservación de la bitácora de auditoría.',
+};
+
+const descripcion = computed(() => descripciones[props.grupo]);
 
 const clavesCifradas = computed(
     () =>
@@ -102,10 +110,7 @@ function descartar(): void {
     <Head :title="titulo" />
 
     <div class="flex flex-1 flex-col">
-        <PageHeader
-            :titulo="titulo"
-            descripcion="Datos generales que el sistema usa en documentos, correos y la tienda."
-        />
+        <PageHeader :titulo="titulo" :descripcion="descripcion" />
 
         <form
             class="flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-6"

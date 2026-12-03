@@ -11,7 +11,7 @@ export type User = {
 };
 
 export type Auth = {
-    user: User;
+    user: User | null;
     permisos: string[];
     roles: string[];
     accesoErp: boolean;
