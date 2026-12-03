@@ -1,8 +1,15 @@
 <?php
 
+use App\Enums\TipoMovimientoInventario;
+use App\Models\Almacen;
+use App\Models\CategoriaProducto;
+use App\Models\Material;
+use App\Models\Proveedor;
 use App\Models\Rol;
 use App\Models\User;
+use App\Models\VarianteProducto;
 use App\Services\Auditoria\RegistradorAuditoria;
+use App\Services\Inventario\ServicioInventario;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Support\Facades\File;
 
@@ -179,4 +186,46 @@ dataset('paginas', [
         return ['url' => route('admin.auditoria.show', $registro), 'usuario' => $administrador];
     }],
     'configuracion empresa' => ['configuracion-empresa', fn () => ['url' => route('admin.configuracion.edit', 'empresa'), 'usuario' => administradorParaCapturas()]],
+    'configuracion indice' => ['configuracion-indice', fn () => ['url' => route('admin.configuracion.index'), 'usuario' => administradorParaCapturas()]],
+    'unidades medida' => ['unidades-medida', fn () => ['url' => route('admin.configuracion.unidades.index'), 'usuario' => administradorParaCapturas()]],
+    'impuestos' => ['impuestos', fn () => ['url' => route('admin.configuracion.impuestos.index'), 'usuario' => administradorParaCapturas()]],
+    'folios' => ['folios', fn () => ['url' => route('admin.configuracion.folios.index'), 'usuario' => administradorParaCapturas()]],
+    'notificaciones' => ['notificaciones', fn () => ['url' => route('admin.notificaciones.index'), 'usuario' => administradorParaCapturas()]],
+    'productos index' => ['productos-index', function () {
+        VarianteProducto::factory()->count(3)->create();
+
+        return ['url' => route('admin.catalogo.productos.index'), 'usuario' => administradorParaCapturas()];
+    }],
+    'producto crear' => ['producto-crear', fn () => ['url' => route('admin.catalogo.productos.create'), 'usuario' => administradorParaCapturas()]],
+    'producto editar' => ['producto-editar', function () {
+        $variante = VarianteProducto::factory()->create();
+
+        return ['url' => route('admin.catalogo.productos.edit', $variante->producto_id), 'usuario' => administradorParaCapturas()];
+    }],
+    'categorias' => ['categorias', function () {
+        CategoriaProducto::factory()->count(2)->create();
+
+        return ['url' => route('admin.catalogo.categorias.index'), 'usuario' => administradorParaCapturas()];
+    }],
+    'materiales index' => ['materiales-index', function () {
+        Material::factory()->count(3)->create();
+
+        return ['url' => route('admin.inventario.materiales.index'), 'usuario' => administradorParaCapturas()];
+    }],
+    'material detalle' => ['material-detalle', function () {
+        $material = Material::factory()->create();
+        app(ServicioInventario::class)->registrar(
+            $material->articulo, Almacen::factory()->create(), TipoMovimientoInventario::InventarioInicial, '500', '35',
+        );
+
+        return ['url' => route('admin.inventario.materiales.show', $material), 'usuario' => administradorParaCapturas()];
+    }],
+    'existencias' => ['existencias', fn () => ['url' => route('admin.inventario.existencias.index'), 'usuario' => administradorParaCapturas()]],
+    'ajuste inventario' => ['ajuste-inventario', fn () => ['url' => route('admin.inventario.ajustes.create'), 'usuario' => administradorParaCapturas()]],
+    'proveedores' => ['proveedores', function () {
+        Proveedor::factory()->count(2)->create();
+
+        return ['url' => route('admin.compras.proveedores.index'), 'usuario' => administradorParaCapturas()];
+    }],
+    'orden compra crear' => ['orden-compra-crear', fn () => ['url' => route('admin.compras.ordenes.create'), 'usuario' => administradorParaCapturas()]],
 ]);

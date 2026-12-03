@@ -31,3 +31,15 @@
 1. Declararlo en `DefinicionesConfiguracion::grupos()` con sus campos, reglas y permisos.
 2. Registrar los permisos en `CatalogoPermisos` y ejecutar `php artisan krea:sincronizar-permisos`.
 3. La ruta `admin.configuracion.edit` lo presenta automáticamente; agregar el enlace en `navegacionAdmin.ts`.
+
+## Catálogos generales (Fase 1, implementados y probados)
+
+| Sección                  | Ruta                                         | Permiso                                    | Uso real en el sistema                                                                                                                        |
+| ------------------------ | -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Índice de configuración  | `/admin/configuracion`                       | cualquiera de los de abajo                 | Muestra solo las secciones accesibles                                                                                                         |
+| Unidades de medida       | `/admin/configuracion/unidades-medida`       | `configuracion.catalogos.gestionar`        | Materiales y artículos de inventario; no se cambia magnitud ni factor si ya se usan                                                           |
+| Impuestos                | `/admin/configuracion/impuestos`             | `configuracion.catalogos.gestionar`        | Productos y líneas de órdenes de compra (`impuesto_id` + copia de la tasa); tasa capturada en %, convertida con BCMath; sin tasas precargadas |
+| Categorías de materiales | `/admin/configuracion/categorias-materiales` | `configuracion.catalogos.gestionar`        | Clasificación y filtros de materiales                                                                                                         |
+| Folios                   | `/admin/configuracion/folios`                | `configuracion.folios.gestionar`           | Órdenes de compra y recepciones; el consecutivo solo puede aumentar (validado con bloqueo)                                                    |
+| Retención de auditoría   | `/admin/configuracion/auditoria`             | `seguridad.auditoria.configurar_retencion` | Política documentada; sin depuración automática                                                                                               |
+| Centro de notificaciones | `/admin/notificaciones`                      | usuario del ERP (solo las propias)         | Alertas de inventario bajo                                                                                                                    |

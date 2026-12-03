@@ -69,6 +69,9 @@ No inventar datos comerciales, legales, fiscales, estadísticas ni testimonios. 
 
 `php artisan test --compact` · `vendor/bin/pint --dirty --format agent` · `vendor/bin/phpstan analyse` ·
 `npm run types:check` · `npx vp check` · `npm run build`. Detalle en `docs/TESTING.md`.
+Wayfinder: regenerar siempre con `php artisan wayfinder:generate --with-form` (coincide con `formVariants: true`).
+`vendor/bin/pint --dirty` formatea TODOS los archivos modificados del repositorio: con agentes en paralelo, usar rutas explícitas.
+Suite sobre MySQL real: `DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --compact`.
 No declarar terminado lo que solo tiene interfaz o no fue probado.
 
 ## Agentes

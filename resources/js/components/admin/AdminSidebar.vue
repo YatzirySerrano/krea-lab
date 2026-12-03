@@ -5,6 +5,7 @@ import { ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import MenuUsuarioAdmin from '@/components/admin/MenuUsuarioAdmin.vue';
 import BrandMark from '@/components/BrandMark.vue';
+import EnlaceNotificaciones from '@/components/notificaciones/EnlaceNotificaciones.vue';
 import {
     Collapsible,
     CollapsibleContent,
@@ -131,6 +132,7 @@ function alternarGrupo(clave: string, abierto: boolean): void {
         </SidebarContent>
 
         <SidebarFooter class="border-t border-sidebar-border">
+            <EnlaceNotificaciones />
             <MenuUsuarioAdmin />
         </SidebarFooter>
     </Sidebar>

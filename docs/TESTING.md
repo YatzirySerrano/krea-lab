@@ -2,16 +2,16 @@
 
 ## Comandos
 
-| Verificación                          | Comando                                                                    |
-| ------------------------------------- | -------------------------------------------------------------------------- |
-| Pruebas (SQLite en memoria, aisladas) | `php artisan test --compact`                                               |
-| Formato PHP                           | `vendor/bin/pint --dirty --format agent`                                   |
-| Análisis estático (Larastan)          | `vendor/bin/phpstan analyse --memory-limit=1G`                             |
-| Tipos TypeScript                      | `npm run types:check`                                                      |
-| Lint y formato frontend               | `npx vp check` (`npm run check:fix` para corregir)                         |
-| Compilación                           | `npm run build`                                                            |
+| Verificación                           | Comando                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| Pruebas (SQLite en memoria, aisladas)  | `php artisan test --compact`                                                          |
+| Formato PHP                            | `vendor/bin/pint --dirty --format agent`                                              |
+| Análisis estático (Larastan)           | `vendor/bin/phpstan analyse --memory-limit=1G`                                        |
+| Tipos TypeScript                       | `npm run types:check`                                                                 |
+| Lint y formato frontend                | `npx vp check` (`npm run check:fix` para corregir)                                    |
+| Compilación                            | `npm run build`                                                                       |
 | Suite completa en MySQL real (aislada) | `DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --compact` |
-| Migraciones en MySQL real (aislada)   | `DB_DATABASE=krea_lab_validacion php artisan migrate:fresh --seed --force` |
+| Migraciones en MySQL real (aislada)    | `DB_DATABASE=krea_lab_validacion php artisan migrate:fresh --seed --force`            |
 
 La base aislada `krea_lab_validacion` existe solo para validar migraciones; **nunca** ejecutar comandos destructivos
 contra `krea_lab`.
@@ -72,6 +72,21 @@ La suite completa se ejecuta también contra MySQL 8.0.44 en la base aislada `kr
 Diferencias encontradas y cubiertas: límite de 64 caracteres en identificadores, orden normalizado de llaves JSON
 (comparar objetos JSON con `toEqual`, no `toBe`), triggers con `SIGNAL SQLSTATE` y `DECIMAL` exactos.
 
-Pendiente: una prueba de concurrencia real con dos procesos simultáneos sobre el mismo artículo. Hoy la
-serialización se garantiza con `lockForUpdate` dentro de transacciones (revisado en código), pero no hay prueba
-multi-proceso automatizada.
+### Concurrencia real (solo MySQL)
+
+`tests/Concurrencia/InventarioConcurrenteTest.php` (grupo `mysql`) crea 4 procesos con `pcntl_fork` que intentan
+120 salidas sobre 100 unidades. Verifica existencia final exacta en 0, 100 movimientos y saldos estrictamente
+consecutivos. Se validó que la prueba **falla sin los bloqueos** (prueba de mutación: sin `lockForUpdate` el saldo
+final fue 70 por actualizaciones perdidas) y pasa con ellos. Se omite automáticamente en SQLite.
+
+```bash
+DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --compact tests/Concurrencia
+```
+
+## Capturas para revisión externa
+
+`vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas` genera `storage/capturas/<fecha>/` (no versionado):
+29 páginas × 4 resoluciones (390×844, 768×1024, 1440×900, 1920×1080) × 2 temas = 232 PNG e `INDICE.md`.
+Cada captura verifica antes que la página cargue sin errores de JavaScript. Los datos de las capturas son de prueba
+(fábricas) y no representan información comercial. El entorno de los agentes no interpreta imágenes: la evaluación
+visual es externa.

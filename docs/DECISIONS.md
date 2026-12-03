@@ -17,12 +17,11 @@
 | 13  | 2026-12-02 | Se retiró la columna `roles.activo`                                                            | "Restringir rol" requiere resolver permisos sin roles inactivos; se implementará completo, no a medias                   |
 | 14  | 2026-12-02 | Tests con SQLite en memoria + validación de migraciones en BD MySQL aislada                    | Velocidad y fidelidad sin tocar la BD del propietario                                                                    |
 | 15  | 2026-12-02 | Pruebas de navegador con `pestphp/pest-plugin-browser` 5.2 + `playwright` 1.65 (solo Chromium) | Aprobado por el propietario; integrado a Pest 5 (sin segundo runner como Playwright Test), gratuito y mantenido por Pest |
-| 16 | 2026-12-02 | MySQL 8 es el motor oficial; el servidor local verificado es MySQL 8.0.44 | Requisito del propietario; la mención previa a MariaDB provenía del cliente CLI |
-| 17 | 2026-12-02 | `articulos_inventario` unifica materiales y variantes con existencias | Llaves únicas y FKs reales sin columnas nulas mutuamente excluyentes |
-| 18 | 2026-12-02 | Costo promedio ponderado global en centavos por unidad (DECIMAL 18,6) | Exactitud, simplicidad y coherencia con dinero en centavos |
-| 19 | 2026-12-02 | Inmutabilidad en tres capas (modelo, builder, triggers) para auditoría y kardex | Los eventos de Eloquent no cubren operaciones masivas ni SQL directo |
-| 20 | 2026-12-02 | `registros_auditoria.usuario_id` sin FK | Un `ON DELETE SET NULL` modificaría la bitácora |
-| 21 | 2026-12-02 | Nadie otorga privilegios que no posee; nadie (salvo superadmin) cambia sus propios roles | Prevención de escalación |
-| 22 | 2026-12-02 | `User::hasPermissionTo()` niega todo a cuentas inactivas | El `Gate::before` de Spatie se evalúa antes que el de la aplicación |
-| 23 | 2026-12-02 | Rutas del ERP divididas por módulo en `routes/admin/*.php` | Trabajo paralelo de agentes sin conflictos |
-
+| 16  | 2026-12-02 | MySQL 8 es el motor oficial; el servidor local verificado es MySQL 8.0.44                      | Requisito del propietario; la mención previa a MariaDB provenía del cliente CLI                                          |
+| 17  | 2026-12-02 | `articulos_inventario` unifica materiales y variantes con existencias                          | Llaves únicas y FKs reales sin columnas nulas mutuamente excluyentes                                                     |
+| 18  | 2026-12-02 | Costo promedio ponderado global en centavos por unidad (DECIMAL 18,6)                          | Exactitud, simplicidad y coherencia con dinero en centavos                                                               |
+| 19  | 2026-12-02 | Inmutabilidad en tres capas (modelo, builder, triggers) para auditoría y kardex                | Los eventos de Eloquent no cubren operaciones masivas ni SQL directo                                                     |
+| 20  | 2026-12-02 | `registros_auditoria.usuario_id` sin FK                                                        | Un `ON DELETE SET NULL` modificaría la bitácora                                                                          |
+| 21  | 2026-12-02 | Nadie otorga privilegios que no posee; nadie (salvo superadmin) cambia sus propios roles       | Prevención de escalación                                                                                                 |
+| 22  | 2026-12-02 | `User::hasPermissionTo()` niega todo a cuentas inactivas                                       | El `Gate::before` de Spatie se evalúa antes que el de la aplicación                                                      |
+| 23  | 2026-12-02 | Rutas del ERP divididas por módulo en `routes/admin/*.php`                                     | Trabajo paralelo de agentes sin conflictos                                                                               |

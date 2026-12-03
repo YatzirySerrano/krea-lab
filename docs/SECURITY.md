@@ -43,13 +43,13 @@
   de usuario, activación/desactivación con motivo, alta/edición/duplicado/eliminación de roles con permisos
   otorgados y revocados.
 - **Inmutabilidad, alcance real:**
-  1. Eventos del modelo (`updating`/`deleting` lanzan excepción).
-  2. Builder `ConsultaAuditoria`: rechaza `update`, `delete`, `upsert`, `increment`, `truncate` masivos.
-  3. Triggers `BEFORE UPDATE/DELETE` en MySQL (y SQLite en pruebas): bloquean también `DB::table()` y SQL directo
-     ejecutado con el usuario de la aplicación.
-  4. Sin llave foránea en `usuario_id`: eliminar una cuenta no modifica la bitácora.
-  Fuera de alcance: un usuario de base de datos con privilegio `TRIGGER`/`DROP` puede eliminar los triggers. En
-  producción, la aplicación debe conectarse con un usuario sin esos privilegios (ver `DEPLOYMENT.md`).
+    1. Eventos del modelo (`updating`/`deleting` lanzan excepción).
+    2. Builder `ConsultaAuditoria`: rechaza `update`, `delete`, `upsert`, `increment`, `truncate` masivos.
+    3. Triggers `BEFORE UPDATE/DELETE` en MySQL (y SQLite en pruebas): bloquean también `DB::table()` y SQL directo
+       ejecutado con el usuario de la aplicación.
+    4. Sin llave foránea en `usuario_id`: eliminar una cuenta no modifica la bitácora.
+       Fuera de alcance: un usuario de base de datos con privilegio `TRIGGER`/`DROP` puede eliminar los triggers. En
+       producción, la aplicación debe conectarse con un usuario sin esos privilegios (ver `DEPLOYMENT.md`).
 - Retención: configurable en `/admin/configuracion/auditoria` (permiso `seguridad.auditoria.configurar_retencion`,
   mínimo 24 meses, vacío = indefinido). **No existe depuración automática**; una futura depuración exigirá exportar
   y resguardar la evidencia, y retirar los triggers mediante una migración explícita y auditada.

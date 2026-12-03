@@ -16,47 +16,47 @@ Implementado con Spatie Laravel Permission 8.5 (modelos propios `App\Models\Rol`
 
 ## Permisos vigentes
 
-| Permiso | Descripción | Sensible |
-| --- | --- | --- |
-| `erp.acceder` | Ingresar al ERP administrativo |  |
-| `seguridad.usuarios.consultar` | Consultar usuarios |  |
-| `seguridad.usuarios.crear` | Crear usuarios administrativos |  |
-| `seguridad.usuarios.editar` | Editar datos de usuarios |  |
-| `seguridad.usuarios.activar` | Activar o desactivar usuarios | Sí |
-| `seguridad.usuarios.asignar_roles` | Asignar y revocar roles de usuarios | Sí |
-| `seguridad.usuarios.cerrar_sesiones` | Cerrar las sesiones activas de un usuario | Sí |
-| `seguridad.roles.consultar` | Consultar roles y sus permisos |  |
-| `seguridad.roles.crear` | Crear y duplicar roles | Sí |
-| `seguridad.roles.editar` | Editar roles y asignar permisos | Sí |
-| `seguridad.roles.eliminar` | Eliminar roles sin usuarios | Sí |
-| `seguridad.auditoria.consultar` | Consultar la bitácora de auditoría | Sí |
-| `seguridad.auditoria.configurar_retencion` | Configurar la política de retención de auditoría | Sí |
-| `configuracion.empresa.consultar` | Consultar los datos de la empresa |  |
-| `configuracion.empresa.editar` | Editar los datos de la empresa | Sí |
-| `configuracion.catalogos.gestionar` | Gestionar unidades de medida, impuestos y categorías de materiales |  |
-| `configuracion.folios.gestionar` | Gestionar series de folios | Sí |
-| `catalogo.productos.consultar` | Consultar productos |  |
-| `catalogo.productos.crear` | Crear y duplicar productos |  |
-| `catalogo.productos.editar` | Editar productos, variantes, multimedia y personalización |  |
-| `catalogo.productos.publicar` | Publicar, despublicar y archivar productos |  |
-| `catalogo.productos.editar_precios` | Modificar precios de venta | Sí |
-| `catalogo.productos.consultar_costos` | Ver y editar costos estimados de productos | Sí |
-| `catalogo.categorias.gestionar` | Gestionar categorías y subcategorías |  |
-| `catalogo.colecciones.gestionar` | Gestionar colecciones |  |
-| `catalogo.atributos.gestionar` | Gestionar atributos y sus valores |  |
-| `inventario.materiales.consultar` | Consultar materiales e insumos |  |
-| `inventario.materiales.gestionar` | Crear y editar materiales e insumos |  |
-| `inventario.almacenes.gestionar` | Gestionar almacenes |  |
-| `inventario.existencias.consultar` | Consultar existencias y movimientos; recibir alertas de inventario bajo |  |
-| `inventario.costos.consultar` | Ver costos y valoración de inventario | Sí |
-| `inventario.movimientos.ajustar` | Registrar ajustes, mermas e inventario inicial | Sí |
-| `inventario.movimientos.transferir` | Transferir existencias entre almacenes |  |
-| `compras.proveedores.consultar` | Consultar proveedores |  |
-| `compras.proveedores.gestionar` | Crear y editar proveedores |  |
-| `compras.ordenes.consultar` | Consultar órdenes de compra |  |
-| `compras.ordenes.gestionar` | Crear, editar y enviar órdenes de compra |  |
-| `compras.ordenes.cancelar` | Cancelar órdenes de compra | Sí |
-| `compras.recepciones.registrar` | Registrar recepciones de mercancía |  |
+| Permiso                                    | Descripción                                                             | Sensible |
+| ------------------------------------------ | ----------------------------------------------------------------------- | -------- |
+| `erp.acceder`                              | Ingresar al ERP administrativo                                          |          |
+| `seguridad.usuarios.consultar`             | Consultar usuarios                                                      |          |
+| `seguridad.usuarios.crear`                 | Crear usuarios administrativos                                          |          |
+| `seguridad.usuarios.editar`                | Editar datos de usuarios                                                |          |
+| `seguridad.usuarios.activar`               | Activar o desactivar usuarios                                           | Sí       |
+| `seguridad.usuarios.asignar_roles`         | Asignar y revocar roles de usuarios                                     | Sí       |
+| `seguridad.usuarios.cerrar_sesiones`       | Cerrar las sesiones activas de un usuario                               | Sí       |
+| `seguridad.roles.consultar`                | Consultar roles y sus permisos                                          |          |
+| `seguridad.roles.crear`                    | Crear y duplicar roles                                                  | Sí       |
+| `seguridad.roles.editar`                   | Editar roles y asignar permisos                                         | Sí       |
+| `seguridad.roles.eliminar`                 | Eliminar roles sin usuarios                                             | Sí       |
+| `seguridad.auditoria.consultar`            | Consultar la bitácora de auditoría                                      | Sí       |
+| `seguridad.auditoria.configurar_retencion` | Configurar la política de retención de auditoría                        | Sí       |
+| `configuracion.empresa.consultar`          | Consultar los datos de la empresa                                       |          |
+| `configuracion.empresa.editar`             | Editar los datos de la empresa                                          | Sí       |
+| `configuracion.catalogos.gestionar`        | Gestionar unidades de medida, impuestos y categorías de materiales      |          |
+| `configuracion.folios.gestionar`           | Gestionar series de folios                                              | Sí       |
+| `catalogo.productos.consultar`             | Consultar productos                                                     |          |
+| `catalogo.productos.crear`                 | Crear y duplicar productos                                              |          |
+| `catalogo.productos.editar`                | Editar productos, variantes, multimedia y personalización               |          |
+| `catalogo.productos.publicar`              | Publicar, despublicar y archivar productos                              |          |
+| `catalogo.productos.editar_precios`        | Modificar precios de venta                                              | Sí       |
+| `catalogo.productos.consultar_costos`      | Ver y editar costos estimados de productos                              | Sí       |
+| `catalogo.categorias.gestionar`            | Gestionar categorías y subcategorías                                    |          |
+| `catalogo.colecciones.gestionar`           | Gestionar colecciones                                                   |          |
+| `catalogo.atributos.gestionar`             | Gestionar atributos y sus valores                                       |          |
+| `inventario.materiales.consultar`          | Consultar materiales e insumos                                          |          |
+| `inventario.materiales.gestionar`          | Crear y editar materiales e insumos                                     |          |
+| `inventario.almacenes.gestionar`           | Gestionar almacenes                                                     |          |
+| `inventario.existencias.consultar`         | Consultar existencias y movimientos; recibir alertas de inventario bajo |          |
+| `inventario.costos.consultar`              | Ver costos y valoración de inventario                                   | Sí       |
+| `inventario.movimientos.ajustar`           | Registrar ajustes, mermas e inventario inicial                          | Sí       |
+| `inventario.movimientos.transferir`        | Transferir existencias entre almacenes                                  |          |
+| `compras.proveedores.consultar`            | Consultar proveedores                                                   |          |
+| `compras.proveedores.gestionar`            | Crear y editar proveedores                                              |          |
+| `compras.ordenes.consultar`                | Consultar órdenes de compra                                             |          |
+| `compras.ordenes.gestionar`                | Crear, editar y enviar órdenes de compra                                |          |
+| `compras.ordenes.cancelar`                 | Cancelar órdenes de compra                                              | Sí       |
+| `compras.recepciones.registrar`            | Registrar recepciones de mercancía                                      |          |
 
 ## Roles iniciales
 

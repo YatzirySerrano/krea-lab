@@ -1,15 +1,43 @@
 import type { LucideIcon } from '@lucide/vue';
 import {
     Archive,
+    Boxes,
     Building2,
+    ClipboardList,
+    FolderTree,
+    Hash,
+    History,
     LayoutDashboard,
+    Package,
+    PackageSearch,
+    Percent,
+    Rows3,
+    Ruler,
     ScrollText,
+    Shapes,
     ShieldCheck,
+    SlidersHorizontal,
+    Truck,
     Users,
+    Warehouse,
 } from '@lucide/vue';
 import { panel } from '@/routes/admin';
 import { index as auditoriaIndex } from '@/routes/admin/auditoria';
+import { index as atributosIndex } from '@/routes/admin/catalogo/atributos';
+import { index as categoriasProductosIndex } from '@/routes/admin/catalogo/categorias';
+import { index as coleccionesIndex } from '@/routes/admin/catalogo/colecciones';
+import { index as productosIndex } from '@/routes/admin/catalogo/productos';
+import { index as ordenesCompraIndex } from '@/routes/admin/compras/ordenes';
+import { index as proveedoresIndex } from '@/routes/admin/compras/proveedores';
 import { edit as configuracionEdit } from '@/routes/admin/configuracion';
+import { index as categoriasMaterialesIndex } from '@/routes/admin/configuracion/categorias';
+import { index as foliosIndex } from '@/routes/admin/configuracion/folios';
+import { index as impuestosIndex } from '@/routes/admin/configuracion/impuestos';
+import { index as unidadesIndex } from '@/routes/admin/configuracion/unidades';
+import { index as almacenesIndex } from '@/routes/admin/inventario/almacenes';
+import { index as existenciasIndex } from '@/routes/admin/inventario/existencias';
+import { index as materialesIndex } from '@/routes/admin/inventario/materiales';
+import { index as movimientosIndex } from '@/routes/admin/inventario/movimientos';
 import { index as rolesIndex } from '@/routes/admin/roles';
 import { index as usuariosIndex } from '@/routes/admin/usuarios';
 
@@ -47,6 +75,84 @@ export const navegacionAdmin: GrupoNavegacion[] = [
         ],
     },
     {
+        clave: 'catalogo',
+        titulo: 'Catálogo',
+        elementos: [
+            {
+                titulo: 'Productos',
+                href: productosIndex.url(),
+                icono: Package,
+                permiso: 'catalogo.productos.consultar',
+            },
+            {
+                titulo: 'Categorías',
+                href: categoriasProductosIndex.url(),
+                icono: FolderTree,
+                permiso: 'catalogo.categorias.gestionar',
+            },
+            {
+                titulo: 'Colecciones',
+                href: coleccionesIndex.url(),
+                icono: Rows3,
+                permiso: 'catalogo.colecciones.gestionar',
+            },
+            {
+                titulo: 'Atributos',
+                href: atributosIndex.url(),
+                icono: SlidersHorizontal,
+                permiso: 'catalogo.atributos.gestionar',
+            },
+        ],
+    },
+    {
+        clave: 'inventario',
+        titulo: 'Inventario',
+        elementos: [
+            {
+                titulo: 'Existencias',
+                href: existenciasIndex.url(),
+                icono: PackageSearch,
+                permiso: 'inventario.existencias.consultar',
+            },
+            {
+                titulo: 'Materiales',
+                href: materialesIndex.url(),
+                icono: Boxes,
+                permiso: 'inventario.materiales.consultar',
+            },
+            {
+                titulo: 'Movimientos',
+                href: movimientosIndex.url(),
+                icono: History,
+                permiso: 'inventario.existencias.consultar',
+            },
+            {
+                titulo: 'Almacenes',
+                href: almacenesIndex.url(),
+                icono: Warehouse,
+                permiso: 'inventario.almacenes.gestionar',
+            },
+        ],
+    },
+    {
+        clave: 'compras',
+        titulo: 'Compras',
+        elementos: [
+            {
+                titulo: 'Órdenes de compra',
+                href: ordenesCompraIndex.url(),
+                icono: ClipboardList,
+                permiso: 'compras.ordenes.consultar',
+            },
+            {
+                titulo: 'Proveedores',
+                href: proveedoresIndex.url(),
+                icono: Truck,
+                permiso: 'compras.proveedores.consultar',
+            },
+        ],
+    },
+    {
         clave: 'seguridad',
         titulo: 'Seguridad y administración',
         elementos: [
@@ -79,6 +185,30 @@ export const navegacionAdmin: GrupoNavegacion[] = [
                 href: configuracionEdit.url('auditoria'),
                 icono: Archive,
                 permiso: 'seguridad.auditoria.configurar_retencion',
+            },
+            {
+                titulo: 'Unidades de medida',
+                href: unidadesIndex.url(),
+                icono: Ruler,
+                permiso: 'configuracion.catalogos.gestionar',
+            },
+            {
+                titulo: 'Impuestos',
+                href: impuestosIndex.url(),
+                icono: Percent,
+                permiso: 'configuracion.catalogos.gestionar',
+            },
+            {
+                titulo: 'Categorías de materiales',
+                href: categoriasMaterialesIndex.url(),
+                icono: Shapes,
+                permiso: 'configuracion.catalogos.gestionar',
+            },
+            {
+                titulo: 'Series de folios',
+                href: foliosIndex.url(),
+                icono: Hash,
+                permiso: 'configuracion.folios.gestionar',
             },
         ],
     },

@@ -1,86 +1,100 @@
 # Estado de implementación
 
-Última actualización: 2026-12-02 (bloque 2). Leyenda: **Implementado y probado** · **Implementado, sin revisión
-visual** · **Solo backend** · **Pendiente** · **Pendiente de credenciales** · **Diseñado (solo documento)**.
+Última actualización: 2026-12-02 (bloque 3). Leyenda: **Implementado y probado** · **Implementado, sin revisión
+visual** · **Pendiente** · **Pendiente de credenciales** · **Diseñado (solo documento)**.
+
+Ninguna interfaz ha sido evaluada visualmente por una persona todavía: todo lo marcado "probado" está probado a nivel
+servidor, tipos, compilación y navegador automatizado (sin errores de JavaScript), no en diseño.
 
 ## Resumen por fase
 
-| Fase | Estado |
-| --- | --- |
-| 0 — Arquitectura | Terminada |
-| 1 — Fundamentos | Casi terminada. Falta: interfaz de catálogos generales y folios, centro de notificaciones (UI) y preferencias |
-| 2 — Catálogo e inventario | **Esquema, modelos y servicios núcleo implementados y probados (solo backend).** Interfaces y controladores por módulo: siguiente bloque |
-| 3–9 | No iniciadas. Finanzas: reglas y 22 escenarios documentados (`FINANCIAL_RULES.md`, `FINANCIAL_SCENARIOS.md`) |
+| Fase                      | Estado                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0 — Arquitectura          | Terminada                                                                                                                       |
+| 1 — Fundamentos           | **Terminada a nivel funcional.** Pendiente: revisión visual externa, preferencias de notificación por usuario y canal de correo |
+| 2 — Catálogo e inventario | **Terminada a nivel funcional** (backend + frontend + pruebas). Pendiente: revisión visual y los faltantes listados abajo       |
+| 3 — Tienda pública        | No iniciada (existe el layout y un inicio honesto sin catálogo)                                                                 |
+| 4–9                       | No iniciadas. Finanzas: reglas y 22 escenarios documentados                                                                     |
 
 ## Fase 1
 
-| Funcionalidad | Estado | Evidencia |
-| --- | --- | --- |
-| Roles y permisos desde la interfaz (crear, editar, duplicar, asignar, eliminar) | Implementado y probado | `RolesTest`, `CatalogoPermisosTest` |
-| Prevención de escalación de privilegios | Implementado y probado | `EscalacionPrivilegiosTest` |
-| Usuarios: datos, roles, estado y sesiones como acciones independientes | Implementado y probado | `UsuariosTest` |
-| Cuentas inactivas sin permisos por ninguna vía (incluido el `Gate::before` de Spatie) | Implementado y probado | `EscalacionPrivilegiosTest` |
-| Comando `krea:crear-superadministrador` | Implementado y probado | `CrearSuperadministradorTest` (creación, validación, duplicados, rol, hash, errores, modo no interactivo) |
-| Auditoría con inmutabilidad en 3 capas y retención configurable sin depuración | Implementado y probado | `AuditoriaTest` |
-| Configuración empresarial y de retención | Implementado y probado | `ConfiguracionTest` |
-| Layouts de tienda pública y portal del cliente (shells honestos, sin contenido inventado) | Implementado, sin revisión visual | Render SSR, capturas |
-| Interfaz en español de México (auth, ajustes, ERP) | Implementado | — |
-| Pruebas de navegador (Pest Browser + Chromium) | Implementado y probado | `tests/Browser` (4 pruebas) |
-| Capturas para revisión externa | Generadas: 112 PNG (14 páginas × 4 resoluciones × 2 temas) | `storage/capturas/2026-12-02/INDICE.md` (no versionado) |
+| Funcionalidad                                                                            | Estado                            | Evidencia                           |
+| ---------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
+| Roles y permisos desde la interfaz                                                       | Implementado y probado            | `RolesTest`, `CatalogoPermisosTest` |
+| Prevención de escalación de privilegios                                                  | Implementado y probado            | `EscalacionPrivilegiosTest`         |
+| Usuarios: datos, roles, estado y sesiones independientes                                 | Implementado y probado            | `UsuariosTest`                      |
+| Comando `krea:crear-superadministrador`                                                  | Implementado y probado            | `CrearSuperadministradorTest`       |
+| Auditoría (3 capas de inmutabilidad, costos ocultos sin permiso, retención configurable) | Implementado y probado            | `AuditoriaTest`                     |
+| Configuración empresarial                                                                | Implementado y probado            | `ConfiguracionTest`                 |
+| Catálogos generales: unidades, impuestos, categorías de materiales, folios               | Implementado y probado            | `tests/Feature/Configuracion`       |
+| Centro de notificaciones (propias, IDOR protegido, contador en el ERP)                   | Implementado y probado            | `tests/Feature/Notificaciones`      |
+| Layouts de tienda y portal                                                               | Implementado, sin revisión visual | Capturas                            |
+| Tema claro/oscuro respeta la cookie del servidor                                         | Corregido                         | Capturas por tema                   |
 
-## Fase 2 (backend)
+## Fase 2
 
-| Funcionalidad | Estado | Evidencia |
-| --- | --- | --- |
-| Esquema completo (30 tablas) validado en MySQL 8.0.44 | Implementado y probado | `migrate:fresh`, rollback total, `migrate` |
-| Modelos, enums, fábricas | Implementado | Larastan 0 errores |
-| Servicio de inventario: movimientos inmutables, bloqueo de fila, costo promedio ponderado, sin negativos, idempotencia, transferencias | Implementado y probado | `ServicioInventarioTest` |
-| Alerta de inventario bajo (notificación interna al cruzar el mínimo) | Implementado y probado | `ServicioInventarioTest` |
-| Órdenes de compra con totales en servidor y folios consecutivos | Implementado y probado | `RecepcionCompraTest` |
-| Recepciones parciales/totales con entradas al costo real | Implementado y probado | `RecepcionCompraTest` |
-| Historial de precios de variantes | Implementado y probado | `HistorialPreciosTest` |
-| Catálogos técnicos (unidades SI, series de folio) | Implementado | `CatalogosTecnicosSeeder` |
-| Permisos de catálogo, inventario y compras en el catálogo | Registrados | `docs/PERMISSIONS.md` |
-| Controladores e interfaces de productos, categorías, colecciones, atributos, materiales, almacenes, existencias, movimientos, proveedores y compras | **Pendiente** (siguiente bloque) | — |
+| Módulo                                                                                                | Estado                                          | Evidencia                                                  |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------- |
+| Categorías y subcategorías (árbol, sin ciclos, imagen, SEO)                                           | Implementado y probado                          | `tests/Feature/Catalogo`                                   |
+| Colecciones (orden de productos)                                                                      | Implementado y probado                          | ídem                                                       |
+| Atributos y valores                                                                                   | Implementado y probado                          | ídem                                                       |
+| Productos (tipos, estados, publicar/despublicar/archivar, duplicar, SEO, colecciones)                 | Implementado y probado                          | `ProductosTest`                                            |
+| Variantes (manuales y por combinación, SKU, dimensiones, control de inventario, historial de precios) | Implementado y probado                          | `VariantesTest`, `HistorialPreciosTest`                    |
+| Precios y costos con permisos diferenciados (`editar_precios`, `consultar_costos`)                    | Implementado y probado                          | ídem                                                       |
+| Fotografías y videos (subida validada o URL https de YouTube/Vimeo)                                   | Implementado y probado                          | `MultimediaPersonalizacionTest`                            |
+| Personalización por producto + validador de servidor (para carrito)                                   | Implementado y probado                          | `ValidarPersonalizacionTest`                               |
+| Almacenes, materiales, existencias, kardex, valoración (con permiso de costos)                        | Implementado y probado                          | `tests/Feature/Inventario`                                 |
+| Ajustes, mermas, inventario inicial y transferencias (idempotentes)                                   | Implementado y probado                          | `AjustesYTransferenciasHttpTest`, `ServicioInventarioTest` |
+| Concurrencia real de inventario en MySQL                                                              | Probado (multi-proceso, con prueba de mutación) | `tests/Concurrencia`                                       |
+| Proveedores, contactos, artículos surtidos, historial de costos                                       | Implementado y probado                          | `ProveedoresHttpTest`                                      |
+| Órdenes de compra y recepciones parciales/totales                                                     | Implementado y probado                          | `OrdenesCompraHttpTest`, `RecepcionCompraTest`             |
+
+### Faltantes conocidos de Fase 2
+
+- Ubicaciones internas de almacén, lotes, conteos físicos con hoja de conteo.
+- Solicitudes de compra, cotizaciones de proveedor, facturas de proveedor y CxP (las CxP corresponden a Fase 6).
+- Productos tipo paquete; eliminación física de variantes/productos (se desactivan/archivan); restaurar categorías eliminadas.
+- Listado global de recepciones (se consultan desde la orden y los movimientos).
+- Reordenamiento de multimedia con valores de `orden` repetidos puede no intercambiar posiciones.
+- Límites locales de PHP (`upload_max_filesize=2M`, `post_max_size=8M`) impiden subir imágenes de 5 MB o videos de 50 MB
+  en el entorno local; deben ajustarse en `php.ini` del entorno (ver `DEPLOYMENT.md` para producción).
 
 ## Base de datos
 
-- Motor oficial: **MySQL 8**. Servidor local verificado: MySQL 8.0.44 (`127.0.0.1:8889`).
-- `krea_lab` reconstruida con `migrate:fresh --seed` el 2026-12-02 tras verificar entorno local, nombre exacto y
-  ausencia de datos (0 usuarios, sin tablas comerciales). Ver abajo la segunda reconstrucción con el esquema de Fase 2.
-- Bases aisladas: `krea_lab_validacion` (migraciones) y `krea_lab_pruebas` (suite completa sobre MySQL).
+- Motor oficial: MySQL 8. Servidor local verificado: MySQL 8.0.44.
+- `krea_lab` reconstruida (vacía, verificada antes) con las 38 migraciones; triggers de inmutabilidad activos.
+- Bases aisladas: `krea_lab_validacion` (migraciones: fresh, rollback total, migrate) y `krea_lab_pruebas` (suite).
 
 ## Pruebas ejecutadas (2026-12-02)
 
-| Verificación | Resultado |
-| --- | --- |
-| `php artisan test --compact` (SQLite) | 121 pruebas, 427 aserciones, todas en verde |
-| Misma suite sobre MySQL 8.0.44 (`krea_lab_pruebas`) | 121/121 en verde |
-| Pruebas de navegador (`--group=browser`) | 4/4 en verde |
-| Pint, Larastan | Sin errores |
-| `npm run types:check`, `npx vp check`, `npm run build` | Sin errores |
-| Revisión visual de capturas | **Pendiente de revisión externa** (el entorno no interpreta imágenes) |
+| Verificación                             | Resultado                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| Suite en SQLite                          | 230 pruebas: 229 en verde, 1 omitida (concurrencia, solo MySQL)       |
+| Suite en MySQL 8.0.44                    | 230/230 en verde, incluida la prueba de concurrencia multi-proceso    |
+| Navegador (`--group=browser`)            | 4/4                                                                   |
+| Capturas (`--group=capturas`)            | 29 páginas sin errores JS → 232 PNG en `storage/capturas/2026-12-02/` |
+| Pint, Larastan, vue-tsc, vp check, build | Sin errores                                                           |
 
-## Agentes utilizados (bloque 2)
+## Agentes utilizados (bloque 3)
 
-| Agente | Trabajo |
-| --- | --- |
-| Líder | Verificación de BD, `.gitignore`, seguridad (escalación, sesiones, cuentas inactivas), inmutabilidad, comando y sus pruebas, esquema y servicios de Fase 2, validación MySQL, documentación |
-| Frontend/UI | Páginas de usuario (Crear, Detalle), formulario de roles con permisos otorgables, layouts de tienda y portal, traducción, limpieza de componentes del starter kit |
-| QA | Pest Browser + Playwright (Chromium), pruebas de humo, 112 capturas con índice |
-| Finanzas (Opus) | `FINANCIAL_SCENARIOS.md` (22 escenarios y conciliación) y correcciones a `FINANCIAL_RULES.md` |
+| Agente                                      | Trabajo                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Líder                                       | Coordinación, contratos, corrección de 5 defectos del núcleo reportados por agentes (alerta falsa en transferencias, idempotencia concurrente, índice de errores en recepciones, `impuesto_id` en líneas de OC, costos visibles en auditoría), concurrencia MySQL, validación integral, capturas, documentación |
+| Catálogo (full-stack)                       | Categorías, colecciones, atributos, productos, variantes, multimedia, personalización, 41 pruebas                                                                                                                                                                                                               |
+| Inventario y compras (full-stack)           | Almacenes, materiales, existencias, movimientos, proveedores, órdenes y recepciones, 37 pruebas                                                                                                                                                                                                                 |
+| Configuración y notificaciones (full-stack) | Catálogos generales, folios, centro de notificaciones, corrección del tema, 31 pruebas                                                                                                                                                                                                                          |
 
-## Errores y limitaciones conocidas
+## Pendientes y decisiones del propietario
 
-- `useAppearance.initializeTheme()` lee solo `localStorage`, no la cookie `appearance`: con cookie `dark` y sistema
-  en claro, el cliente puede quitar el tema oscuro renderizado por el servidor (reportado por QA; pendiente).
-- `PRODUCTION.md` §3.2 no lista `entrada_compra`/`entrada_devolucion`, y §1.2 vs §6.1 difieren en el costo de
-  unidades rechazadas (pendiente de armonizar antes de Fase 5).
-- Sin prueba de concurrencia multi-proceso (ver `TESTING.md`).
-- "Activar/restringir rol" no implementado (`DECISIONS.md` #13).
+- **Revisión visual externa** de `storage/capturas/2026-12-02/` (232 imágenes con índice).
+- Recursos de marca (logotipo y colores) — la identidad actual es provisional.
+- Decidir si los precios de compra (costos de proveedor) deben requerir `inventario.costos.consultar`; hoy los ve quien
+  tiene permisos de compras.
+- Credenciales sandbox de Openpay (Fase 4).
 
 ## Siguiente paso concreto
 
-1. Interfaces y controladores de Fase 2 en paralelo, con rutas en `routes/admin/{catalogo,inventario,compras,configuracion,notificaciones}.php`:
-   catálogo comercial; inventario y compras; catálogos generales, folios y centro de notificaciones.
-2. Corregir la inicialización del tema y regenerar capturas.
+Fase 3 — Tienda pública: catálogo público con filtros (categorías, colecciones, atributos), detalle de producto con
+variantes y personalización (usando `ValidarPersonalizacion`), CMS por secciones para el inicio, páginas
+institucionales marcadas como pendientes de revisión legal, SEO (slugs, sitemap, canónicas, datos estructurados) y
+evaluación de SSR para páginas comerciales.
