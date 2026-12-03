@@ -180,7 +180,8 @@ tarifa = 338.800000 c/h. Mano de obra 6 000.000000 c/h.
 
 - El costo estándar completo es **gerencial**: sirve para precios, margen por producto y varianzas.
 - En el estado de resultados la electricidad, sueldos, mantenimiento y depreciación aparecen **una
-  sola vez** como gastos reales (documentos por pagar). Por eso el inventario de producto terminado
+  sola vez** como gastos reales (documentos por pagar; la depreciación como cálculo gerencial,
+  `docs/FINANCIAL_RULES.md` §2.2). Por eso el inventario de producto terminado
   se valúa solo con lo **capitalizable**: material + empaque + insumos inventariados. Máquina, mano de
   obra e indirectos **no** entran al costo de inventario ni al costo de ventas contable.
 - Reportes de "margen de contribución estándar" (con costo completo) y "utilidad bruta" (con costo

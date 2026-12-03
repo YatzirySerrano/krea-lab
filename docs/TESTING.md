@@ -10,7 +10,8 @@
 | Tipos TypeScript                      | `npm run types:check`                                                      |
 | Lint y formato frontend               | `npx vp check` (`npm run check:fix` para corregir)                         |
 | Compilación                           | `npm run build`                                                            |
-| Migraciones en MariaDB real           | `DB_DATABASE=krea_lab_validacion php artisan migrate:fresh --seed --force` |
+| Suite completa en MySQL real (aislada) | `DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --compact` |
+| Migraciones en MySQL real (aislada)   | `DB_DATABASE=krea_lab_validacion php artisan migrate:fresh --seed --force` |
 
 La base aislada `krea_lab_validacion` existe solo para validar migraciones; **nunca** ejecutar comandos destructivos
 contra `krea_lab`.
@@ -30,8 +31,47 @@ auditoría de roles, desactivación con motivo, auto-desactivación, filtros), r
 sistema, eliminación con usuarios, auditoría de permisos, revocación inmediata, duplicado, solo lectura),
 auditoría (permiso, saneamiento, inmutabilidad, login/fallo, correlación, filtros) y catálogo (sincronización idempotente).
 
+## Pruebas de navegador
+
+Herramienta: `pestphp/pest-plugin-browser` 5.2 (dev, Composer) sobre `playwright` 1.65 (dev, npm) con **solo Chromium**
+(headless shell). Se eligió el plugin de Pest en lugar de Playwright Test independiente porque la suite ya es Pest 5:
+mismas fábricas, `actingAs`, `RefreshDatabase` y SQLite en memoria (el servidor HTTP corre en el mismo proceso),
+sin un segundo runner ni pruebas en TypeScript. Decisión #15 en `docs/DECISIONS.md`.
+
+Instalación en una máquina nueva: `composer install && npm install && npx playwright install chromium`.
+
+- Pruebas en `tests/Browser/` (suite `Browser` en `phpunit.xml`; configuración en `tests/Pest.php`).
+- Usan los assets compilados de `public/build` (se ignora `public/hot`): ejecuta `npm run build` antes, o una página
+  nueva fallará con "Unable to locate file in Vite manifest".
+- Grupos `browser` y `capturas` excluidos de `php artisan test --compact` (la corrida normal no necesita navegador).
+- Las capturas de fallos quedan en `tests/Browser/Screenshots/` (ignorada por git).
+
+| Qué                                    | Comando                                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Pruebas de humo (≈2 s)                 | `vendor/bin/pest tests/Browser --group=browser`                                              |
+| Capturas para revisión externa (≈45 s) | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas`                            |
+| Capturas de una sola página            | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas --filter='usuario detalle'` |
+
+`tests/Browser/HumoTest.php`: login sin errores de JS/consola; un administrador abre panel, roles, auditoría y
+configuración de empresa sin errores; un cliente recibe 403 en `/admin`; la casilla de módulo del formulario de roles
+marca y desmarca todos sus permisos.
+
+`tests/Browser/CapturasTest.php` guarda `storage/capturas/<YYYY-MM-DD>/<pagina>__<ancho>x<alto>__<tema>.png`
+(390×844, 768×1024, 1440×900, 1920×1080; temas claro/oscuro vía cookie `appearance` + esquema de color del
+navegador) y regenera `INDICE.md` en esa carpeta. La lista de páginas es el dataset `paginas` al final del archivo.
+`storage/capturas` está ignorada por git. **Las capturas las revisa una persona**: los agentes no interpretan imágenes.
+
 ## Pendiente
 
-- Pruebas de navegador: el proyecto no instala `pestphp/pest-plugin-browser`; requiere aprobación del propietario.
 - Revisión visual responsive (390×844, 768×1024, 1440×900, 1920×1080) por una persona: el entorno de los agentes
   no interpreta imágenes.
+
+## MySQL frente a SQLite
+
+La suite completa se ejecuta también contra MySQL 8.0.44 en la base aislada `krea_lab_pruebas` (comando arriba).
+Diferencias encontradas y cubiertas: límite de 64 caracteres en identificadores, orden normalizado de llaves JSON
+(comparar objetos JSON con `toEqual`, no `toBe`), triggers con `SIGNAL SQLSTATE` y `DECIMAL` exactos.
+
+Pendiente: una prueba de concurrencia real con dos procesos simultáneos sobre el mismo artículo. Hoy la
+serialización se garantiza con `lockForUpdate` dentro de transacciones (revisado en código), pero no hay prueba
+multi-proceso automatizada.

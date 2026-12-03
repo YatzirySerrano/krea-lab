@@ -532,3 +532,17 @@ Los webhooks de Openpay recibirán 503 mientras dure; Openpay reintenta, pero ma
 - [ ] Aviso de privacidad y términos publicados; plan de rollback revisado por el equipo.
 
 Recordatorio final: **este documento describe un plan; ningún despliegue ha sido realizado.**
+
+## Privilegios de MySQL y triggers de inmutabilidad
+
+Las migraciones crean triggers que impiden modificar `registros_auditoria`, `movimientos_inventario` e
+`historial_precios_variante`. Con el binlog activo (predeterminado en MySQL 8), crear triggers requiere el privilegio
+`TRIGGER` y además `SUPER` o `log_bin_trust_function_creators = 1`.
+
+Recomendación: dos usuarios de base de datos.
+
+- **Usuario de migraciones** (solo durante el despliegue): `ALL` sobre el esquema, incluido `TRIGGER`.
+- **Usuario de la aplicación** (en `.env` de ejecución): `SELECT, INSERT, UPDATE, DELETE, LOCK TABLES` sin
+  `TRIGGER`, `DROP` ni `ALTER`, para que la aplicación no pueda retirar los triggers.
+
+Ejecuta `php artisan migrate --force` con el usuario de migraciones y vuelve a cargar la configuración de ejecución.

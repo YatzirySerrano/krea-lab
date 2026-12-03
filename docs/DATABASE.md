@@ -1,7 +1,14 @@
 # Base de datos
 
-Motor local: MariaDB 11.4 (driver `mysql`). Producción objetivo: MySQL 8 / MariaDB 10.6+, `utf8mb4`, zona UTC.
-Pruebas automatizadas: SQLite en memoria (`phpunit.xml`). Validación de migraciones contra MariaDB real:
+**Motor oficial: MySQL 8.0** (`utf8mb4`, zona UTC). MariaDB no se considera equivalente y no está soportado.
+
+Entorno verificado el 2026-12-02: servidor **MySQL 8.0.44** local en `127.0.0.1:8889` (`SELECT VERSION()`).
+El cliente de línea de comandos instalado con Homebrew es de MariaDB 11.4; eso no afecta al servidor. Una nota
+anterior que atribuía MariaDB al servidor era incorrecta: las validaciones de migraciones siempre corrieron en MySQL 8.0.44.
+
+Pruebas automatizadas rápidas: SQLite en memoria (`phpunit.xml`). Transacciones, bloqueos (`lockForUpdate`),
+restricciones, triggers e integridad financiera se validan además contra MySQL real con la suite marcada
+`->group('mysql')` (ver `docs/TESTING.md`). Base aislada para validar migraciones:
 base aislada `krea_lab_validacion`.
 
 ## Política de migraciones
@@ -48,10 +55,46 @@ Valores escalares globales por (`grupo`,`clave`) único. `es_cifrado` para valor
 APP_KEY). Las estructuras con identidad propia (métodos de pago, almacenes, tarifas…) tendrán tablas dedicadas.
 Solo se aceptan claves declaradas en `DefinicionesConfiguracion` (ver `docs/CONFIGURATION.md`).
 
+## Fase 2 — catálogos, catálogo comercial, inventario y compras
+
+Migraciones `2026_12_03_004832` … `2026_12_03_004906`, en orden de dependencias. Validadas con `migrate:fresh --seed`,
+`rollback` total y `migrate` en MySQL 8.0.44 (`krea_lab_validacion`).
+
+| Grupo | Tablas | Notas |
+| --- | --- | --- |
+| Catálogos generales | `secuencias_folio`, `unidades_medida`, `impuestos`, `categorias_materiales` | Folios con bloqueo de fila; unidades con `factor_base` por magnitud; impuestos sin tasas precargadas |
+| Inventario | `almacenes`, `articulos_inventario`, `materiales`, `existencias`, `movimientos_inventario` | `articulos_inventario` unifica materiales y variantes con stock: `UNIQUE(almacen_id, articulo_inventario_id)` en existencias |
+| Catálogo comercial | `categorias_productos` (autorreferencia), `colecciones`, `atributos`, `valores_atributo`, `productos`, `producto_coleccion`, `atributo_producto`, `variantes_producto`, `valor_atributo_variante`, `historial_precios_variante`, `multimedia_producto`, `opciones_personalizacion`, `valores_opcion_personalizacion` | Precio y SKU viven en la variante; todo producto tiene una variante predeterminada |
+| Compras | `proveedores`, `contactos_proveedor`, `articulo_proveedor`, `ordenes_compra`, `lineas_orden_compra`, `recepciones_compra`, `lineas_recepcion_compra` | La OC no es egreso; la recepción genera entradas de inventario idempotentes |
+| Notificaciones | `notifications` | Tabla estándar de Laravel (canal `database`) |
+
+### Valoración de inventario
+
+- Costo promedio ponderado **global por artículo** (todos los almacenes), en `articulos_inventario.costo_promedio`.
+- Unidades: `costo_unitario` y `costo_promedio` están en **centavos por unidad de medida** con 6 decimales
+  (p. ej. filamento a $0.35/g = `35.000000`). Importes de movimientos: `costo_total_centavos` entero con signo,
+  redondeo mitad hacia arriba.
+- Solo recalculan el promedio: inventario inicial, entrada por compra y entrada de producción. Salidas, mermas,
+  ajustes y transferencias se valoran al promedio vigente.
+- Limitaciones documentadas: no hay costeo por lote ni PEPS; un ajuste positivo sin costo entra al promedio vigente;
+  el promedio no distingue almacenes (adecuado para un solo negocio con costos homogéneos).
+
+### Integridad de inventario
+
+- `ServicioInventario` es el único escritor de `existencias`; bloquea la fila del artículo (`SELECT … FOR UPDATE`)
+  y crea el movimiento en la misma transacción. Sin existencias negativas salvo `permite_negativo`.
+- `movimientos_inventario` e `historial_precios_variante`: solo inserción (modelo + builder + triggers MySQL/SQLite).
+- `clave_idempotencia` única: reintentos de recepciones (y en el futuro webhooks/pedidos) no duplican movimientos.
+- Reservas (`existencias.cantidad_reservada`) se activarán con el carrito y los pedidos (Fase 4).
+
+Pendientes de esquema documentados: ubicaciones dentro del almacén, lotes, conteos físicos con hoja de conteo,
+productos tipo paquete (componentes), solicitudes de compra y cotizaciones de proveedor.
+
 ## Convenciones de esquema para los siguientes módulos
 
 - PK `id` BIGINT; FK `<entidad>_id` con `constrained()`; regla de borrado explícita (`restrictOnDelete` por
   defecto en datos comerciales/financieros; `cascadeOnDelete` solo en dependientes puros como líneas de un borrador).
+- Identificadores de MySQL ≤ 64 caracteres: nombrar explícitamente índices compuestos largos.
 - Dinero `BIGINT` `*_centavos` (con signo solo cuando el concepto lo requiera). Tarifas `DECIMAL(18,6)`. Cantidades `DECIMAL(14,4)`.
 - Estados como `string` respaldado por Enum PHP (no ENUM de MySQL) para poder ampliarlos sin migrar tipos.
 - Históricos: los documentos comerciales copian (snapshot) nombre, SKU, precio, impuestos y costo al momento de la operación.

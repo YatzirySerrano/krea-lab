@@ -199,3 +199,15 @@ convención shadcn-vue sobre reka-ui; no se agregaron dependencias.
 
 Las migas de pan dinámicas se declaran con un callback de layout, que también funciona en SSR:
 `defineOptions({ layout: (props) => ({ breadcrumbs: [...] }) })`. Evitar `setLayoutProps` para migas: no se refleja en el HTML renderizado en el servidor.
+
+## Tienda y portal del cliente
+
+| Área         | Layout                                                                                                                                       | Notas                                                                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tienda/*`   | `layouts/StoreLayout.vue`                                                                                                                    | Encabezado con `BrandMark` y accesos de cuenta; pie con datos públicos de `empresa` (solo los configurados). Sin carrito, búsqueda ni categorías hasta que exista el catálogo. |
+| `cuenta/*`   | `layouts/AccountLayout.vue`                                                                                                                  | Mismo encabezado y pie; navegación Inicio, Perfil, Seguridad, Apariencia y Cerrar sesión.                                                                                      |
+| `settings/*` | `AdminLayout` + `SettingsLayout` si `auth.accesoErp`; si no, `AccountLayout` + `SettingsLayout` con `incrustado` (sin navegación duplicada). |
+| `auth/*`     | `AuthLayout` (`AuthSimpleLayout` con `BrandMark`)                                                                                            |                                                                                                                                                                                |
+
+Componentes compartidos: `components/publico/EncabezadoPublico.vue` y `components/publico/PiePublico.vue`.
+El resolutor de layouts está en `resources/js/app.ts` y recibe la página (`layout: (name, page) => …`).

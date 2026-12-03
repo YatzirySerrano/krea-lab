@@ -1,6 +1,6 @@
 # Arquitectura de KREA LAB
 
-Monolito modular Laravel 13 + Inertia v3 + Vue 3 (TypeScript) + Tailwind 4 + MySQL/MariaDB.
+Monolito modular Laravel 13 + Inertia v3 + Vue 3 (TypeScript) + Tailwind 4 + MySQL 8 (motor oficial).
 Sin microservicios. El backend es la única fuente de verdad para precios, existencias,
 permisos y operaciones financieras.
 
@@ -16,7 +16,7 @@ permisos y operaciones financieras.
 | pestphp/pest                                | 5.x                                                     |
 | tailwindcss                                 | 4.x                                                     |
 | Vite                                        | vite-plus 1.8 (`vp build`, `vp check`)                  |
-| Base de datos local                         | MariaDB 11.4 (driver `mysql`)                           |
+| Base de datos local                         | MySQL 8.0.44 (servidor local en 127.0.0.1:8889)         |
 
 ## Áreas
 

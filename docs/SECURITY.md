@@ -15,6 +15,21 @@
 | SQL injection          | Eloquent/Query Builder con parámetros enlazados                                                                                                         |
 | Correlación            | `X-Correlation-Id` por solicitud (Context de Laravel, se propaga a colas)                                                                               |
 
+## Prevención de escalación de privilegios
+
+`App\Actions\Seguridad\PrevenirEscalacionPrivilegios` (probado en `EscalacionPrivilegiosTest`):
+
+- Fuera del superadministrador, nadie otorga a un rol o a una persona permisos que no posee (crear, editar o
+  duplicar roles; asignar roles cuyo conjunto de permisos excede los del actor).
+- Nadie salvo un superadministrador modifica sus propios roles. Retirar privilegios siempre es posible con el permiso de la acción.
+- Acciones de usuario independientes: datos (`…editar`), roles (`…asignar_roles`), estado (`…activar`) y
+  sesiones (`…cerrar_sesiones`), cada una con ruta, policy y prueba propias.
+- Cuentas desactivadas: `User::hasPermissionTo()` devuelve falso. Esto es necesario porque el `Gate::before` de
+  Spatie se ejecuta antes que el de la aplicación; sin esta regla, un usuario inactivo conservaba permisos fuera de HTTP.
+- `Gate::before` de la aplicación solo concede al superadministrador nombres del catálogo; las habilidades de policy
+  (bitácora inmutable, roles de sistema, no auto-desactivarse) se evalúan siempre.
+- Cerrar sesiones elimina las filas de `sessions` y rota `remember_token` (invalida "recordarme").
+
 ## Auditoría
 
 `App\Services\Auditoria\RegistradorAuditoria` es el único escritor de `registros_auditoria`.
@@ -27,9 +42,17 @@
   restablecimiento de contraseña, cambios de 2FA, alta/edición de usuarios (trait `Auditable`), cambios de roles
   de usuario, activación/desactivación con motivo, alta/edición/duplicado/eliminación de roles con permisos
   otorgados y revocados.
-- Inmutable: el modelo impide `update`/`delete`; no existen rutas ni permisos para modificarla.
-- Retención (pendiente de decisión del propietario): proponer 5 años para eventos financieros y 1 año para
-  autenticación, con depuración mediante comando programado que conserve evidencia exportada.
+- **Inmutabilidad, alcance real:**
+  1. Eventos del modelo (`updating`/`deleting` lanzan excepción).
+  2. Builder `ConsultaAuditoria`: rechaza `update`, `delete`, `upsert`, `increment`, `truncate` masivos.
+  3. Triggers `BEFORE UPDATE/DELETE` en MySQL (y SQLite en pruebas): bloquean también `DB::table()` y SQL directo
+     ejecutado con el usuario de la aplicación.
+  4. Sin llave foránea en `usuario_id`: eliminar una cuenta no modifica la bitácora.
+  Fuera de alcance: un usuario de base de datos con privilegio `TRIGGER`/`DROP` puede eliminar los triggers. En
+  producción, la aplicación debe conectarse con un usuario sin esos privilegios (ver `DEPLOYMENT.md`).
+- Retención: configurable en `/admin/configuracion/auditoria` (permiso `seguridad.auditoria.configurar_retencion`,
+  mínimo 24 meses, vacío = indefinido). **No existe depuración automática**; una futura depuración exigirá exportar
+  y resguardar la evidencia, y retirar los triggers mediante una migración explícita y auditada.
 
 ## Pendiente
 
@@ -37,5 +60,4 @@
 - Cifrado de credenciales de integraciones (Openpay) en `configuraciones` con `es_cifrado` — diseño en `docs/OPENPAY.md`.
 - Almacenamiento privado y descargas firmadas para archivos de clientes.
 - Encabezados de seguridad (CSP compatible con openpay.js, HSTS) — ver `docs/DEPLOYMENT.md`.
-- Gestión de sesiones activas por usuario desde el ERP.
 - Exportaciones auditadas de la bitácora.

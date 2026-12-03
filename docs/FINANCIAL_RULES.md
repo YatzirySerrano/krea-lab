@@ -15,6 +15,9 @@ Convenciones heredadas de `docs/ARCHITECTURE.md`:
 > Este documento define reglas **gerenciales** internas. No determina obligaciones fiscales.
 > Tasas de impuestos, tratamiento de IVA y facturación deben validarse con el contador del negocio.
 
+Los escenarios verificables (registros por tabla, efecto en indicadores, invariantes y nombre de la
+prueba Pest) de cada regla están en `docs/FINANCIAL_SCENARIOS.md`, que forma parte de este diseño.
+
 ---
 
 ## 1. Fuentes únicas de verdad
@@ -26,7 +29,7 @@ Cada hecho económico vive en **un solo registro**. Los reportes se derivan; nun
 | Compromiso comercial con el cliente | `pedidos` + `lineas_pedido`                                                   | `confirmado_en`                 |
 | **Venta reconocida (ingreso)**      | `ventas` + `lineas_venta` (se crea al entregar, §3)                           | `reconocida_en`                 |
 | Saldo que el cliente debe (CxC)     | `documentos_saldo` con `naturaleza = por_cobrar`                              | `fecha_documento`               |
-| **Cobro / pago de dinero**          | `pagos` (`direccion = entrada                                                 | salida`)                        | `fecha_pago` |
+| **Cobro / pago de dinero**          | `pagos` (`direccion` = `entrada` / `salida`)                                  | `fecha_pago`                    |
 | Liquidación de un saldo             | `aplicaciones_pago`                                                           | `aplicado_en`                   |
 | Gasto o compra devengada (CxP)      | `documentos_saldo` con `naturaleza = por_pagar`                               | `fecha_documento`               |
 | Saldo de cada cuenta de dinero      | `movimientos_financieros`                                                     | `fecha_movimiento`              |
@@ -55,8 +58,18 @@ costo de inventario; el flujo de efectivo lee `movimientos_financieros`.** Ning�
   (inventario). Se vuelven costo de ventas cuando se consumen o venden, valuadas a costo promedio
   ponderado (`docs/PRODUCTION.md` §7). El documento por pagar existe igual, con
   `categoria_financiera` de tipo `inventario`.
+- **Orden de compra ≠ compra devengada.** La orden de compra (`compras` en estado `borrador`/`enviada`)
+  es solo un compromiso: no crea documento de saldo, pago ni movimiento de inventario. Al **recibir**
+  el material se crean, en la misma transacción, el `movimiento_inventario` tipo `entrada_compra`
+  (costo = base sin impuestos acreditables) y el documento por pagar por lo **recibido**
+  (recepción parcial = documento parcial). Así la CxP y el inventario nacen juntos y una sola vez.
 - Activos fijos (máquinas): documento por pagar con categoría tipo `activo_fijo`; no son gasto del
-  periodo. Su depreciación gerencial se calcula aparte (no hay asientos contables en este sistema).
+  periodo. Su **depreciación gerencial** (no fiscal) se calcula por horas de uso con la misma tarifa
+  de `docs/PRODUCTION.md` §5.1: Σ minutos de `registros_uso_maquina` del periodo / 60 ×
+  `(costo_adquisicion − valor_residual) / vida_util_horas`, redondeada half-up a centavo por máquina y
+  periodo. No crea documento de saldo, pago ni movimiento financiero (no es salida de dinero); se
+  reporta como renglón propio dentro de gastos operativos (§9). La depreciación fiscal es distinta y la
+  define el contador.
 
 ### 2.3 Movimientos que no son ingreso ni gasto
 
@@ -69,6 +82,12 @@ costo de inventario; el flujo de efectivo lee `movimientos_financieros`.** Ning�
 | Aportación de capital del dueño/socios                              | Pago de entrada tipo `aportacion_capital`                                         | Ninguno                                |
 | Retiro del dueño                                                    | Pago de salida tipo `retiro_capital`                                              | Ninguno                                |
 | IVA cobrado / IVA pagado                                            | Columnas de impuesto en ventas y documentos                                       | Ninguno (se reporta aparte)            |
+
+Préstamo recibido: el documento tiene `naturaleza = prestamo` (no `por_pagar`), `origen` = el pago de
+entrada, `total_centavos = saldo_centavos` = principal. Los pagos de tipo `financiamiento`,
+`aportacion_capital` y `retiro_capital` se registran con `saldo_no_aplicado_centavos = 0` (no son
+anticipos); solo `cobro_cliente` y `pago_proveedor` pueden quedar con saldo no aplicado. Abonos a
+capital e intereses se pagan con `tipo = financiamiento`.
 
 Cada `pago` exige un `tipo` (`cobro_cliente`, `pago_proveedor`, `financiamiento`,
 `aportacion_capital`, `retiro_capital`, `reembolso_cliente`, `otro`) y cada `categoria_financiera` un
@@ -103,6 +122,8 @@ un periodo y sin periodos abiertos con ventas; no se implementa en la primera ve
   `saldo_no_aplicado_centavos > 0`. Se reporta como **anticipos de clientes (pasivo)**.
 - Al reconocer la venta se crea el documento por cobrar y el sistema aplica automáticamente los
   anticipos del pedido (`aplicaciones_pago`) en orden de `fecha_pago`.
+- Mientras el pedido no se entregue, el anticipo **no** se aplica a ningún documento: la primera
+  aplicación ocurre al reconocer la venta.
 - Cancelación con anticipo: o se reembolsa (§5.3) o queda como saldo a favor del cliente; nunca se
   convierte en ingreso sin una venta (una penalización por cancelación se registra como venta de un
   concepto `cargo_cancelacion`, explícita y autorizada).
@@ -122,17 +143,20 @@ un periodo y sin periodos abiertos con ventas; no se implementa en la primera ve
 
 - Se registran en `notas_credito` + `lineas_nota_credito` (interna, no fiscal), ligadas a la `venta`.
 - Reducen **ventas netas** en la fecha de la nota de crédito (no se edita la venta original).
-- Devolución con mercancía: si es revendible, entrada a inventario al costo con el que salió; si no,
-  movimiento de merma (costo del periodo).
-- La nota de crédito genera un documento por cobrar negativo (o reduce el saldo pendiente) y, si
-  hay dinero de por medio, un reembolso.
+- Devolución con mercancía: si es revendible, entrada a inventario (`entrada_devolucion`) al costo con
+  el que salió; si no, esa entrada seguida de un movimiento de merma (gasto del periodo).
+- La nota de crédito genera un documento `por_cobrar` de **importes negativos** (`origen` = nota de
+  crédito, `total_centavos < 0`, `saldo_centavos` entre `total_centavos` y 0). La CxC suma saldos con
+  signo, por lo que el saldo pendiente del cliente baja de inmediato. Si hay dinero de por medio, el
+  `pago` de salida del reembolso se **aplica** a ese documento negativo hasta dejarlo en 0.
 
 ### 5.3 Reembolsos (total o parcial)
 
 - `reembolsos` siempre referencia un `pago` de entrada y genera un `pago` de salida tipo
   `reembolso_cliente` (con su movimiento financiero). Σ reembolsos de un pago ≤ monto del pago.
 - Efecto según el momento:
-    - Antes de reconocer la venta → reduce anticipos (pasivo). **Sin efecto en resultados.**
+    - Antes de reconocer la venta → reduce `saldo_no_aplicado_centavos` del pago origen (anticipos,
+      pasivo); no puede exceder ese saldo. **Sin efecto en resultados.**
     - Después → requiere nota de crédito previa por el mismo importe; reduce ventas netas.
 - Openpay: solo tarjeta y, hasta verificar en sandbox, un reembolso por cargo (`docs/OPENPAY.md`
   §6.1). Tienda/SPEI se reembolsan por transferencia fuera de la pasarela, registrada igual.
@@ -196,37 +220,52 @@ Todas se calculan en **un solo servicio**: `App\Services\Finanzas\IndicadoresFin
 reportes, exportaciones y API lo consumen; ningún controlador ni componente Vue recalcula. Cada
 indicador recibe un rango de fechas comerciales (convertido a UTC) y devuelve centavos.
 
-| Indicador                       | Fórmula                                                                                                          | Fuente / fecha         |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Ventas brutas                   | Σ `lineas_venta.cantidad × precio_unitario_centavos` (base, sin impuestos, antes de descuentos)                  | `ventas.reconocida_en` |
-| Descuentos                      | Σ `lineas_venta.descuento_centavos`                                                                              | `ventas.reconocida_en` |
-| Devoluciones y bonificaciones   | Σ `lineas_nota_credito.subtotal_centavos`                                                                        | `notas_credito.fecha`  |
-| **Ventas netas**                | Ventas brutas − Descuentos − Devoluciones y bonificaciones                                                       | —                      |
-| Costo de ventas                 | Σ costo de salidas de inventario por venta − costo de devoluciones reingresadas                                  | fecha del movimiento   |
-| **Utilidad bruta**              | Ventas netas − Costo de ventas                                                                                   | —                      |
-| Gastos operativos               | Σ documentos por pagar con `tipo_resultado ∈ {gasto_operativo}` (base sin impuestos acreditables) + mermas       | `fecha_documento`      |
-| **Utilidad operativa estimada** | Utilidad bruta − Gastos operativos                                                                               | —                      |
-| Resultado financiero            | − gastos financieros (intereses, comisiones de préstamos)                                                        | `fecha_documento`      |
-| **Cobros**                      | Σ `pagos.monto_centavos` con `direccion = entrada` y `tipo = cobro_cliente` − reembolsos a clientes              | `pagos.fecha_pago`     |
-| **Flujo de efectivo neto**      | Σ entradas − Σ salidas de `movimientos_financieros`, **excluyendo** transferencias internas en vista consolidada | `fecha_movimiento`     |
-| **CxC**                         | Σ `documentos_saldo.saldo_centavos` con `naturaleza = por_cobrar`, estado ≠ cancelado, al corte                  | corte                  |
-| Anticipos de clientes           | Σ `pagos.saldo_no_aplicado_centavos` de cobros a clientes                                                        | corte                  |
-| **CxP**                         | Σ `documentos_saldo.saldo_centavos` con `naturaleza = por_pagar` (incluye préstamos, separados por naturaleza)   | corte                  |
-| Margen bruto %                  | Utilidad bruta / Ventas netas                                                                                    | —                      |
+| Indicador                       | Fórmula                                                                                                                                                                                                     | Fuente / fecha                                     |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Ventas brutas                   | Σ `lineas_venta.cantidad × precio_unitario_centavos` (base, sin impuestos, antes de descuentos)                                                                                                             | `ventas.reconocida_en`                             |
+| Descuentos                      | Σ `lineas_venta.descuento_centavos`                                                                                                                                                                         | `ventas.reconocida_en`                             |
+| Devoluciones y bonificaciones   | Σ `lineas_nota_credito.subtotal_centavos`                                                                                                                                                                   | `notas_credito.fecha`                              |
+| **Ventas netas**                | Ventas brutas − Descuentos − Devoluciones y bonificaciones                                                                                                                                                  | —                                                  |
+| Costo de ventas                 | Σ costo de salidas de inventario por venta − costo de devoluciones reingresadas                                                                                                                             | fecha del movimiento                               |
+| **Utilidad bruta**              | Ventas netas − Costo de ventas                                                                                                                                                                              | —                                                  |
+| Gastos operativos               | Σ documentos por pagar con `tipo_resultado ∈ {gasto_operativo}` (base sin impuestos acreditables) + costo de movimientos de inventario `merma` y de consumo de OP `muestra` + depreciación gerencial (§2.2) | `fecha_documento` / fecha del movimiento / periodo |
+| **Utilidad operativa estimada** | Utilidad bruta − Gastos operativos                                                                                                                                                                          | —                                                  |
+| Resultado financiero            | − gastos financieros (intereses, comisiones de préstamos)                                                                                                                                                   | `fecha_documento`                                  |
+| **Cobros**                      | Σ `pagos.monto_centavos` con `direccion = entrada` y `tipo = cobro_cliente` − reembolsos a clientes                                                                                                         | `pagos.fecha_pago`                                 |
+| **Flujo de efectivo neto**      | Σ entradas − Σ salidas de `movimientos_financieros`, **excluyendo** transferencias internas en vista consolidada                                                                                            | `fecha_movimiento`                                 |
+| **CxC**                         | Σ `documentos_saldo.saldo_centavos` con `naturaleza = por_cobrar`, estado ≠ cancelado, al corte                                                                                                             | corte                                              |
+| Anticipos y saldos a favor      | Σ `pagos.saldo_no_aplicado_centavos` de pagos `tipo = cobro_cliente`                                                                                                                                        | corte                                              |
+| **CxP**                         | Σ `documentos_saldo.saldo_centavos` con `naturaleza = por_pagar`                                                                                                                                            | corte                                              |
+| Préstamos por pagar             | Σ `documentos_saldo.saldo_centavos` con `naturaleza = prestamo` (se reporta separado de la CxP)                                                                                                             | corte                                              |
+| Inventario (valor)              | Σ `movimientos_inventario.costo_total_centavos` con signo (entradas +, salidas −) + producción en proceso (Σ `consumos_orden_produccion.costo_total_centavos` de OP no finales)                             | corte                                              |
+| Margen bruto %                  | Utilidad bruta / Ventas netas                                                                                                                                                                               | —                                                  |
 
 Conciliación entre resultados y flujo (explica por qué no coinciden):
 
 ```
-flujo_operativo ≈ utilidad_operativa
-                 − Δ CxC + Δ anticipos de clientes
-                 + Δ CxP operativa − compras de inventario + costo de ventas
-                 + impuestos cobrados − impuestos pagados
-flujo_neto = flujo_operativo + préstamos recibidos − abonos a capital
-           + aportaciones − retiros − compras de activo fijo
+flujo_operacion = utilidad_operativa_estimada
+                + depreciación gerencial              (no es salida de dinero)
+                − Δ CxC + Δ anticipos y saldos a favor
+                + Δ CxP operativa                     (por_pagar sin categorías activo_fijo ni gasto_financiero)
+                − Δ inventario                        (compras − costo de ventas − mermas ± ajustes)
+                + impuestos trasladados devengados − impuestos acreditables devengados
+                                                      (solo de documentos de operación)
+                − impuestos enterados
+flujo_inversion      = − pagos aplicados a documentos con categoría activo_fijo
+flujo_financiamiento = préstamos recibidos − abonos a capital − intereses pagados
+                     + aportaciones − retiros
+flujo_neto = flujo_operacion + flujo_inversion + flujo_financiamiento
 ```
 
+Los impuestos aparecen porque CxC y CxP se registran con impuestos y los resultados sin ellos. La
+igualdad es exacta (no aproximada) cuando todos los hechos del periodo pasan por este modelo; los
+casos numéricos están en `docs/FINANCIAL_SCENARIOS.md`.
+
 El reporte de flujo se presenta por categorías (operación, inversión, financiamiento) a partir de
-`categorias_financieras.seccion_flujo`.
+`categorias_financieras.seccion_flujo`. La categoría de un `movimiento_financiero` es la del documento
+al que se aplica su pago; un cobro sin aplicar usa la categoría de anticipos (operación); pagos de
+financiamiento y capital usan la suya. **Un pago no puede aplicarse a documentos de distinta
+`seccion_flujo`.** Intereses pagados se presentan en financiamiento (política gerencial fija).
 
 ## 10. Periodos financieros
 
@@ -295,7 +334,7 @@ proveedor), `categoria_financiera_id` (FK `restrictOnDelete`), `periodo_financie
 `impuesto_centavos`, `total_centavos`, `saldo_centavos`, `estado` (`borrador`, `pendiente`,
 `parcial`, `liquidado`, `cancelado`), `revierte_a_id` (FK self `restrictOnDelete`), `motivo_cancelacion`.
 Índice `(naturaleza, estado, fecha_vencimiento)`. `CHECK saldo_centavos BETWEEN 0 AND total_centavos`
-para documentos positivos.
+para documentos positivos y `BETWEEN total_centavos AND 0` para negativos (notas de crédito, §5.2).
 
 **`pagos`** — `uuid` (único), `direccion` (`entrada`, `salida`), `tipo` (§2.3),
 `cuenta_financiera_id` (FK `restrictOnDelete`), `metodo` (`efectivo`, `transferencia`, `tarjeta`,
@@ -307,7 +346,8 @@ para documentos positivos.
 
 **`aplicaciones_pago`** — `pago_id` (FK `restrictOnDelete`), `documento_saldo_id` (FK
 `restrictOnDelete`), `monto_centavos` (> 0), `aplicado_en`, `estado`, `revierte_a_id`. Regla:
-Σ aplicaciones activas de un pago ≤ `pagos.monto_centavos`; Σ sobre un documento ≤ `total_centavos`.
+Σ aplicaciones activas de un pago ≤ `pagos.monto_centavos`; Σ sobre un documento ≤ `|total_centavos|`
+(sobre un documento negativo solo se aplican pagos de salida tipo `reembolso_cliente`).
 Ambos saldos se actualizan con `lockForUpdate` en la misma transacción.
 
 **`movimientos_financieros`** — `cuenta_financiera_id` (FK `restrictOnDelete`), `tipo` (`entrada`,
@@ -341,6 +381,9 @@ Permisos previstos (formato `modulo.recurso.accion`): `finanzas.pagos.registrar`
 `finanzas.cuentas.administrar` (sensible).
 
 ## 14. Pruebas obligatorias
+
+El detalle de cada caso (datos, registros, deltas e invariantes) está en `docs/FINANCIAL_SCENARIOS.md`
+y se implementa como dataset de `tests/Feature/Finanzas/EscenariosTest.php`.
 
 1. Venta de contado: ventas netas suben 1 vez, cobros suben 1 vez, CxC = 0.
 2. Anticipo antes de entregar: ventas = 0, anticipos = monto; al entregar se aplica y ventas = total.

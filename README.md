@@ -7,7 +7,7 @@ impresión 3D, grabado y corte láser y personalización.
 
 ## Requisitos
 
-PHP 8.4 (bcmath, intl, mbstring, pdo_mysql), Composer 2, Node 22+, MySQL 8 o MariaDB 10.6+.
+PHP 8.4 (bcmath, intl, mbstring, pdo_mysql), Composer 2, Node 22+, MySQL 8.0 (motor oficial; MariaDB no se considera equivalente).
 
 ## Instalación local
 
