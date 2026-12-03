@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 /*
@@ -17,6 +18,21 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+/*
+| Pruebas de navegador (pestphp/pest-plugin-browser + Playwright/Chromium). Excluidas de la corrida
+| normal por grupo (ver phpunit.xml). Usan los assets compilados de `public/build` (ejecuta
+| `npm run build` antes), nunca el servidor de desarrollo de Vite, para que sean deterministas.
+*/
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->beforeEach(function () {
+        $this->withVite();
+        Vite::useHotFile(storage_path('framework/testing/sin-servidor-vite.hot'));
+    })
+    ->in('Browser');
+
+pest()->browser()->timeout(10_000);
 
 /*
 |--------------------------------------------------------------------------
