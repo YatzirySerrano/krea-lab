@@ -29,6 +29,11 @@ final class Compras implements ModuloPermisos
             'compras.ordenes.cancelar' => ['descripcion' => 'Cancelar órdenes de compra', 'sensible' => true],
             'compras.precios.consultar' => ['descripcion' => 'Consultar precios de adquisición e historial de costos de proveedores', 'sensible' => true],
             'compras.recepciones.registrar' => ['descripcion' => 'Registrar recepciones de mercancía'],
+            'compras.solicitudes.consultar' => ['descripcion' => 'Consultar solicitudes de compra'],
+            'compras.solicitudes.crear' => ['descripcion' => 'Crear, editar y enviar a aprobación solicitudes de compra'],
+            'compras.solicitudes.aprobar' => ['descripcion' => 'Aprobar o rechazar solicitudes de compra', 'sensible' => true],
+            'compras.cotizaciones.consultar' => ['descripcion' => 'Consultar cotizaciones de proveedores y descargar sus archivos (precios solo con permiso de precios)'],
+            'compras.cotizaciones.gestionar' => ['descripcion' => 'Registrar y comparar cotizaciones de proveedores y seleccionar la ganadora'],
         ];
     }
 
@@ -38,8 +43,14 @@ final class Compras implements ModuloPermisos
             'compras' => [
                 'compras.proveedores.consultar', 'compras.proveedores.gestionar', 'compras.ordenes.consultar',
                 'compras.ordenes.gestionar', 'compras.precios.consultar', 'compras.recepciones.registrar',
+                'compras.solicitudes.consultar', 'compras.solicitudes.crear', 'compras.cotizaciones.consultar',
+                'compras.cotizaciones.gestionar',
             ],
-            'inventario' => ['compras.ordenes.consultar', 'compras.recepciones.registrar'],
+            'inventario' => [
+                'compras.ordenes.consultar', 'compras.recepciones.registrar', 'compras.solicitudes.consultar',
+                'compras.solicitudes.crear',
+            ],
+            'produccion' => ['compras.solicitudes.consultar', 'compras.solicitudes.crear'],
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Catalogo;
 
 use App\Actions\Catalogo\ArbolCategorias;
+use App\Actions\Catalogo\GestionarComponentesPaquete;
 use App\Actions\Catalogo\GestionarProductos;
 use App\Actions\Catalogo\GestionarVariantes;
 use App\Actions\Catalogo\Importe;
@@ -45,6 +46,7 @@ class ProductoController extends Controller
         private readonly GestionarProductos $productos,
         private readonly GestionarVariantes $variantes,
         private readonly ArbolCategorias $arbol,
+        private readonly GestionarComponentesPaquete $paquetes,
     ) {}
 
     public function index(Request $request): Response
@@ -254,6 +256,7 @@ class ProductoController extends Controller
                     'color_hex' => $valor->color_hex,
                 ])->values(),
             ])->values(),
+            'paquete' => $producto->tipo->esPaquete() ? $this->paquetes->disponibilidad($producto) : null,
             'catalogos' => [
                 'tipos' => TipoProducto::opciones(),
                 'categorias' => $this->arbol->opciones(),

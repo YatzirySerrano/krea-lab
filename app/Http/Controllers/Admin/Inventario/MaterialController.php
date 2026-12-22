@@ -10,6 +10,7 @@ use App\Models\ArticuloInventario;
 use App\Models\CategoriaMaterial;
 use App\Models\Existencia;
 use App\Models\LineaRecepcionCompra;
+use App\Models\LoteInventario;
 use App\Models\Material;
 use App\Models\MovimientoInventario;
 use App\Models\Proveedor;
@@ -108,7 +109,7 @@ class MaterialController extends Controller
 
     public function store(GuardarMaterialRequest $request): RedirectResponse
     {
-        /** @var array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, activo?: bool} $datos */
+        /** @var array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, controla_lotes?: bool, activo?: bool} $datos */
         $datos = $request->validated();
         $material = $this->materiales->crear($datos);
 
@@ -132,13 +133,16 @@ class MaterialController extends Controller
 
         $filtroAlmacen = $request->validate(['almacen' => ['nullable', 'integer']])['almacen'] ?? null;
 
-        $existencias = $articulo->existencias()->with('almacen:id,nombre,clave,activo')->get()
-            ->sortBy(fn (Existencia $e): string => $e->almacen->nombre ?? '')
+        $existencias = $articulo->existencias()->with(['almacen:id,nombre,clave,activo', 'ubicacion:id,codigo,nombre', 'lote:id,codigo,fecha_caducidad'])->get()
+            ->sortBy(fn (Existencia $e): string => ($e->almacen->nombre ?? '').'|'.($e->ubicacion->codigo ?? '').'|'.($e->lote->codigo ?? ''))
             ->values()
             ->map(fn (Existencia $e): array => [
                 'almacen_id' => $e->almacen_id,
                 'almacen' => $e->almacen->nombre ?? '—',
                 'almacen_activo' => $e->almacen->activo ?? false,
+                'ubicacion' => $e->ubicacion?->codigo,
+                'lote' => $e->lote?->codigo,
+                'caducidad' => $e->lote?->fecha_caducidad?->format('d/m/Y'),
                 'cantidad' => $e->cantidad,
                 'reservada' => $e->cantidad_reservada,
                 'valor_centavos' => $verCostos ? Decimal::importeCentavos($e->cantidad, $articulo->costo_promedio) : null,
@@ -161,6 +165,7 @@ class MaterialController extends Controller
                 'stock_minimo' => $articulo->stock_minimo,
                 'stock_maximo' => $articulo->stock_maximo,
                 'permite_negativo' => $articulo->permite_negativo,
+                'controla_lotes' => $articulo->controla_lotes,
                 'activo' => $articulo->activo,
                 'existencia_total' => $total,
                 'bajo_minimo' => $articulo->stock_minimo !== null && Decimal::comparar($total, Decimal::normalizar($articulo->stock_minimo)) < 0,
@@ -168,6 +173,18 @@ class MaterialController extends Controller
                 'valor_total_centavos' => $verCostos ? Decimal::importeCentavos($total, $articulo->costo_promedio) : null,
             ],
             'existencias' => $existencias,
+            'lotes' => $articulo->controla_lotes ? $articulo->lotes()
+                ->withSum('existencias as existencia', 'cantidad')
+                ->orderByRaw('fecha_caducidad is null')->orderBy('fecha_caducidad')->orderBy('codigo')
+                ->get()
+                ->map(fn (LoteInventario $lote): array => [
+                    'id' => $lote->id,
+                    'codigo' => $lote->codigo,
+                    'fecha_fabricacion' => $lote->fecha_fabricacion?->toDateString(),
+                    'fecha_caducidad' => $lote->fecha_caducidad?->toDateString(),
+                    'notas' => $lote->notas,
+                    'existencia' => Decimal::normalizar((string) ($lote->getAttribute('existencia') ?? '0')),
+                ])->values() : [],
             'kardex' => $verMovimientos ? $this->kardex($articulo, is_numeric($filtroAlmacen) ? (int) $filtroAlmacen : null, $verCostos) : null,
             'filtroAlmacen' => (string) ($filtroAlmacen ?? ''),
             'almacenes' => Almacen::query()->orderBy('nombre')->get(['id', 'nombre'])
@@ -198,6 +215,7 @@ class MaterialController extends Controller
                 'gestionar' => $usuario?->can('inventario.materiales.gestionar') ?? false,
                 'ajustar' => $usuario?->can('inventario.movimientos.ajustar') ?? false,
                 'transferir' => $usuario?->can('inventario.movimientos.transferir') ?? false,
+                'gestionarLotes' => $usuario?->can('inventario.lotes.gestionar') ?? false,
                 'verCostos' => $verCostos,
             ],
         ]);
@@ -224,6 +242,7 @@ class MaterialController extends Controller
                 'stock_minimo' => $articulo->stock_minimo,
                 'stock_maximo' => $articulo->stock_maximo,
                 'permite_negativo' => $articulo->permite_negativo,
+                'controla_lotes' => $articulo->controla_lotes,
                 'activo' => $articulo->activo,
                 'tiene_movimientos' => $articulo->movimientos()->exists(),
             ],
@@ -233,7 +252,7 @@ class MaterialController extends Controller
 
     public function update(GuardarMaterialRequest $request, Material $material): RedirectResponse
     {
-        /** @var array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, activo?: bool} $datos */
+        /** @var array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, controla_lotes?: bool, activo?: bool} $datos */
         $datos = $request->validated();
         $this->materiales->actualizar($material, $datos);
 
@@ -263,7 +282,7 @@ class MaterialController extends Controller
     private function kardex(ArticuloInventario $articulo, ?int $almacenId, bool $verCostos): array
     {
         $paginador = MovimientoInventario::query()
-            ->with(['almacen:id,nombre', 'usuario:id,name'])
+            ->with(['almacen:id,nombre', 'usuario:id,name', 'ubicacion:id,codigo', 'lote:id,codigo'])
             ->where('articulo_inventario_id', $articulo->id)
             ->when($almacenId, fn (Builder $q, int $id) => $q->where('almacen_id', $id))
             ->orderByDesc('id')
@@ -288,6 +307,8 @@ class MaterialController extends Controller
                 'tipo' => $movimiento->tipo->value,
                 'tipo_etiqueta' => $movimiento->tipo->etiqueta(),
                 'almacen' => $movimiento->almacen->nombre ?? '—',
+                'ubicacion' => $movimiento->ubicacion?->codigo,
+                'lote' => $movimiento->lote?->codigo,
                 'cantidad' => $movimiento->cantidad,
                 'saldo_almacen' => $movimiento->saldo_resultante,
                 'saldo_total' => $saldo,

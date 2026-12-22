@@ -19,6 +19,7 @@ import {
     formatearCantidad,
     formatearCentavos,
     formatearCostoUnitario,
+    formatearFechaCalendario,
 } from '@/components/inventario/formato';
 import { Button } from '@/components/ui/button';
 import { show as ordenShow } from '@/routes/admin/compras/ordenes';
@@ -30,6 +31,7 @@ import {
     index,
     show,
 } from '@/routes/admin/inventario/materiales';
+import { index as lotesIndex } from '@/routes/admin/inventario/lotes';
 import { create as transferenciaCreate } from '@/routes/admin/inventario/transferencias';
 import type {
     BreadcrumbItem,
@@ -40,6 +42,7 @@ import type {
 import type {
     CostoHistorico,
     ExistenciaAlmacen,
+    LoteDeArticulo,
     MaterialDetalle,
     MovimientoKardex,
     ProveedorDeArticulo,
@@ -48,6 +51,7 @@ import type {
 const props = defineProps<{
     material: MaterialDetalle;
     existencias: ExistenciaAlmacen[];
+    lotes: LoteDeArticulo[];
     kardex: Paginador<MovimientoKardex> | null;
     filtroAlmacen: string;
     almacenes: OpcionSelector[];
@@ -57,6 +61,7 @@ const props = defineProps<{
         gestionar: boolean;
         ajustar: boolean;
         transferir: boolean;
+        gestionarLotes: boolean;
         verCostos: boolean;
     };
 }>();
@@ -85,8 +90,25 @@ function filtrarKardex(almacen: string): void {
     });
 }
 
+const hayUbicaciones = computed(() =>
+    props.existencias.some((fila) => fila.ubicacion !== null),
+);
+
 const columnasExistencias = computed<ColumnaTabla[]>(() => [
     { clave: 'almacen', titulo: 'Almacén' },
+    ...(hayUbicaciones.value
+        ? [{ clave: 'ubicacion', titulo: 'Ubicación' }]
+        : []),
+    ...(props.material.controla_lotes
+        ? [
+              { clave: 'lote', titulo: 'Lote' },
+              {
+                  clave: 'caducidad',
+                  titulo: 'Caducidad',
+                  ocultarEnMovil: true,
+              },
+          ]
+        : []),
     { clave: 'cantidad', titulo: 'Existencia', alineacion: 'derecha' },
     { clave: 'reservada', titulo: 'Reservada', alineacion: 'derecha' },
     ...(props.permisos.verCostos
@@ -104,6 +126,16 @@ const columnasKardex = computed<ColumnaTabla[]>(() => [
     { clave: 'fecha', titulo: 'Fecha' },
     { clave: 'tipo_etiqueta', titulo: 'Movimiento' },
     { clave: 'almacen', titulo: 'Almacén', ocultarEnMovil: true },
+    ...(props.material.controla_lotes ||
+    (props.kardex?.data ?? []).some((fila) => fila.ubicacion !== null)
+        ? [
+              {
+                  clave: 'ubicacion_lote',
+                  titulo: 'Ubicación / lote',
+                  ocultarEnMovil: true,
+              },
+          ]
+        : []),
     { clave: 'cantidad', titulo: 'Cantidad', alineacion: 'derecha' },
     {
         clave: 'saldo_almacen',
@@ -130,6 +162,14 @@ const columnasKardex = computed<ColumnaTabla[]>(() => [
         : []),
     { clave: 'motivo', titulo: 'Motivo', ocultarEnMovil: true },
 ]);
+
+const columnasLotes: ColumnaTabla[] = [
+    { clave: 'codigo', titulo: 'Lote' },
+    { clave: 'fecha_fabricacion', titulo: 'Fabricación', ocultarEnMovil: true },
+    { clave: 'fecha_caducidad', titulo: 'Caducidad' },
+    { clave: 'existencia', titulo: 'Existencia', alineacion: 'derecha' },
+    { clave: 'notas', titulo: 'Notas', ocultarEnMovil: true },
+];
 
 const columnasProveedores: ColumnaTabla[] = [
     { clave: 'nombre', titulo: 'Proveedor' },
@@ -267,6 +307,16 @@ const claseEncabezado =
                         </dd>
                     </div>
                     <div>
+                        <dt class="text-xs text-muted-foreground">Lotes</dt>
+                        <dd>
+                            {{
+                                material.controla_lotes
+                                    ? 'Controla lotes'
+                                    : 'Sin control de lotes'
+                            }}
+                        </dd>
+                    </div>
+                    <div>
                         <dt class="text-xs text-muted-foreground">
                             Existencias negativas
                         </dt>
@@ -339,11 +389,21 @@ const claseEncabezado =
                     >
                         Existencias por almacén
                     </h2>
+                    <p
+                        v-if="material.controla_lotes"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Controla lotes: cada fila es un lote en un almacén o
+                        ubicación.
+                    </p>
                 </div>
                 <DataTable
                     :columnas="columnasExistencias"
                     :filas="existencias"
-                    :clave-fila="(fila) => fila.almacen_id"
+                    :clave-fila="
+                        (fila) =>
+                            `${fila.almacen_id}|${fila.ubicacion ?? ''}|${fila.lote ?? ''}`
+                    "
                     etiqueta="Existencias por almacén"
                     titulo-vacio="Sin existencias registradas"
                     descripcion-vacia="Registra un inventario inicial o recibe una compra."
@@ -366,11 +426,72 @@ const claseEncabezado =
                             >{{ formatearCantidad(fila.cantidad) }}</span
                         >
                     </template>
+                    <template #celda-ubicacion="{ fila }">
+                        <span class="font-mono text-xs">{{
+                            fila.ubicacion ?? '—'
+                        }}</span>
+                    </template>
+                    <template #celda-lote="{ fila }">
+                        <span class="font-mono text-xs">{{
+                            fila.lote ?? '—'
+                        }}</span>
+                    </template>
+                    <template #celda-caducidad="{ fila }">
+                        {{ fila.caducidad ?? '—' }}
+                    </template>
                     <template #celda-reservada="{ fila }">
                         {{ formatearCantidad(fila.reservada) }}
                     </template>
                     <template #celda-valor_centavos="{ fila }">
                         {{ formatearCentavos(fila.valor_centavos) }}
+                    </template>
+                </DataTable>
+            </section>
+
+            <section
+                v-if="material.controla_lotes"
+                :class="claseSeccion"
+                aria-labelledby="seccion-lotes"
+            >
+                <div :class="claseEncabezado">
+                    <h2 id="seccion-lotes" class="text-compacto font-medium">
+                        Lotes
+                    </h2>
+                    <Link
+                        :href="lotesIndex({ query: { buscar: material.sku } })"
+                        class="text-xs text-muted-foreground hover:underline"
+                        >{{
+                            permisos.gestionarLotes
+                                ? 'Gestionar lotes'
+                                : 'Ver en lotes'
+                        }}</Link
+                    >
+                </div>
+                <DataTable
+                    :columnas="columnasLotes"
+                    :filas="lotes"
+                    etiqueta="Lotes del material"
+                    titulo-vacio="Sin lotes registrados"
+                    descripcion-vacia="Los lotes se registran al recibir compras o capturar entradas."
+                >
+                    <template #celda-codigo="{ fila }">
+                        <span class="font-mono text-xs">{{ fila.codigo }}</span>
+                    </template>
+                    <template #celda-fecha_fabricacion="{ fila }">
+                        {{ formatearFechaCalendario(fila.fecha_fabricacion) }}
+                    </template>
+                    <template #celda-fecha_caducidad="{ fila }">
+                        {{ formatearFechaCalendario(fila.fecha_caducidad) }}
+                    </template>
+                    <template #celda-existencia="{ fila }">
+                        {{ formatearCantidad(fila.existencia) }}
+                    </template>
+                    <template #celda-notas="{ fila }">
+                        <span
+                            class="block max-w-xs truncate"
+                            :title="fila.notas ?? undefined"
+                            >{{ fila.notas ?? '—' }}</span
+                        >
                     </template>
                 </DataTable>
             </section>
@@ -417,6 +538,13 @@ const claseEncabezado =
                             >{{ esNegativo(fila.cantidad) ? '' : '+'
                             }}{{ formatearCantidad(fila.cantidad) }}</span
                         >
+                    </template>
+                    <template #celda-ubicacion_lote="{ fila }">
+                        <span class="font-mono text-xs">{{
+                            [fila.ubicacion, fila.lote]
+                                .filter(Boolean)
+                                .join(' · ') || '—'
+                        }}</span>
                     </template>
                     <template #celda-saldo_almacen="{ fila }">
                         {{ formatearCantidad(fila.saldo_almacen) }}
@@ -559,7 +687,7 @@ const claseEncabezado =
             v-model:open="dialogoEliminar"
             titulo="¿Eliminar material?"
             descripcion="Si el material tiene movimientos, existencias o compras, se desactivará en lugar de eliminarse."
-            text-confirmar="Eliminar"
+            texto-confirmar="Eliminar"
             tono="peligro"
             :procesando="eliminando"
             @confirmar="eliminar"

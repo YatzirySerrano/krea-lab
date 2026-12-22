@@ -103,6 +103,21 @@ export function nuevaClaveIdempotencia(): string {
 }
 
 /**
+ * Fecha ISO (`AAAA-MM-DD`) → `DD/MM/AAAA`, sin conversión de zona horaria (es una fecha calendario).
+ */
+export function formatearFechaCalendario(
+    valor: string | null | undefined,
+): string {
+    if (!valor) {
+        return '—';
+    }
+
+    const [anio, mes, dia] = valor.slice(0, 10).split('-');
+
+    return anio && mes && dia ? `${dia}/${mes}/${anio}` : valor;
+}
+
+/**
  * Indica si un valor decimal (cadena) es negativo.
  */
 export function esNegativo(valor: string | null | undefined): boolean {

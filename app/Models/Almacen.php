@@ -56,6 +56,14 @@ class Almacen extends Model
     }
 
     /**
+     * @return HasMany<UbicacionAlmacen, $this>
+     */
+    public function ubicaciones(): HasMany
+    {
+        return $this->hasMany(UbicacionAlmacen::class, 'almacen_id');
+    }
+
+    /**
      * @return HasMany<MovimientoInventario, $this>
      */
     public function movimientos(): HasMany

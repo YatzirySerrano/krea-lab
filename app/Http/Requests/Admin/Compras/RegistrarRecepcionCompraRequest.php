@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin\Compras;
 use App\Http\Requests\Admin\Inventario\Concerns\ValidaCantidadesEImportes;
 use App\Models\LineaOrdenCompra;
 use App\Models\OrdenCompra;
+use App\Models\UbicacionAlmacen;
 use App\Support\Decimal;
 use App\Support\Permisos\VisibilidadPreciosCompra;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -43,6 +44,10 @@ class RegistrarRecepcionCompraRequest extends FormRequest
                 Rule::exists('lineas_orden_compra', 'id')->where('orden_compra_id', $orden instanceof OrdenCompra ? $orden->id : 0),
             ],
             'lineas.*.cantidad' => ['required', ...$this->reglasCantidadNoNegativa()],
+            'lineas.*.ubicacion_almacen_id' => ['nullable', 'integer', Rule::exists(UbicacionAlmacen::class, 'id')->where('almacen_id', $this->integer('almacen_id'))->where('activo', true)],
+            'lineas.*.lote_codigo' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9._\/-]+$/'],
+            'lineas.*.lote_fecha_fabricacion' => ['nullable', 'date_format:Y-m-d'],
+            'lineas.*.lote_fecha_caducidad' => ['nullable', 'date_format:Y-m-d'],
             // Sin permiso de precios el costo no se captura: se toma el de la línea de la orden.
             'lineas.*.costo_unitario' => VisibilidadPreciosCompra::preciosOrden($this->user())
                 ? ['required', ...$this->reglasCostoEnPesos()]
@@ -93,11 +98,11 @@ class RegistrarRecepcionCompraRequest extends FormRequest
     /**
      * Líneas para `RegistrarRecepcionCompra`, con costos en centavos por unidad.
      *
-     * @return list<array{linea_orden_compra_id: int, cantidad: string, costo_unitario: string}>
+     * @return list<array{linea_orden_compra_id: int, cantidad: string, costo_unitario: string, ubicacion_almacen_id: int|null, lote_codigo: string|null, lote_fecha_fabricacion: string|null, lote_fecha_caducidad: string|null}>
      */
     public function lineasRecepcion(): array
     {
-        /** @var list<array{linea_orden_compra_id: int|string, cantidad: string|int|float, costo_unitario?: string|int|float}> $lineas */
+        /** @var list<array{linea_orden_compra_id: int|string, cantidad: string|int|float, costo_unitario?: string|int|float, ubicacion_almacen_id?: int|string|null, lote_codigo?: string|null, lote_fecha_fabricacion?: string|null, lote_fecha_caducidad?: string|null}> $lineas */
         $lineas = $this->validated('lineas');
 
         $capturaCosto = VisibilidadPreciosCompra::preciosOrden($this->user());
@@ -111,6 +116,10 @@ class RegistrarRecepcionCompraRequest extends FormRequest
             'costo_unitario' => $capturaCosto
                 ? $this->pesosACentavosPorUnidad((string) ($linea['costo_unitario'] ?? ''))
                 : (string) $costosOrden->get((int) $linea['linea_orden_compra_id']),
+            'ubicacion_almacen_id' => isset($linea['ubicacion_almacen_id']) && $linea['ubicacion_almacen_id'] !== '' ? (int) $linea['ubicacion_almacen_id'] : null,
+            'lote_codigo' => isset($linea['lote_codigo']) && trim($linea['lote_codigo']) !== '' ? trim($linea['lote_codigo']) : null,
+            'lote_fecha_fabricacion' => $linea['lote_fecha_fabricacion'] ?? null,
+            'lote_fecha_caducidad' => $linea['lote_fecha_caducidad'] ?? null,
         ], $lineas);
     }
 

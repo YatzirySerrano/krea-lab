@@ -202,6 +202,7 @@ function abrirArticulo(articulo: ArticuloDeProveedor | null): void {
               existencia: '0',
               costo_promedio: null,
               costo_referencia: null,
+              controla_lotes: false,
           }
         : null;
     formularioArticulo.defaults({
@@ -975,7 +976,7 @@ const claseInput = 'h-8 md:text-compacto';
             v-model:open="dialogoEliminar"
             :titulo="textoEliminacion.titulo"
             :descripcion="textoEliminacion.descripcion"
-            text-confirmar="Confirmar"
+            texto-confirmar="Confirmar"
             tono="peligro"
             :procesando="eliminando"
             @confirmar="eliminar"

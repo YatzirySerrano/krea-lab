@@ -17,6 +17,8 @@ use LogicException;
  * @property int $id
  * @property int $articulo_inventario_id
  * @property int $almacen_id
+ * @property int|null $ubicacion_almacen_id
+ * @property int|null $lote_inventario_id
  * @property TipoMovimientoInventario $tipo
  * @property string $cantidad
  * @property string $costo_unitario
@@ -86,6 +88,22 @@ class MovimientoInventario extends Model
     public function almacen(): BelongsTo
     {
         return $this->belongsTo(Almacen::class, 'almacen_id');
+    }
+
+    /**
+     * @return BelongsTo<UbicacionAlmacen, $this>
+     */
+    public function ubicacion(): BelongsTo
+    {
+        return $this->belongsTo(UbicacionAlmacen::class, 'ubicacion_almacen_id');
+    }
+
+    /**
+     * @return BelongsTo<LoteInventario, $this>
+     */
+    public function lote(): BelongsTo
+    {
+        return $this->belongsTo(LoteInventario::class, 'lote_inventario_id');
     }
 
     /**

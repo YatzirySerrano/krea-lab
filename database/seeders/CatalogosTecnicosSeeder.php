@@ -37,7 +37,15 @@ class CatalogosTecnicosSeeder extends Seeder
             );
         }
 
-        foreach ([['orden_compra', 'Órdenes de compra', 'OC-'], ['recepcion_compra', 'Recepciones de compra', 'RC-']] as [$clave, $nombre, $prefijo]) {
+        $series = [
+            ['orden_compra', 'Órdenes de compra', 'OC-'],
+            ['recepcion_compra', 'Recepciones de compra', 'RC-'],
+            ['solicitud_compra', 'Solicitudes de compra', 'SC-'],
+            ['cotizacion_proveedor', 'Cotizaciones de proveedor', 'CP-'],
+            ['conteo_fisico', 'Conteos físicos de inventario', 'CF-'],
+        ];
+
+        foreach ($series as [$clave, $nombre, $prefijo]) {
             SecuenciaFolio::query()->firstOrCreate(['clave' => $clave], ['nombre' => $nombre, 'prefijo' => $prefijo]);
         }
     }

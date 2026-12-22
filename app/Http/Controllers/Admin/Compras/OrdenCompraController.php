@@ -125,6 +125,8 @@ class OrdenCompraController extends Controller
             'lineas.articulo.variante.producto:id,nombre',
             'lineas.articulo.unidadMedida:id,clave',
             'recepciones' => fn ($q) => $q->with(['almacen:id,nombre', 'receptor:id,name'])->withCount('lineas')->orderByDesc('id'),
+            'solicitud:id,folio',
+            'cotizacion:id,folio,orden_compra_id',
         ]);
 
         $verPrecios = VisibilidadPreciosCompra::preciosOrden($usuario);
@@ -138,6 +140,8 @@ class OrdenCompraController extends Controller
                 ...$this->datosOrden($orden, $verPrecios),
                 'creador' => $orden->creador?->name,
                 'creada' => Formato::fechaHora($orden->created_at),
+                'solicitud' => $orden->solicitud === null ? null : ['id' => $orden->solicitud->id, 'folio' => $orden->solicitud->folio],
+                'cotizacion' => $orden->cotizacion === null ? null : ['id' => $orden->cotizacion->id, 'folio' => $orden->cotizacion->folio],
             ],
             'lineas' => $orden->lineas->map(fn (LineaOrdenCompra $linea): array => [
                 'id' => $linea->id,

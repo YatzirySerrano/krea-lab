@@ -3,8 +3,10 @@
 namespace App\Actions\Inventario;
 
 use App\Models\Almacen;
+use App\Models\ConteoFisico;
 use App\Models\OrdenCompra;
 use App\Models\RecepcionCompra;
+use App\Models\SolicitudCompra;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -72,7 +74,10 @@ class GestionarAlmacenes
             $enUso = $almacen->movimientos()->exists()
                 || $almacen->existencias()->where('cantidad', '!=', 0)->exists()
                 || OrdenCompra::query()->where('almacen_id', $almacen->id)->exists()
-                || RecepcionCompra::query()->where('almacen_id', $almacen->id)->exists();
+                || RecepcionCompra::query()->where('almacen_id', $almacen->id)->exists()
+                || ConteoFisico::query()->where('almacen_id', $almacen->id)->exists()
+                || SolicitudCompra::query()->where('almacen_id', $almacen->id)->exists()
+                || $almacen->ubicaciones()->whereHas('movimientos')->exists();
 
             if ($enUso) {
                 $almacen->update(['activo' => false]);
@@ -81,6 +86,7 @@ class GestionarAlmacenes
             }
 
             $almacen->existencias()->delete();
+            $almacen->ubicaciones()->delete();
             $almacen->delete();
 
             return true;

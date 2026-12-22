@@ -1,6 +1,15 @@
-import { Boxes, History, PackageSearch, Warehouse } from '@lucide/vue';
+import {
+    Boxes,
+    ClipboardList,
+    History,
+    PackageSearch,
+    Tags,
+    Warehouse,
+} from '@lucide/vue';
 import { index as almacenesIndex } from '@/routes/admin/inventario/almacenes';
+import { index as conteosIndex } from '@/routes/admin/inventario/conteos';
 import { index as existenciasIndex } from '@/routes/admin/inventario/existencias';
+import { index as lotesIndex } from '@/routes/admin/inventario/lotes';
 import { index as materialesIndex } from '@/routes/admin/inventario/materiales';
 import { index as movimientosIndex } from '@/routes/admin/inventario/movimientos';
 import type { GrupoNavegacion } from './tipos';
@@ -27,6 +36,18 @@ export const grupoInventario: GrupoNavegacion = {
             href: movimientosIndex.url(),
             icono: History,
             permiso: 'inventario.existencias.consultar',
+        },
+        {
+            titulo: 'Lotes',
+            href: lotesIndex.url(),
+            icono: Tags,
+            permiso: 'inventario.existencias.consultar',
+        },
+        {
+            titulo: 'Conteos físicos',
+            href: conteosIndex.url(),
+            icono: ClipboardList,
+            permiso: 'inventario.conteos.consultar',
         },
         {
             titulo: 'Almacenes',

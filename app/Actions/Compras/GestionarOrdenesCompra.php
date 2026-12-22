@@ -2,11 +2,15 @@
 
 namespace App\Actions\Compras;
 
+use App\Enums\EstadoCotizacionProveedor;
 use App\Enums\EstadoOrdenCompra;
+use App\Enums\EstadoSolicitudCompra;
 use App\Models\ArticuloInventario;
+use App\Models\CotizacionProveedor;
 use App\Models\Impuesto;
 use App\Models\LineaOrdenCompra;
 use App\Models\OrdenCompra;
+use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Services\Folios\GeneradorFolios;
 use App\Support\Decimal;
@@ -23,7 +27,7 @@ class GestionarOrdenesCompra
     public function __construct(private readonly GeneradorFolios $folios) {}
 
     /**
-     * @param  array{proveedor_id: int, almacen_id: int, fecha_emision: string, fecha_esperada?: string|null, notas?: string|null, lineas: list<array{articulo_inventario_id: int, descripcion?: string|null, cantidad: string|int|float, costo_unitario: string|int|float, impuesto_id?: int|null}>}  $datos
+     * @param  array{proveedor_id: int, almacen_id: int, solicitud_compra_id?: int|null, fecha_emision: string, fecha_esperada?: string|null, notas?: string|null, lineas: list<array{articulo_inventario_id: int, descripcion?: string|null, cantidad: string|int|float, costo_unitario: string|int|float, impuesto_id?: int|null}>}  $datos
      */
     public function crear(array $datos, User $actor): OrdenCompra
     {
@@ -32,6 +36,7 @@ class GestionarOrdenesCompra
                 'folio' => $this->folios->siguiente('orden_compra'),
                 'proveedor_id' => $datos['proveedor_id'],
                 'almacen_id' => $datos['almacen_id'],
+                'solicitud_compra_id' => $datos['solicitud_compra_id'] ?? null,
                 'estado' => EstadoOrdenCompra::Borrador,
                 'fecha_emision' => $datos['fecha_emision'],
                 'fecha_esperada' => $datos['fecha_esperada'] ?? null,
@@ -86,7 +91,21 @@ class GestionarOrdenesCompra
             throw ValidationException::withMessages(['estado' => 'La orden ya tiene recepciones; registra una devolución al proveedor.']);
         }
 
-        $orden->update(['estado' => EstadoOrdenCompra::Cancelada, 'motivo_cancelacion' => $motivo]);
+        DB::transaction(function () use ($orden, $motivo): void {
+            $orden->update(['estado' => EstadoOrdenCompra::Cancelada, 'motivo_cancelacion' => $motivo]);
+
+            // La solicitud y la cotización de origen vuelven a estar disponibles para generar otra orden.
+            CotizacionProveedor::query()->where('orden_compra_id', $orden->id)->lockForUpdate()->get()
+                ->each(fn (CotizacionProveedor $cotizacion) => $cotizacion->update([
+                    'estado' => EstadoCotizacionProveedor::Seleccionada,
+                    'orden_compra_id' => null,
+                ]));
+
+            if ($orden->solicitud_compra_id !== null) {
+                SolicitudCompra::query()->whereKey($orden->solicitud_compra_id)->where('estado', EstadoSolicitudCompra::Convertida)->lockForUpdate()->get()
+                    ->each(fn (SolicitudCompra $solicitud) => $solicitud->update(['estado' => EstadoSolicitudCompra::Aprobada]));
+            }
+        });
     }
 
     /**

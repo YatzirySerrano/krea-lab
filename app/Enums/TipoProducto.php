@@ -11,6 +11,7 @@ enum TipoProducto: string
     case BajoPedido = 'bajo_pedido';
     case Personalizable = 'personalizable';
     case Servicio = 'servicio';
+    case Paquete = 'paquete';
 
     public function etiqueta(): string
     {
@@ -19,7 +20,16 @@ enum TipoProducto: string
             self::BajoPedido => 'Fabricado bajo pedido',
             self::Personalizable => 'Personalizable',
             self::Servicio => 'Servicio de fabricación o personalización',
+            self::Paquete => 'Paquete (conjunto de otros productos)',
         };
+    }
+
+    /**
+     * Un paquete no tiene existencias propias: su disponibilidad sale de sus componentes.
+     */
+    public function esPaquete(): bool
+    {
+        return $this === self::Paquete;
     }
 
     /**

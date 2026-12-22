@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $stock_minimo
  * @property string|null $stock_maximo
  * @property bool $permite_negativo
+ * @property bool $controla_lotes
  * @property bool $activo
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -37,7 +38,7 @@ class ArticuloInventario extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['tipo', 'unidad_medida_id', 'stock_minimo', 'stock_maximo', 'permite_negativo', 'activo'];
+    protected $fillable = ['tipo', 'unidad_medida_id', 'stock_minimo', 'stock_maximo', 'permite_negativo', 'controla_lotes', 'activo'];
 
     /**
      * @return array<string, string>
@@ -50,6 +51,7 @@ class ArticuloInventario extends Model
             'stock_minimo' => 'decimal:4',
             'stock_maximo' => 'decimal:4',
             'permite_negativo' => 'boolean',
+            'controla_lotes' => 'boolean',
             'activo' => 'boolean',
         ];
     }
@@ -84,6 +86,14 @@ class ArticuloInventario extends Model
     public function existencias(): HasMany
     {
         return $this->hasMany(Existencia::class, 'articulo_inventario_id');
+    }
+
+    /**
+     * @return HasMany<LoteInventario, $this>
+     */
+    public function lotes(): HasMany
+    {
+        return $this->hasMany(LoteInventario::class, 'articulo_inventario_id');
     }
 
     /**

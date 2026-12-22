@@ -4,6 +4,8 @@
  * Los importes (`*_centavos`) son enteros.
  */
 
+import type { OpcionSelector } from '@/types';
+
 export type OpcionSelectorAlmacen = {
     valor: string;
     etiqueta: string;
@@ -19,6 +21,7 @@ export type ArticuloResumen = {
     existencia: string;
     costo_promedio: string | null;
     costo_referencia: string | null;
+    controla_lotes: boolean;
 };
 
 export type AlmacenFila = {
@@ -29,6 +32,7 @@ export type AlmacenFila = {
     es_predeterminado: boolean;
     activo: boolean;
     articulos_con_existencia: number;
+    ubicaciones: number;
 };
 
 export type MaterialFila = {
@@ -57,6 +61,7 @@ export type MaterialEdicion = {
     stock_minimo: string | null;
     stock_maximo: string | null;
     permite_negativo: boolean;
+    controla_lotes: boolean;
     activo: boolean;
     tiene_movimientos: boolean;
 };
@@ -75,6 +80,7 @@ export type MaterialDetalle = {
     stock_minimo: string | null;
     stock_maximo: string | null;
     permite_negativo: boolean;
+    controla_lotes: boolean;
     activo: boolean;
     existencia_total: string;
     bajo_minimo: boolean;
@@ -86,6 +92,9 @@ export type ExistenciaAlmacen = {
     almacen_id: number;
     almacen: string;
     almacen_activo: boolean;
+    ubicacion: string | null;
+    lote: string | null;
+    caducidad: string | null;
     cantidad: string;
     reservada: string;
     valor_centavos: number | null;
@@ -97,6 +106,8 @@ export type MovimientoKardex = {
     tipo: string;
     tipo_etiqueta: string;
     almacen: string;
+    ubicacion: string | null;
+    lote: string | null;
     cantidad: string;
     saldo_almacen: string;
     saldo_total: string;
@@ -178,4 +189,102 @@ export type TipoAjuste = {
     etiqueta: string;
     es_entrada: boolean;
     requiere_costo: boolean;
+};
+
+/** Ubicaciones activas por almacén (clave = id del almacén). Llega como `[]` si no hay ninguna. */
+export type UbicacionesPorAlmacen = Record<string, OpcionSelector[]> | [];
+
+export type UbicacionFila = {
+    id: number;
+    codigo: string;
+    nombre: string;
+    tipo: string;
+    tipo_etiqueta: string;
+    activo: boolean;
+    articulos_con_existencia: number;
+};
+
+export type LoteFila = {
+    id: number;
+    codigo: string;
+    articulo_id: number;
+    material_id: number | null;
+    articulo: string;
+    sku: string | null;
+    unidad: string | null;
+    fecha_fabricacion: string | null;
+    fecha_caducidad: string | null;
+    vencido: boolean;
+    notas: string | null;
+    existencia: string;
+};
+
+export type LoteDeArticulo = {
+    id: number;
+    codigo: string;
+    fecha_fabricacion: string | null;
+    fecha_caducidad: string | null;
+    notas: string | null;
+    existencia: string;
+};
+
+/** Existencia de un artículo por almacén, ubicación y lote (endpoint JSON `articulos.existencias`). */
+export type ExistenciaDetallada = {
+    almacen_id: number;
+    almacen: string;
+    ubicacion_almacen_id: number | null;
+    ubicacion: string | null;
+    lote_inventario_id: number | null;
+    lote: string | null;
+    caducidad: string | null;
+    cantidad: string;
+};
+
+export type ConteoFila = {
+    id: number;
+    folio: string;
+    almacen: string;
+    ubicacion: string | null;
+    estado: string;
+    estado_etiqueta: string;
+    lineas: number;
+    lineas_contadas: number;
+    creador: string | null;
+    creado: string | null;
+    cerrado: string | null;
+};
+
+export type ConteoDetalle = {
+    id: number;
+    folio: string;
+    almacen: string;
+    ubicacion: string | null;
+    estado: string;
+    estado_etiqueta: string;
+    notas: string | null;
+    motivo_cancelacion: string | null;
+    creador: string | null;
+    creado: string | null;
+    iniciador: string | null;
+    iniciado: string | null;
+    cerrador: string | null;
+    cerrado: string | null;
+};
+
+export type LineaConteo = {
+    id: number;
+    articulo_id: number;
+    material_id: number | null;
+    articulo: string;
+    sku: string | null;
+    unidad: string | null;
+    ubicacion: string | null;
+    lote: string | null;
+    caducidad: string | null;
+    cantidad_teorica: string | null;
+    cantidad_contada: string | null;
+    diferencia: string | null;
+    notas: string | null;
+    movimiento_id: number | null;
+    valor_diferencia_centavos: number | null;
 };

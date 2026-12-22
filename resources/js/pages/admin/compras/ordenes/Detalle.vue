@@ -23,22 +23,27 @@ import {
     index,
     show,
 } from '@/routes/admin/compras/ordenes';
+import { show as cotizacionShow } from '@/routes/admin/compras/cotizaciones';
 import {
     create as recepcionCreate,
     show as recepcionShow,
 } from '@/routes/admin/compras/recepciones';
+import { show as solicitudShow } from '@/routes/admin/compras/solicitudes';
 import { show as materialShow } from '@/routes/admin/inventario/materiales';
 import type { BreadcrumbItem, ColumnaTabla } from '@/types';
 import type {
     LineaOrdenCompraDetalle,
     OrdenCompraResumen,
     RecepcionResumen,
+    ReferenciaFolio,
 } from '@/types/compras';
 
 const props = defineProps<{
     orden: OrdenCompraResumen & {
         creador: string | null;
         creada: string | null;
+        solicitud: ReferenciaFolio | null;
+        cotizacion: ReferenciaFolio | null;
     };
     lineas: LineaOrdenCompraDetalle[];
     recepciones: RecepcionResumen[];
@@ -244,6 +249,28 @@ const claseSeccion = 'rounded-md border bg-surface';
                         </dt>
                         <dd>{{ orden.creada ?? '—' }}</dd>
                     </div>
+                    <div v-if="orden.solicitud">
+                        <dt class="text-xs text-muted-foreground">Solicitud</dt>
+                        <dd>
+                            <Link
+                                :href="solicitudShow(orden.solicitud.id)"
+                                class="font-mono hover:underline"
+                                >{{ orden.solicitud.folio }}</Link
+                            >
+                        </dd>
+                    </div>
+                    <div v-if="orden.cotizacion">
+                        <dt class="text-xs text-muted-foreground">
+                            Cotización
+                        </dt>
+                        <dd>
+                            <Link
+                                :href="cotizacionShow(orden.cotizacion.id)"
+                                class="font-mono hover:underline"
+                                >{{ orden.cotizacion.folio }}</Link
+                            >
+                        </dd>
+                    </div>
                     <div v-if="orden.notas" class="sm:col-span-3 lg:col-span-6">
                         <dt class="text-xs text-muted-foreground">Notas</dt>
                         <dd class="whitespace-pre-line">{{ orden.notas }}</dd>
@@ -366,7 +393,7 @@ const claseSeccion = 'rounded-md border bg-surface';
             v-model:open="dialogoEnviar"
             titulo="¿Marcar la orden como enviada?"
             descripcion="La orden quedará comprometida con el proveedor y ya no podrá editarse. Podrás registrar recepciones."
-            text-confirmar="Marcar como enviada"
+            texto-confirmar="Marcar como enviada"
             :procesando="enviando"
             @confirmar="enviar"
         />
@@ -375,8 +402,8 @@ const claseSeccion = 'rounded-md border bg-surface';
             v-model:open="dialogoCancelar"
             titulo="¿Cancelar la orden?"
             descripcion="La cancelación no se puede deshacer."
-            text-confirmar="Cancelar orden"
-            text-cancelar="Volver"
+            texto-confirmar="Cancelar orden"
+            texto-cancelar="Volver"
             tono="peligro"
             :procesando="formularioCancelar.processing"
             @confirmar="cancelarOrden"

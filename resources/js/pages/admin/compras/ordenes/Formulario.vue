@@ -114,6 +114,7 @@ const lineasIniciales: LineaFormulario[] = props.orden
                   existencia: '0',
                   costo_promedio: null,
                   costo_referencia: null,
+                  controla_lotes: false,
               },
               descripcion: linea.descripcion,
               cantidad: linea.cantidad,

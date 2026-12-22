@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
  * Materiales e insumos. Cada material tiene su artículo de inventario (unidad, mínimos, máximos y
  * existencias negativas), creado y actualizado en la misma transacción.
  *
- * @phpstan-type DatosMaterial array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, activo?: bool}
+ * @phpstan-type DatosMaterial array{nombre: string, sku: string, categoria_material_id?: int|null, marca?: string|null, color?: string|null, descripcion?: string|null, unidad_medida_id: int, stock_minimo?: string|null, stock_maximo?: string|null, permite_negativo?: bool, controla_lotes?: bool, activo?: bool}
  */
 class GestionarMateriales
 {
@@ -50,6 +50,14 @@ class GestionarMateriales
             if ((int) $datos['unidad_medida_id'] !== $articulo->unidad_medida_id && $articulo->movimientos()->exists()) {
                 throw ValidationException::withMessages([
                     'unidad_medida_id' => 'No puedes cambiar la unidad de medida de un material con movimientos: las cantidades y costos registrados quedarían en otra unidad.',
+                ]);
+            }
+
+            $controlaLotes = (bool) ($datos['controla_lotes'] ?? false);
+
+            if ($controlaLotes !== $articulo->controla_lotes && $articulo->existencias()->where('cantidad', '!=', 0)->exists()) {
+                throw ValidationException::withMessages([
+                    'controla_lotes' => 'No puedes cambiar el control de lotes de un material con existencias: las existencias actuales quedarían sin lote o con lote. Llévalas a cero, cambia el control y vuelve a registrar el inventario.',
                 ]);
             }
 
@@ -113,6 +121,7 @@ class GestionarMateriales
             'stock_minimo' => $datos['stock_minimo'] ?? null,
             'stock_maximo' => $datos['stock_maximo'] ?? null,
             'permite_negativo' => $datos['permite_negativo'] ?? false,
+            'controla_lotes' => $datos['controla_lotes'] ?? false,
             'activo' => $datos['activo'] ?? true,
         ];
     }

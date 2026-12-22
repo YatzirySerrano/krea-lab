@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin\Inventario;
 
 use App\Enums\TipoMovimientoInventario;
 use App\Http\Requests\Admin\Inventario\Concerns\ValidaCantidadesEImportes;
+use App\Http\Requests\Admin\Inventario\Concerns\ValidaUbicacionYLote;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Rule;
  */
 class RegistrarAjusteRequest extends FormRequest
 {
-    use ValidaCantidadesEImportes;
+    use ValidaCantidadesEImportes, ValidaUbicacionYLote;
 
     public function authorize(): bool
     {
@@ -47,6 +48,7 @@ class RegistrarAjusteRequest extends FormRequest
                 'nullable', ...$this->reglasCostoEnPesos(),
             ],
             'motivo' => ['required', 'string', 'min:3', 'max:500'],
+            ...$this->reglasUbicacionYLote('almacen_id'),
         ];
     }
 

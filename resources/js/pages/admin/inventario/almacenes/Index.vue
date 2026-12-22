@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Plus, Warehouse } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import Aviso from '@/components/admin/Aviso.vue';
@@ -28,6 +28,7 @@ import {
     store,
     update,
 } from '@/routes/admin/inventario/almacenes';
+import { index as ubicacionesIndex } from '@/routes/admin/inventario/almacenes/ubicaciones';
 import type { ColumnaTabla } from '@/types';
 import type { AlmacenFila } from '@/types/inventario';
 
@@ -53,6 +54,12 @@ const columnas: ColumnaTabla[] = [
     {
         clave: 'articulos_con_existencia',
         titulo: 'Artículos con existencia',
+        alineacion: 'derecha',
+        ocultarEnMovil: true,
+    },
+    {
+        clave: 'ubicaciones',
+        titulo: 'Ubicaciones',
         alineacion: 'derecha',
         ocultarEnMovil: true,
     },
@@ -188,8 +195,20 @@ function eliminar(): void {
                         :tono="fila.activo ? 'exito' : 'neutro'"
                     />
                 </template>
+                <template #celda-ubicaciones="{ fila }">
+                    <Link
+                        :href="ubicacionesIndex(fila.id)"
+                        class="tabular-nums hover:underline"
+                        >{{ fila.ubicaciones }}</Link
+                    >
+                </template>
                 <template #celda-acciones="{ fila }">
                     <div class="flex justify-end gap-1">
+                        <Button as-child variant="ghost" size="sm" class="h-7">
+                            <Link :href="ubicacionesIndex(fila.id)"
+                                >Ubicaciones</Link
+                            >
+                        </Button>
                         <Button
                             type="button"
                             variant="ghost"
@@ -355,7 +374,7 @@ function eliminar(): void {
                     ? `Si «${almacenPorEliminar.nombre}» tiene existencias, movimientos o compras, se desactivará en lugar de eliminarse.`
                     : undefined
             "
-            text-confirmar="Eliminar"
+            texto-confirmar="Eliminar"
             tono="peligro"
             :procesando="eliminando"
             @confirmar="eliminar"

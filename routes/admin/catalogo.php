@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\Catalogo\AtributoController;
 use App\Http\Controllers\Admin\Catalogo\CategoriaController;
 use App\Http\Controllers\Admin\Catalogo\ColeccionController;
+use App\Http\Controllers\Admin\Catalogo\ComponentePaqueteController;
 use App\Http\Controllers\Admin\Catalogo\MultimediaProductoController;
 use App\Http\Controllers\Admin\Catalogo\OpcionPersonalizacionController;
 use App\Http\Controllers\Admin\Catalogo\ProductoController;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('catalogo')->name('catalogo.')->group(function () {
+    Route::get('variantes/buscar', [ComponentePaqueteController::class, 'buscarVariantes'])->name('variantes.buscar');
+
     Route::resource('productos', ProductoController::class)
         ->except(['show', 'destroy'])
         ->parameters(['productos' => 'producto']);
@@ -26,6 +29,7 @@ Route::prefix('catalogo')->name('catalogo.')->group(function () {
         Route::post('duplicar', [ProductoController::class, 'duplicar'])->name('duplicar');
         Route::put('atributos', [ProductoController::class, 'atributos'])->name('atributos');
         Route::put('colecciones', [ProductoController::class, 'colecciones'])->name('colecciones');
+        Route::put('componentes', [ComponentePaqueteController::class, 'update'])->name('componentes');
 
         Route::post('variantes', [VarianteProductoController::class, 'store'])->name('variantes.store');
         Route::post('variantes/generar', [VarianteProductoController::class, 'generar'])->name('variantes.generar');

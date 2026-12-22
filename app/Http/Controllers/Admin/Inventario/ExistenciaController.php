@@ -50,7 +50,9 @@ class ExistenciaController extends Controller
                 $reservada = '0';
 
                 foreach ($articulo->existencias as $fila) {
-                    $porAlmacen[(string) $fila->almacen_id] = $fila->cantidad;
+                    // Un almacén puede tener varias filas (ubicaciones y lotes): se suman.
+                    $clave = (string) $fila->almacen_id;
+                    $porAlmacen[$clave] = Decimal::sumar($porAlmacen[$clave] ?? '0', Decimal::normalizar($fila->cantidad));
                     $reservada = Decimal::sumar($reservada, Decimal::normalizar($fila->cantidad_reservada));
                 }
 
