@@ -8,7 +8,10 @@ import DialogoConfirmacion from '@/components/admin/DialogoConfirmacion.vue';
 import EstadoVacio from '@/components/admin/EstadoVacio.vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import { Button } from '@/components/ui/button';
-import { create, destroy, edit, index } from '@/routes/admin/roles';
+import IndicadorEstado from '@/components/admin/IndicadorEstado.vue';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { create, destroy, edit, estado, index } from '@/routes/admin/roles';
 import type { ColumnaTabla } from '@/types';
 
 type RolFila = {
@@ -17,6 +20,7 @@ type RolFila = {
     etiqueta: string;
     descripcion: string | null;
     es_sistema: boolean;
+    activo: boolean;
     usuarios: number;
     permisos: number;
     puedeEditar: boolean;
@@ -44,6 +48,7 @@ const formatoNumero = new Intl.NumberFormat('es-MX');
 const columnas: ColumnaTabla[] = [
     { clave: 'etiqueta', titulo: 'Rol' },
     { clave: 'es_sistema', titulo: 'Tipo', ocultarEnMovil: true },
+    { clave: 'activo', titulo: 'Estado' },
     { clave: 'usuarios', titulo: 'Usuarios', alineacion: 'derecha' },
     {
         clave: 'permisos',
@@ -53,6 +58,43 @@ const columnas: ColumnaTabla[] = [
     },
     { clave: 'acciones', titulo: '', alineacion: 'derecha', ancho: '1%' },
 ];
+
+const rolPorCambiar = ref<RolFila | null>(null);
+const dialogoEstadoAbierto = ref(false);
+const motivoEstado = ref('');
+const cambiandoEstado = ref(false);
+const errorMotivo = computed(
+    () => (page.props.errors as Record<string, string | undefined>).motivo,
+);
+
+function pedirCambioEstado(rol: RolFila): void {
+    rolPorCambiar.value = rol;
+    motivoEstado.value = '';
+    dialogoEstadoAbierto.value = true;
+}
+
+function cambiarEstado(): void {
+    if (!rolPorCambiar.value) {
+        return;
+    }
+
+    router.visit(estado(rolPorCambiar.value.id), {
+        data: {
+            activo: !rolPorCambiar.value.activo,
+            motivo: motivoEstado.value,
+        },
+        preserveScroll: true,
+        onStart: () => {
+            cambiandoEstado.value = true;
+        },
+        onSuccess: () => {
+            dialogoEstadoAbierto.value = false;
+        },
+        onFinish: () => {
+            cambiandoEstado.value = false;
+        },
+    });
+}
 
 const rolPorEliminar = ref<RolFila | null>(null);
 const dialogoAbierto = ref(false);
@@ -135,6 +177,12 @@ function eliminar(): void {
                         }}</span
                     >
                 </template>
+                <template #celda-activo="{ fila }">
+                    <IndicadorEstado
+                        :etiqueta="fila.activo ? 'Activo' : 'Restringido'"
+                        :tono="fila.activo ? 'exito' : 'advertencia'"
+                    />
+                </template>
                 <template #celda-usuarios="{ fila }">
                     {{ formatoNumero.format(fila.usuarios) }}
                 </template>
@@ -147,6 +195,16 @@ function eliminar(): void {
                             <Link :href="edit(fila.id)">{{
                                 fila.puedeEditar ? 'Editar' : 'Ver'
                             }}</Link>
+                        </Button>
+                        <Button
+                            v-if="fila.puedeEditar"
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            class="h-7"
+                            @click="pedirCambioEstado(fila)"
+                        >
+                            {{ fila.activo ? 'Restringir' : 'Reactivar' }}
                         </Button>
                         <Button
                             v-if="fila.puedeEliminar"
@@ -168,6 +226,40 @@ function eliminar(): void {
                 </template>
             </DataTable>
         </div>
+
+        <DialogoConfirmacion
+            v-model:open="dialogoEstadoAbierto"
+            :titulo="
+                rolPorCambiar?.activo
+                    ? `¿Restringir el rol «${rolPorCambiar.etiqueta}»?`
+                    : `¿Reactivar el rol «${rolPorCambiar?.etiqueta ?? ''}»?`
+            "
+            :descripcion="
+                rolPorCambiar?.activo
+                    ? 'Sus usuarios conservan la asignación, pero dejan de recibir los permisos de este rol de inmediato.'
+                    : 'Sus usuarios vuelven a recibir los permisos de este rol. Solo puedes reactivarlo si posees todos sus permisos.'
+            "
+            :texto-confirmar="
+                rolPorCambiar?.activo ? 'Restringir' : 'Reactivar'
+            "
+            :tono="rolPorCambiar?.activo ? 'peligro' : 'neutro'"
+            :procesando="cambiandoEstado"
+            @confirmar="cambiarEstado"
+        >
+            <div class="grid gap-1.5">
+                <Label for="motivo-estado-rol">Motivo</Label>
+                <Textarea
+                    id="motivo-estado-rol"
+                    v-model="motivoEstado"
+                    rows="3"
+                    maxlength="500"
+                    :aria-invalid="errorMotivo ? true : undefined"
+                />
+                <p v-if="errorMotivo" class="text-xs text-danger-foreground">
+                    {{ errorMotivo }}
+                </p>
+            </div>
+        </DialogoConfirmacion>
 
         <DialogoConfirmacion
             v-model:open="dialogoAbierto"

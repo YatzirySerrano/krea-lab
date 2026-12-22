@@ -112,6 +112,43 @@ class GestionarRoles
         ], $actor);
     }
 
+    /**
+     * Activa o restringe un rol. Restringido, el rol conserva sus usuarios y permisos asignados pero no otorga
+     * ninguno. Los roles de sistema (superadministrador, cliente) no se restringen. Reactivar devuelve permisos a
+     * sus usuarios, por lo que el actor debe poseerlos (prevención de escalación).
+     */
+    public function cambiarEstado(Rol $rol, bool $activo, string $motivo, User $actor): Rol
+    {
+        $this->asegurarEditable($rol);
+
+        if ($rol->activo === $activo) {
+            return $rol;
+        }
+
+        if ($activo) {
+            $this->escalacion->asegurarPuedeOtorgarPermisos($actor, $this->nombresPermisos($rol));
+        }
+
+        DB::transaction(function () use ($rol, $activo, $motivo): void {
+            $rol->forceFill(['activo' => $activo])->save();
+
+            $this->auditoria->registrar(
+                accion: $activo ? 'activar' : 'restringir',
+                modulo: 'seguridad',
+                entidad: $rol,
+                valoresAnteriores: ['activo' => ! $activo],
+                valoresNuevos: ['activo' => $activo],
+                descripcion: ($activo ? 'Rol reactivado: ' : 'Rol restringido: ').$rol->etiquetaVisible(),
+                motivo: $motivo,
+                contexto: ['usuarios_afectados' => $rol->users()->count()],
+            );
+        });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $rol;
+    }
+
     public function eliminar(Rol $rol): void
     {
         $this->asegurarEditable($rol);

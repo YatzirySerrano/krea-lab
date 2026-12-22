@@ -13,10 +13,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Contracts\Permission;
+use Spatie\Permission\Models\Permission as PermisoSpatie;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -93,6 +95,38 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         }
 
         return $this->tienePermisoPorRoles($permission, $guardName);
+    }
+
+    /**
+     * Solo los roles activos otorgan permisos; un rol restringido conserva sus asignaciones.
+     */
+    protected function hasPermissionViaRole(Permission $permission): bool
+    {
+        $idsActivos = $this->rolesActivos()->pluck('id');
+
+        return $permission->roles->pluck('id')->intersect($idsActivos)->isNotEmpty();
+    }
+
+    /**
+     * @return Collection<int, PermisoSpatie>
+     */
+    public function getPermissionsViaRoles(): Collection
+    {
+        $this->loadMissing('roles.permissions');
+
+        return $this->rolesActivos()
+            ->flatMap(fn (Rol $rol): Collection => $rol->permissions->toBase())
+            ->sort()->values();
+    }
+
+    /**
+     * @return Collection<int, Rol>
+     */
+    private function rolesActivos(): Collection
+    {
+        return $this->loadMissing('roles')->roles->toBase()
+            ->filter(fn ($rol): bool => $rol instanceof Rol && $rol->activo)
+            ->values();
     }
 
     public function esSuperadministrador(): bool

@@ -101,3 +101,60 @@ test('users with read-only access cannot create roles', function () {
         ->post(route('admin.roles.store'), ['etiqueta' => 'X', 'permisos' => []])
         ->assertForbidden();
 });
+
+test('restricting a role stops granting its permissions immediately and is audited with a reason', function () {
+    $rol = Rol::findByName('compras');
+    $rol->givePermissionTo('compras.ordenes.consultar');
+    $comprador = User::factory()->conRol('compras')->create();
+
+    expect($comprador->fresh()->can('compras.ordenes.consultar'))->toBeTrue();
+
+    $this->actingAs($this->administrador)
+        ->patch(route('admin.roles.estado', $rol), ['activo' => false, 'motivo' => 'Revisión de accesos'])
+        ->assertSessionHasNoErrors();
+
+    $comprador = $comprador->fresh();
+    expect($rol->fresh()->activo)->toBeFalse()
+        ->and($comprador->hasRole('compras'))->toBeTrue()
+        ->and($comprador->can('compras.ordenes.consultar'))->toBeFalse()
+        ->and($comprador->tieneAccesoErp())->toBeFalse()
+        ->and($comprador->getAllPermissions()->pluck('name')->all())->toBe([]);
+
+    $this->actingAs($comprador)->get(route('admin.compras.ordenes.index'))->assertForbidden();
+
+    $registro = RegistroAuditoria::query()->where('accion', 'restringir')->sole();
+    expect($registro->motivo)->toBe('Revisión de accesos');
+});
+
+test('restricting requires a reason and is not allowed on system roles', function () {
+    $ruta = route('admin.roles.estado', Rol::findByName('compras'));
+
+    $this->actingAs($this->administrador)->patch($ruta, ['activo' => false])->assertSessionHasErrors('motivo');
+
+    $this->actingAs($this->administrador)
+        ->patch(route('admin.roles.estado', Rol::findByName(CatalogoPermisos::ROL_SUPERADMINISTRADOR)), ['activo' => false, 'motivo' => 'Intento indebido'])
+        ->assertForbidden();
+
+    expect(Rol::findByName(CatalogoPermisos::ROL_SUPERADMINISTRADOR)->activo)->toBeTrue();
+});
+
+test('reactivating a role requires holding all of its permissions', function () {
+    $rol = Rol::findByName('compras');
+    $rol->givePermissionTo(['compras.ordenes.consultar', 'compras.ordenes.cancelar']);
+    $rol->forceFill(['activo' => false])->save();
+
+    $gestor = User::factory()->create()->givePermissionTo(['erp.acceder', 'seguridad.roles.editar', 'seguridad.roles.consultar']);
+    $gestor->forceFill(['two_factor_secret' => encrypt('secreto'), 'two_factor_confirmed_at' => now()])->save();
+
+    $this->actingAs($gestor)
+        ->patch(route('admin.roles.estado', $rol), ['activo' => true, 'motivo' => 'Reactivar sin permisos'])
+        ->assertSessionHasErrors();
+
+    expect($rol->fresh()->activo)->toBeFalse();
+
+    $this->actingAs($this->administrador)
+        ->patch(route('admin.roles.estado', $rol), ['activo' => true, 'motivo' => 'Accesos revisados'])
+        ->assertSessionHasNoErrors();
+
+    expect($rol->fresh()->activo)->toBeTrue();
+});

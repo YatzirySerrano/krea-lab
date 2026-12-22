@@ -31,6 +31,7 @@ Route::middleware(['auth', 'verified', 'erp'])
         Route::resource('roles', RolController::class)
             ->except(['show'])
             ->parameters(['roles' => 'rol']);
+        Route::patch('roles/{rol}/estado', [RolController::class, 'cambiarEstado'])->name('roles.estado');
         Route::post('roles/{rol}/duplicar', [RolController::class, 'duplicar'])->name('roles.duplicar');
 
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');

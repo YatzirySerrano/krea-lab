@@ -7,6 +7,7 @@ use App\Actions\Seguridad\PrevenirEscalacionPrivilegios;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\GuardarRolRequest;
 use App\Models\Rol;
+use App\Models\User;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ class RolController extends Controller
                 'etiqueta' => $rol->etiquetaVisible(),
                 'descripcion' => $rol->descripcion,
                 'es_sistema' => $rol->es_sistema,
+                'activo' => $rol->activo,
                 'usuarios' => $rol->users_count,
                 'permisos' => $rol->esSuperadministrador() ? count(CatalogoPermisos::nombres()) : $rol->permissions_count,
                 'puedeEditar' => $actor?->can('update', $rol) ?? false,
@@ -121,6 +123,30 @@ class RolController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => "Se creó «{$copia->etiqueta}»."]);
 
         return to_route('admin.roles.edit', $copia);
+    }
+
+    public function cambiarEstado(Request $request, Rol $rol): RedirectResponse
+    {
+        Gate::authorize('update', $rol);
+
+        $datos = $request->validate([
+            'activo' => ['required', 'boolean'],
+            'motivo' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'motivo.required' => 'Indica el motivo del cambio.',
+            'motivo.min' => 'Describe el motivo con al menos 5 caracteres.',
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $activo = (bool) $datos['activo'];
+        $this->roles->cambiarEstado($rol, $activo, trim((string) $datos['motivo']), $actor);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $activo
+            ? "«{$rol->etiquetaVisible()}» vuelve a otorgar sus permisos."
+            : "«{$rol->etiquetaVisible()}» quedó restringido: sus usuarios ya no reciben sus permisos."]);
+
+        return back();
     }
 
     public function destroy(Rol $rol): RedirectResponse

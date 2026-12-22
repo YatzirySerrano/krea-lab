@@ -49,6 +49,8 @@ return new class extends Migration
             $table->string('etiqueta', 100)->nullable();
             $table->string('descripcion')->nullable();
             $table->boolean('es_sistema')->default(false);
+            // Un rol restringido conserva sus asignaciones pero deja de otorgar permisos.
+            $table->boolean('activo')->default(true);
             $table->timestamps();
             if ($teams || config('permission.testing')) {
                 $table->unique([$columnNames['team_foreign_key'], 'name', 'guard_name']);
