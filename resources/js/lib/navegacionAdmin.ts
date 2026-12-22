@@ -9,7 +9,10 @@ import { grupoPersonal } from './navegacion/personal';
 import { grupoProduccion } from './navegacion/produccion';
 import { grupoReportes } from './navegacion/reportes';
 import { grupoSeguridad } from './navegacion/seguridad';
+import { elementosPosventa } from './navegacion/posventa';
+import { elementosPuntoVenta } from './navegacion/puntoVenta';
 import { grupoTienda } from './navegacion/tienda';
+import { elementosTiendaEnLinea } from './navegacion/tiendaEnLinea';
 import type { GrupoNavegacion } from './navegacion/tipos';
 
 export type { ElementoNavegacion, GrupoNavegacion } from './navegacion/tipos';
@@ -21,14 +24,24 @@ export type { ElementoNavegacion, GrupoNavegacion } from './navegacion/tipos';
  */
 export const navegacionAdmin: GrupoNavegacion[] = [
     grupoInicio,
-    grupoComercial,
+    {
+        ...grupoComercial,
+        elementos: [
+            ...grupoComercial.elementos,
+            ...elementosPuntoVenta,
+            ...elementosPosventa,
+        ],
+    },
     grupoCatalogo,
     grupoInventario,
     grupoCompras,
     grupoProduccion,
     grupoFinanzas,
     grupoPersonal,
-    grupoTienda,
+    {
+        ...grupoTienda,
+        elementos: [...grupoTienda.elementos, ...elementosTiendaEnLinea],
+    },
     grupoReportes,
     grupoConfiguracion,
     grupoSeguridad,

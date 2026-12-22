@@ -41,6 +41,7 @@ Route::middleware(['auth', 'verified', 'erp'])
         foreach ([
             'configuracion', 'catalogo', 'inventario', 'compras', 'notificaciones',
             'comercial', 'finanzas', 'produccion', 'maquinaria', 'personal', 'contenido', 'reportes',
+            'punto-venta', 'posventa', 'tienda',
         ] as $modulo) {
             require __DIR__."/admin/{$modulo}.php";
         }

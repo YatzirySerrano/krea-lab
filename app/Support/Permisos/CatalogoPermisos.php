@@ -12,9 +12,12 @@ use App\Support\Permisos\Modulos\Finanzas;
 use App\Support\Permisos\Modulos\Inventario;
 use App\Support\Permisos\Modulos\Maquinaria;
 use App\Support\Permisos\Modulos\Personal;
+use App\Support\Permisos\Modulos\Posventa;
 use App\Support\Permisos\Modulos\Produccion;
+use App\Support\Permisos\Modulos\PuntoVenta;
 use App\Support\Permisos\Modulos\Reportes;
 use App\Support\Permisos\Modulos\Seguridad;
+use App\Support\Permisos\Modulos\TiendaEnLinea;
 
 /**
  * Catálogo controlado de permisos y roles iniciales.
@@ -42,6 +45,9 @@ final class CatalogoPermisos
     private const array MODULOS = [
         Erp::class,
         Comercial::class,
+        PuntoVenta::class,
+        Posventa::class,
+        TiendaEnLinea::class,
         Catalogo::class,
         Inventario::class,
         Compras::class,
