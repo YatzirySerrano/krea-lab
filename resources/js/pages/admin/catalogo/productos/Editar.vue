@@ -10,6 +10,7 @@ import PageHeader from '@/components/admin/PageHeader.vue';
 import CampoSelect from '@/components/catalogo/CampoSelect.vue';
 import { tonoEstadoProducto } from '@/components/catalogo/importes';
 import SeccionMultimedia from '@/components/catalogo/SeccionMultimedia.vue';
+import SeccionPaquete from '@/components/catalogo/SeccionPaquete.vue';
 import SeccionPersonalizacion from '@/components/catalogo/SeccionPersonalizacion.vue';
 import SeccionVariantes from '@/components/catalogo/SeccionVariantes.vue';
 import InputError from '@/components/InputError.vue';
@@ -33,6 +34,7 @@ import type { BreadcrumbItem, OpcionSelector } from '@/types';
 import type {
     AtributoProducto,
     CatalogosProducto,
+    DisponibilidadPaquete,
     ElementoMultimedia,
     OpcionPersonalizacion,
     PermisosProducto,
@@ -50,6 +52,7 @@ const props = defineProps<{
     atributosProducto: AtributoProducto[];
     catalogos: CatalogosProducto;
     permisos: PermisosProducto;
+    paquete: DisponibilidadPaquete | null;
 }>();
 
 defineOptions({
@@ -298,6 +301,9 @@ const textoAccionActual = computed(() =>
                     <TabsTrigger value="general">Datos generales</TabsTrigger>
                     <TabsTrigger value="variantes"
                         >Precios y variantes</TabsTrigger
+                    >
+                    <TabsTrigger v-if="paquete" value="paquete"
+                        >Componentes</TabsTrigger
                     >
                     <TabsTrigger value="multimedia">Multimedia</TabsTrigger>
                     <TabsTrigger value="personalizacion"
@@ -552,6 +558,14 @@ const textoAccionActual = computed(() =>
                         :atributos-seleccionados="producto.atributos"
                         :historial="historialPrecios"
                         :permisos="permisos"
+                    />
+                </TabsContent>
+
+                <TabsContent v-if="paquete" value="paquete">
+                    <SeccionPaquete
+                        :producto-id="producto.id"
+                        :paquete="paquete"
+                        :puede-editar="permisos.editar"
                     />
                 </TabsContent>
 

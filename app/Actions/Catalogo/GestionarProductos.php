@@ -6,6 +6,7 @@ use App\Enums\EstadoProducto;
 use App\Enums\TipoArticuloInventario;
 use App\Enums\TipoProducto;
 use App\Models\ArticuloInventario;
+use App\Models\ComponentePaquete;
 use App\Models\OpcionPersonalizacion;
 use App\Models\Producto;
 use App\Models\ValorOpcionPersonalizacion;
@@ -23,6 +24,7 @@ class GestionarProductos
         private readonly GenerarIdentificadores $identificadores,
         private readonly GestionarVariantes $variantes,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly GestionarComponentesPaquete $paquetes,
     ) {}
 
     /**
@@ -60,6 +62,10 @@ class GestionarProductos
      */
     public function actualizar(Producto $producto, array $datos): Producto
     {
+        if (isset($datos['tipo']) && $datos['tipo'] instanceof TipoProducto && $datos['tipo'] !== $producto->tipo) {
+            $this->paquetes->validarCambioDeTipo($producto, $datos['tipo']);
+        }
+
         $producto->fill($datos)->save();
 
         return $producto;
@@ -140,6 +146,13 @@ class GestionarProductos
                 $nueva->save();
                 $nueva->valoresAtributo()->sync($variante->valoresAtributo->modelKeys());
             });
+
+            // Un paquete duplicado conserva sus componentes (mismas variantes y cantidades).
+            $original->componentesPaquete()->orderBy('orden')->orderBy('id')->each(fn (ComponentePaquete $componente) => $copia->componentesPaquete()->create([
+                'variante_producto_id' => $componente->variante_producto_id,
+                'cantidad' => $componente->cantidad,
+                'orden' => $componente->orden,
+            ]));
 
             $original->opcionesPersonalizacion()->with('valores')->each(function (OpcionPersonalizacion $opcion) use ($copia): void {
                 $nuevaOpcion = $opcion->replicate();

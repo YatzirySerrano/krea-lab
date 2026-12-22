@@ -219,3 +219,26 @@ export type AtributoDetalle = {
     productos: number;
     valores: ValorAtributoDetalle[];
 };
+
+export type ComponentePaquete = {
+    variante_producto_id: number;
+    sku: string | null;
+    nombre: string;
+    cantidad: string;
+    activo: boolean;
+    controla_inventario: boolean;
+    existencia: string | null;
+    paquetes_posibles: string | null;
+};
+
+export type DisponibilidadPaquete = {
+    disponible: string | null;
+    componentes: ComponentePaquete[];
+};
+
+export type VarianteElegible = {
+    id: number;
+    sku: string;
+    nombre: string;
+    controla_inventario: boolean;
+};

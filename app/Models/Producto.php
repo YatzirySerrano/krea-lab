@@ -96,6 +96,16 @@ class Producto extends Model
     }
 
     /**
+     * Componentes del paquete (solo productos tipo paquete).
+     *
+     * @return HasMany<ComponentePaquete, $this>
+     */
+    public function componentesPaquete(): HasMany
+    {
+        return $this->hasMany(ComponentePaquete::class, 'producto_id');
+    }
+
+    /**
      * @return HasMany<MultimediaProducto, $this>
      */
     public function multimedia(): HasMany

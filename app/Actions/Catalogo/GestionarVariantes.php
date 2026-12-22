@@ -221,6 +221,12 @@ class GestionarVariantes
     {
         $articulo = $variante->articulo;
 
+        if ($controla && $variante->producto?->tipo->esPaquete()) {
+            throw ValidationException::withMessages([
+                'controla_inventario' => 'Un paquete no tiene existencias propias: su disponibilidad sale de sus componentes.',
+            ]);
+        }
+
         if ($controla) {
             if ($articulo === null) {
                 $articulo = ArticuloInventario::query()->create([
