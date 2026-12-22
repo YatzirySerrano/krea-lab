@@ -24,7 +24,7 @@ const dosFactores = computed(() =>
 
     <div class="flex flex-col gap-8">
         <header class="space-y-1">
-            <h1 class="text-2xl font-semibold tracking-tight">
+            <h1 class="font-display text-3xl font-semibold tracking-tight">
                 {{ primerNombre ? `Hola, ${primerNombre}` : 'Mi cuenta' }}
             </h1>
             <p class="text-sm text-muted-foreground">

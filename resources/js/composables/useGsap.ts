@@ -1,6 +1,6 @@
 import type { gsap as GsapNucleo } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerClase } from 'gsap/ScrollTrigger';
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import type { Ref, ShallowRef } from 'vue';
 
 /**
@@ -171,7 +171,10 @@ export function useGsap(
         }
 
         cargarGsap()
-            .then((cargado) => {
+            .then(async (cargado) => {
+                // Espera el render pendiente (p. ej. cambios de modo hechos en onMounted).
+                await nextTick();
+
                 const elemento = raiz.value;
 
                 // Evita duplicados y animaciones de componentes ya desmontados.

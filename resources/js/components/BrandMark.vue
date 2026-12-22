@@ -12,7 +12,7 @@ const props = withDefaults(
     defineProps<{
         /** `completo` (símbolo + KREA LAB + descriptor) o `cuadrado` (versión con fondo propio). */
         variante?: 'completo' | 'cuadrado';
-        tamano?: 'sm' | 'md' | 'lg' | 'xl';
+        tamano?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
         /** Placa marino detrás del logotipo completo; desactívala sobre superficies oscuras. */
         placa?: boolean;
         /** Carga prioritaria (encabezados visibles al cargar). */
@@ -29,6 +29,7 @@ const props = withDefaults(
 );
 
 const alturas = {
+    xs: 'h-7',
     sm: 'h-9',
     md: 'h-12',
     lg: 'h-16',
@@ -36,7 +37,7 @@ const alturas = {
 } as const;
 
 /** Altura máxima mostrada en px por tamaño (para `sizes`). */
-const alturaPx = { sm: 36, md: 48, lg: 64, xl: 128 } as const;
+const alturaPx = { xs: 28, sm: 36, md: 48, lg: 64, xl: 128 } as const;
 
 /** Derivados escalados (mismo arte) para no descargar el original en tamaños pequeños. */
 const fuente = computed(() => {

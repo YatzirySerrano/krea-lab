@@ -267,6 +267,15 @@
     --tienda-acento: var(--marca-verde-profundo);
     --altura-encabezado: 4.5rem;
 
+    /* Superficie por omisión (lienzo de la tienda); .superficie-* la sustituye. */
+    --sup-fondo: var(--tienda-fondo);
+    --sup-texto: var(--tienda-texto);
+    --sup-texto-2: var(--tienda-texto-2);
+    --sup-acento: var(--tienda-acento);
+    --sup-borde: var(--border);
+    --sup-boton: var(--tienda-texto);
+    --sup-boton-texto: var(--tienda-fondo);
+
     /* ── Movimiento. ──────────────────────────────────────────────────── */
     --duracion-rapida: 120ms;
     --duracion-base: 180ms;
@@ -365,6 +374,14 @@
     --tienda-texto: var(--marca-crema);
     --tienda-texto-2: var(--marca-crema-tenue);
     --tienda-acento: var(--marca-agua);
+
+    --sup-fondo: var(--tienda-fondo);
+    --sup-texto: var(--tienda-texto);
+    --sup-texto-2: var(--tienda-texto-2);
+    --sup-acento: var(--tienda-acento);
+    --sup-borde: var(--border);
+    --sup-boton: var(--marca-turquesa);
+    --sup-boton-texto: var(--marca-marino);
 }
 
 /*
