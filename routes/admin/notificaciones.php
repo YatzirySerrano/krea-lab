@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('notificaciones', [NotificacionController::class, 'index'])->name('notificaciones.index');
+Route::get('notificaciones/preferencias', [NotificacionController::class, 'preferencias'])->name('notificaciones.preferencias');
+Route::put('notificaciones/preferencias', [NotificacionController::class, 'guardarPreferencias'])->name('notificaciones.preferencias.guardar');
 Route::patch('notificaciones/leidas', [NotificacionController::class, 'marcarTodasLeidas'])->name('notificaciones.leer-todas');
 Route::patch('notificaciones/{notificacion}/leida', [NotificacionController::class, 'marcarLeida'])
     ->whereUuid('notificacion')

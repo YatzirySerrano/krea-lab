@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowUpRight, Bell, CheckCheck } from '@lucide/vue';
+import { ArrowUpRight, Bell, CheckCheck, Settings2 } from '@lucide/vue';
 import { ref } from 'vue';
 import EstadoVacio from '@/components/admin/EstadoVacio.vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import Paginacion from '@/components/admin/Paginacion.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { index, leer, leerTodas } from '@/routes/admin/notificaciones';
+import {
+    index,
+    leer,
+    leerTodas,
+    preferencias,
+} from '@/routes/admin/notificaciones';
 import type { Paginador } from '@/types';
 import type { NotificacionFila } from '@/types/configuracion';
 
@@ -74,8 +79,15 @@ function marcarTodas(): void {
                     : `${formatoNumero.format(props.totalNoLeidas)} sin leer.`
             "
         >
-            <template v-if="totalNoLeidas > 0" #acciones>
+            <template #acciones>
+                <Button as-child variant="ghost" size="sm">
+                    <Link :href="preferencias()">
+                        <Settings2 />
+                        Preferencias
+                    </Link>
+                </Button>
                 <Button
+                    v-if="totalNoLeidas > 0"
                     type="button"
                     variant="outline"
                     size="sm"

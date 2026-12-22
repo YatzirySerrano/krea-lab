@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ArticuloInventario;
+use App\Models\PreferenciaNotificacion;
 use App\Models\User;
 use App\Support\Formato;
+use App\Support\Notificaciones\TiposNotificacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,6 +42,69 @@ class NotificacionController extends Controller
             'filtros' => ['estado' => $soloNoLeidas ? 'no_leidas' : ''],
             'totalNoLeidas' => $usuario->unreadNotifications()->count(),
         ]);
+    }
+
+    /**
+     * Preferencias del propio usuario por tipo y canal.
+     */
+    public function preferencias(Request $request): Response
+    {
+        /** @var User $usuario */
+        $usuario = $request->user();
+        $elegidas = PreferenciaNotificacion::query()->where('usuario_id', $usuario->id)->get()
+            ->mapWithKeys(fn (PreferenciaNotificacion $p): array => ["{$p->tipo}|{$p->canal}" => $p->activo]);
+
+        $tipos = [];
+
+        foreach (TiposNotificacion::todos() as $clave => $definicion) {
+            $tipos[] = [
+                'tipo' => $clave,
+                'etiqueta' => $definicion['etiqueta'],
+                'descripcion' => $definicion['descripcion'],
+                'canales' => array_map(fn (string $canal): array => [
+                    'canal' => $canal,
+                    'activo' => (bool) ($elegidas["{$clave}|{$canal}"] ?? in_array($canal, $definicion['predeterminados'], true)),
+                ], $definicion['canales']),
+            ];
+        }
+
+        return Inertia::render('admin/notificaciones/Preferencias', [
+            'tipos' => $tipos,
+            'canales' => TiposNotificacion::etiquetasCanales(),
+            'correoVerificado' => $usuario->email_verified_at !== null,
+        ]);
+    }
+
+    public function guardarPreferencias(Request $request): RedirectResponse
+    {
+        /** @var User $usuario */
+        $usuario = $request->user();
+
+        $datos = $request->validate([
+            'preferencias' => ['required', 'array', 'max:200'],
+            'preferencias.*.tipo' => ['required', 'string', Rule::in(array_keys(TiposNotificacion::todos()))],
+            'preferencias.*.canal' => ['required', 'string', Rule::in(array_keys(TiposNotificacion::etiquetasCanales()))],
+            'preferencias.*.activo' => ['required', 'boolean'],
+        ]);
+
+        DB::transaction(function () use ($datos, $usuario): void {
+            foreach ($datos['preferencias'] as $preferencia) {
+                $definicion = TiposNotificacion::todos()[$preferencia['tipo']];
+
+                if (! in_array($preferencia['canal'], $definicion['canales'], true)) {
+                    continue;
+                }
+
+                PreferenciaNotificacion::query()->updateOrCreate(
+                    ['usuario_id' => $usuario->id, 'tipo' => $preferencia['tipo'], 'canal' => $preferencia['canal']],
+                    ['activo' => (bool) $preferencia['activo']],
+                );
+            }
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Preferencias guardadas.']);
+
+        return back();
     }
 
     public function marcarLeida(Request $request, string $notificacion): RedirectResponse

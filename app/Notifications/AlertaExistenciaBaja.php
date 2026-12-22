@@ -3,24 +3,33 @@
 namespace App\Notifications;
 
 use App\Models\ArticuloInventario;
+use App\Notifications\Concerns\RespetaPreferencias;
 use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Alerta interna de inventario bajo. Canal `database`; el correo se habilitará con las preferencias de notificación.
+ * Alerta de inventario bajo. Canales según las preferencias del usuario (centro de notificaciones por omisión).
  */
 class AlertaExistenciaBaja extends Notification
 {
-    use Queueable;
+    use Queueable, RespetaPreferencias;
 
     public function __construct(public ArticuloInventario $articulo, public string $existenciaTotal) {}
 
-    /**
-     * @return list<string>
-     */
-    public function via(object $notifiable): array
+    public function tipoNotificacion(): string
     {
-        return ['database'];
+        return 'inventario_bajo';
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $datos = $this->toArray($notifiable);
+
+        return (new MailMessage)
+            ->subject($datos['titulo'])
+            ->line($datos['mensaje'])
+            ->action('Ver existencias', route('admin.inventario.existencias.index'));
     }
 
     /**
