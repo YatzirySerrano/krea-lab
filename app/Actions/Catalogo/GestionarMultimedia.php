@@ -80,6 +80,39 @@ class GestionarMultimedia
         });
     }
 
+    /**
+     * Reordena toda la multimedia de un producto de forma determinista: recibe la lista completa de ids en el
+     * orden deseado y reasigna `orden` = 0..n-1 bajo bloqueo de fila, aunque existieran valores repetidos.
+     *
+     * @param  list<int>  $idsEnOrden
+     */
+    public function reordenar(Producto $producto, array $idsEnOrden): void
+    {
+        DB::transaction(function () use ($producto, $idsEnOrden): void {
+            $actuales = MultimediaProducto::query()
+                ->where('producto_id', $producto->id)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $solicitados = array_values(array_unique($idsEnOrden));
+            $esperados = $actuales->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all();
+            $recibidos = collect($solicitados)->sort()->values()->all();
+
+            if (count($solicitados) !== count($idsEnOrden) || $recibidos !== $esperados) {
+                throw ValidationException::withMessages(['ids' => 'La lista debe contener exactamente la multimedia actual del producto, sin repetidos.']);
+            }
+
+            foreach ($solicitados as $posicion => $id) {
+                $elemento = $actuales->get($id);
+
+                if ($elemento instanceof MultimediaProducto && $elemento->orden !== $posicion) {
+                    $elemento->update(['orden' => $posicion]);
+                }
+            }
+        });
+    }
+
     public function eliminar(MultimediaProducto $multimedia): void
     {
         DB::transaction(function () use ($multimedia): void {

@@ -32,6 +32,7 @@ Route::prefix('catalogo')->name('catalogo.')->group(function () {
         Route::put('variantes/{variante}', [VarianteProductoController::class, 'update'])->name('variantes.update');
 
         Route::post('multimedia', [MultimediaProductoController::class, 'store'])->name('multimedia.store');
+        Route::put('multimedia/orden', [MultimediaProductoController::class, 'reordenar'])->name('multimedia.reordenar');
         Route::put('multimedia/{multimedia}', [MultimediaProductoController::class, 'update'])->name('multimedia.update');
         Route::delete('multimedia/{multimedia}', [MultimediaProductoController::class, 'destroy'])->name('multimedia.destroy');
 

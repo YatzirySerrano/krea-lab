@@ -58,6 +58,24 @@ class MultimediaProductoController extends Controller
         return back();
     }
 
+    public function reordenar(Request $request, Producto $producto): RedirectResponse
+    {
+        Gate::authorize('catalogo.productos.editar');
+
+        $validados = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer', 'distinct'],
+        ]);
+
+        /** @var list<int> $ids */
+        $ids = array_map(intval(...), array_values($validados['ids']));
+        $this->multimedia->reordenar($producto, $ids);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Orden actualizado.']);
+
+        return back();
+    }
+
     public function destroy(Producto $producto, MultimediaProducto $multimedia): RedirectResponse
     {
         Gate::authorize('catalogo.productos.editar');

@@ -1,6 +1,7 @@
-import { ClipboardList, Truck } from '@lucide/vue';
+import { ClipboardList, PackageCheck, Truck } from '@lucide/vue';
 import { index as ordenesCompraIndex } from '@/routes/admin/compras/ordenes';
 import { index as proveedoresIndex } from '@/routes/admin/compras/proveedores';
+import { index as recepcionesIndex } from '@/routes/admin/compras/recepciones';
 import type { GrupoNavegacion } from './tipos';
 
 /** Grupo «Compras» del ERP. Solo pantallas que existen. */
@@ -12,6 +13,12 @@ export const grupoCompras: GrupoNavegacion = {
             titulo: 'Órdenes de compra',
             href: ordenesCompraIndex.url(),
             icono: ClipboardList,
+            permiso: 'compras.ordenes.consultar',
+        },
+        {
+            titulo: 'Recepciones',
+            href: recepcionesIndex.url(),
+            icono: PackageCheck,
             permiso: 'compras.ordenes.consultar',
         },
         {

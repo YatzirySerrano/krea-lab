@@ -33,5 +33,6 @@ Route::prefix('compras')->name('compras.')->group(function () {
 
     Route::get('ordenes/{orden}/recepciones/crear', [RecepcionCompraController::class, 'create'])->name('recepciones.create');
     Route::post('ordenes/{orden}/recepciones', [RecepcionCompraController::class, 'store'])->name('recepciones.store');
+    Route::get('recepciones', [RecepcionCompraController::class, 'index'])->name('recepciones.index');
     Route::get('recepciones/{recepcion}', [RecepcionCompraController::class, 'show'])->name('recepciones.show');
 });

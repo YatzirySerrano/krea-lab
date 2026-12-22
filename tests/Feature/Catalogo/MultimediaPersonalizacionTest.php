@@ -112,3 +112,34 @@ test('selection options need at least one value', function () {
         ->post(route('admin.catalogo.productos.personalizacion.store', $this->producto), ['etiqueta' => 'Talla', 'tipo' => 'seleccion', 'valores' => []])
         ->assertSessionHasErrors('valores');
 });
+
+test('reordering media is deterministic even with repeated order values', function () {
+    $elementos = collect(range(1, 3))->map(fn (int $indice) => MultimediaProducto::query()->create([
+        'producto_id' => $this->producto->id,
+        'tipo' => TipoMultimedia::Video,
+        'url_externa' => "https://youtu.be/video{$indice}",
+        'orden' => 0,
+        'es_principal' => false,
+    ]));
+    [$a, $b, $c] = $elementos->all();
+
+    $this->actingAs($this->administrador)
+        ->put(route('admin.catalogo.productos.multimedia.reordenar', $this->producto), ['ids' => [$c->id, $a->id, $b->id]])
+        ->assertSessionHasNoErrors();
+
+    expect($this->producto->multimedia()->orderBy('orden')->pluck('id')->all())->toBe([$c->id, $a->id, $b->id])
+        ->and($this->producto->multimedia()->orderBy('orden')->pluck('orden')->all())->toBe([0, 1, 2]);
+});
+
+test('reordering media rejects incomplete or foreign id lists', function () {
+    $propio = MultimediaProducto::query()->create([
+        'producto_id' => $this->producto->id, 'tipo' => TipoMultimedia::Video, 'url_externa' => 'https://youtu.be/a', 'orden' => 0, 'es_principal' => false,
+    ]);
+    $ajeno = MultimediaProducto::query()->create([
+        'producto_id' => Producto::factory()->create()->id, 'tipo' => TipoMultimedia::Video, 'url_externa' => 'https://youtu.be/b', 'orden' => 0, 'es_principal' => false,
+    ]);
+    $ruta = route('admin.catalogo.productos.multimedia.reordenar', $this->producto);
+
+    $this->actingAs($this->administrador)->put($ruta, ['ids' => [$propio->id, $ajeno->id]])->assertSessionHasErrors('ids');
+    $this->actingAs(User::factory()->conRol('ventas')->create())->put($ruta, ['ids' => [$propio->id]])->assertForbidden();
+});

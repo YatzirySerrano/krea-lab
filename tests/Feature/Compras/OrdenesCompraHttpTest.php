@@ -239,3 +239,32 @@ test('every purchasing screen renders with data for an administrator', function 
             ->where('orden.lineas.0.costo_unitario', '35.500000')
             ->where('orden.lineas.0.impuesto_id', $this->impuesto->id));
 });
+
+test('the global reception list filters by provider and never exposes costs', function () {
+    $orden = ordenEnviadaPorHttp($this);
+    $this->actingAs($this->comprador)->post(route('admin.compras.recepciones.store', $orden), [
+        'clave_idempotencia' => (string) Str::uuid(),
+        'almacen_id' => $this->almacen->id,
+        'fecha' => '2026-12-03',
+        'lineas' => [['linea_orden_compra_id' => $orden->lineas()->sole()->id, 'cantidad' => '2', 'costo_unitario' => '0.35']],
+    ]);
+    $recepcion = RecepcionCompra::query()->sole();
+
+    $this->actingAs($this->comprador)
+        ->get(route('admin.compras.recepciones.index', ['proveedor' => $this->proveedor->id, 'buscar' => $orden->folio]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->component('admin/compras/recepciones/Index')
+            ->where('recepciones.data.0.folio', $recepcion->folio)
+            ->where('recepciones.data.0.lineas', 1)
+            ->missing('recepciones.data.0.importe_centavos')
+            ->missing('recepciones.data.0.costo_unitario'));
+
+    $this->actingAs($this->comprador)
+        ->get(route('admin.compras.recepciones.index', ['proveedor' => Proveedor::factory()->create()->id]))
+        ->assertInertia(fn (Assert $pagina) => $pagina->has('recepciones.data', 0));
+
+    $this->actingAs(User::factory()->conRol('ventas')->create())
+        ->get(route('admin.compras.recepciones.index'))
+        ->assertForbidden();
+});

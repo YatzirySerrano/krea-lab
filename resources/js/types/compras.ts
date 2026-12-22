@@ -143,3 +143,15 @@ export type LineaRecepcionPendiente = {
     pendiente: string;
     costo_unitario: string;
 };
+
+export type RecepcionFila = {
+    id: number;
+    folio: string;
+    fecha: string;
+    orden_id: number;
+    orden_folio: string;
+    proveedor: string;
+    almacen: string;
+    receptor: string | null;
+    lineas: number;
+};

@@ -11,11 +11,13 @@ use App\Models\Almacen;
 use App\Models\LineaOrdenCompra;
 use App\Models\LineaRecepcionCompra;
 use App\Models\OrdenCompra;
+use App\Models\Proveedor;
 use App\Models\RecepcionCompra;
 use App\Models\User;
 use App\Support\Decimal;
 use App\Support\Formato;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -31,6 +33,71 @@ use Inertia\Response;
  */
 class RecepcionCompraController extends Controller
 {
+    /**
+     * Listado global de recepciones. No incluye costos: el importe se consulta en el detalle.
+     */
+    public function index(Request $request): Response
+    {
+        abort_unless(Gate::any(['compras.ordenes.consultar', 'compras.recepciones.registrar']), 403);
+
+        $filtros = $request->validate([
+            'buscar' => ['nullable', 'string', 'max:60'],
+            'almacen' => ['nullable', 'integer'],
+            'proveedor' => ['nullable', 'integer'],
+            'desde' => ['nullable', 'date_format:Y-m-d'],
+            'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
+        ]);
+
+        $recepciones = RecepcionCompra::query()
+            ->with([
+                'ordenCompra:id,folio,proveedor_id',
+                'ordenCompra.proveedor' => fn ($q) => $q->withTrashed()->select(['id', 'nombre_comercial']),
+                'almacen:id,nombre',
+                'receptor:id,name',
+            ])
+            ->withCount('lineas')
+            ->when($filtros['buscar'] ?? null, function (Builder $q, string $buscar): void {
+                $termino = '%'.mb_strtoupper($buscar).'%';
+                $q->where(fn (Builder $sub) => $sub->where('folio', 'like', $termino)
+                    ->orWhereHas('ordenCompra', fn (Builder $orden) => $orden->where('folio', 'like', $termino)));
+            })
+            ->when($filtros['almacen'] ?? null, fn (Builder $q, int|string $id) => $q->where('almacen_id', $id))
+            ->when($filtros['proveedor'] ?? null, fn (Builder $q, int|string $id) => $q->whereHas('ordenCompra', fn (Builder $orden) => $orden->where('proveedor_id', $id)))
+            ->when($filtros['desde'] ?? null, fn (Builder $q, string $desde) => $q->whereDate('fecha', '>=', $desde))
+            ->when($filtros['hasta'] ?? null, fn (Builder $q, string $hasta) => $q->whereDate('fecha', '<=', $hasta))
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString()
+            ->through(fn (RecepcionCompra $recepcion): array => [
+                'id' => $recepcion->id,
+                'folio' => $recepcion->folio,
+                'fecha' => $recepcion->fecha->format('d/m/Y'),
+                'orden_id' => $recepcion->orden_compra_id,
+                'orden_folio' => $recepcion->ordenCompra->folio ?? '—',
+                'proveedor' => $recepcion->ordenCompra?->proveedor->nombre_comercial ?? '—',
+                'almacen' => $recepcion->almacen->nombre ?? '—',
+                'receptor' => $recepcion->receptor?->name,
+                'lineas' => $recepcion->lineas_count,
+            ]);
+
+        return Inertia::render('admin/compras/recepciones/Index', [
+            'recepciones' => $recepciones,
+            'filtros' => [
+                'buscar' => $filtros['buscar'] ?? '',
+                'almacen' => (string) ($filtros['almacen'] ?? ''),
+                'proveedor' => (string) ($filtros['proveedor'] ?? ''),
+                'desde' => $filtros['desde'] ?? '',
+                'hasta' => $filtros['hasta'] ?? '',
+            ],
+            'almacenes' => Almacen::query()->orderBy('nombre')->get(['id', 'nombre'])
+                ->map(fn (Almacen $almacen): array => ['valor' => (string) $almacen->id, 'etiqueta' => $almacen->nombre])->all(),
+            'proveedores' => Proveedor::query()->withTrashed()->orderBy('nombre_comercial')->get(['id', 'nombre_comercial'])
+                ->map(fn (Proveedor $proveedor): array => ['valor' => (string) $proveedor->id, 'etiqueta' => $proveedor->nombre_comercial])->all(),
+            'puedeVerOrden' => $request->user()?->can('compras.ordenes.consultar') ?? false,
+        ]);
+    }
+
     public function create(OrdenCompra $orden, ConsultarArticulos $consulta): Response|RedirectResponse
     {
         Gate::authorize('compras.recepciones.registrar');

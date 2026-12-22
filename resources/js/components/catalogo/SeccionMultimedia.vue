@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import {
     destroy,
+    reordenar,
     store,
     update,
 } from '@/routes/admin/catalogo/productos/multimedia';
@@ -97,18 +98,18 @@ function guardarElemento(
 }
 
 function mover(indice: number, desplazamiento: -1 | 1): void {
-    const elemento = props.multimedia[indice];
-    const vecino = props.multimedia[indice + desplazamiento];
+    const destino = indice + desplazamiento;
 
-    if (!elemento || !vecino) {
+    if (destino < 0 || destino >= props.multimedia.length) {
         return;
     }
 
-    guardarElemento(elemento, {
-        orden:
-            desplazamiento === -1
-                ? Math.max(vecino.orden - 1, 0)
-                : vecino.orden + 1,
+    const ids = props.multimedia.map((elemento) => elemento.id);
+    [ids[indice], ids[destino]] = [ids[destino]!, ids[indice]!];
+
+    router.visit(reordenar({ producto: props.productoId }), {
+        data: { ids },
+        preserveScroll: true,
     });
 }
 
