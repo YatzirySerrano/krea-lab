@@ -21,11 +21,23 @@ final class Maquinaria implements ModuloPermisos
 
     public static function permisos(): array
     {
-        return [];
+        return [
+            'maquinaria.maquinas.consultar' => ['descripcion' => 'Consultar máquinas, su uso, refacciones y documentos no restringidos'],
+            'maquinaria.maquinas.administrar' => ['descripcion' => 'Dar de alta y editar máquinas, tipos, refacciones y planes de mantenimiento; cambiar su estado'],
+            'maquinaria.mantenimientos.consultar' => ['descripcion' => 'Consultar mantenimientos y alertas; recibir avisos de mantenimiento preventivo'],
+            'maquinaria.mantenimientos.registrar' => ['descripcion' => 'Registrar uso de máquinas, mantenimientos e incidencias; atender alertas'],
+            'maquinaria.documentos.gestionar' => ['descripcion' => 'Subir, eliminar y descargar documentos de máquinas, incluidas facturas'],
+        ];
     }
 
     public static function rolesSugeridos(): array
     {
-        return [];
+        return [
+            'produccion' => [
+                'maquinaria.maquinas.consultar',
+                'maquinaria.mantenimientos.consultar',
+                'maquinaria.mantenimientos.registrar',
+            ],
+        ];
     }
 }
