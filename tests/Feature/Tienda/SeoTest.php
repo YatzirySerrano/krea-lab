@@ -97,3 +97,10 @@ test('search results and filtered listings are not indexed', function () {
 
     $this->get(route('tienda.catalogo'))->assertInertia(fn (Assert $page) => $page->where('seo.indexable', true));
 });
+
+test('private areas send a noindex header and public pages do not', function () {
+    $this->get(route('login'))->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    $this->actingAs(User::factory()->create())->get(route('cuenta.inicio'))->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    $this->get(route('admin.panel'))->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+    $this->get(route('home'))->assertHeaderMissing('X-Robots-Tag');
+});

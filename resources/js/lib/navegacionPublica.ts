@@ -1,4 +1,6 @@
 import { home } from '@/routes';
+import { buscar, catalogo } from '@/routes/tienda';
+import { index as colecciones } from '@/routes/tienda/colecciones';
 
 /**
  * Navegación de la tienda pública.
@@ -25,10 +27,12 @@ export type AccesosPublicos = {
 
 export const navegacionPublica: ElementoNavegacionPublica[] = [
     { titulo: 'Inicio', href: home().url, exacto: true },
+    { titulo: 'Catálogo', href: catalogo().url },
+    { titulo: 'Colecciones', href: colecciones().url },
 ];
 
 export const accesosPublicos: AccesosPublicos = {
-    busqueda: null,
+    busqueda: buscar().url,
     carrito: null,
 };
 

@@ -1,6 +1,7 @@
 import type { Directive } from 'vue';
 import type { EmpresaPublica } from '@/types/admin';
 import type { Auth } from '@/types/auth';
+import type { DatosTienda } from '@/types/tienda';
 
 // Extend ImportMeta interface for Vite...
 declare module 'vite/client' {
@@ -23,6 +24,8 @@ declare module '@inertiajs/core' {
             empresa: EmpresaPublica;
             sidebarOpen: boolean;
             notificacionesNoLeidas: number | null;
+            /** Solo en las páginas públicas de la tienda (middleware CompartirDatosTienda). */
+            tienda?: DatosTienda;
             [key: string]: unknown;
         };
     }

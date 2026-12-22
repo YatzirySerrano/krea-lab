@@ -11,7 +11,7 @@ import type { SeccionTextoMedio } from '@/types/contenido';
 const props = defineProps<{ seccion: SeccionTextoMedio }>();
 
 const medioIzquierda = computed(
-    () => props.seccion.variante === 'medio-izquierda',
+    () => props.seccion.variante === 'medio_izquierda',
 );
 const tituloId = computed(() => `seccion-${props.seccion.id}-titulo`);
 const revelar = computed(() => props.seccion.efectos.revelado);

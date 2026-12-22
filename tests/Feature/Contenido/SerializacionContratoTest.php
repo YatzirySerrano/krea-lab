@@ -63,7 +63,7 @@ test('referenced content resolves live with the contract shapes and only public 
     $medio = ArchivoMedio::factory()->create(['credito' => 'Foto: Ana', 'licencia' => 'CC BY 4.0', 'foco_x' => 30]);
     $decorativa = ArchivoMedio::factory()->create(['es_decorativa' => true, 'texto_alternativo' => null]);
     LineaNegocio::factory()->publica()->create(['titulo' => 'Impresión', 'archivo_medio_id' => $medio->id, 'orden' => 1]);
-    LineaNegocio::factory()->create(['titulo' => 'Sublimación', 'publicada' => true, 'visible' => true, 'disponible' => false]);
+    LineaNegocio::factory()->create(['titulo' => 'Sublimación', 'orden' => 2, 'publicada' => true, 'visible' => true, 'disponible' => false]);
     LineaNegocio::factory()->create(['titulo' => 'Borrador', 'publicada' => false, 'disponible' => true]);
     EscenaProceso::factory()->create(['palabra' => 'Imagina', 'archivo_medio_id' => $decorativa->id]);
     EscenaProceso::factory()->create(['palabra' => 'Oculta', 'visible' => false]);
@@ -87,8 +87,9 @@ test('referenced content resolves live with the contract shapes and only public 
     expect($secciones)->toHaveCount(6);
 
     $lineas = $secciones[0]['datos']['lineas'];
-    expect($lineas)->toHaveCount(1)
-        ->and(array_keys($lineas[0]))->toBe(['id', 'slug', 'titulo', 'resumen', 'medio', 'url'])
+    expect($lineas)->toHaveCount(2)
+        ->and(array_keys($lineas[0]))->toBe(['id', 'slug', 'titulo', 'resumen', 'medio', 'url', 'disponible'])
+        ->and($lineas[1])->toMatchArray(['titulo' => 'Sublimación', 'disponible' => false, 'url' => null])
         ->and(array_keys($lineas[0]['medio']))->toBe(['tipo', 'url', 'srcset', 'ancho', 'alto', 'alt', 'poster', 'focal', 'credito'])
         ->and($lineas[0]['medio']['srcset'])->toContain('480w')
         ->and($lineas[0]['medio']['focal'])->toBe(['x' => 30, 'y' => 50])

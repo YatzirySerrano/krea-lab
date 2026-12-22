@@ -288,8 +288,9 @@ comerciales (solo etiquetas de interfaz como «Escena siguiente» o «Sujeto a c
 | `BarraProgresoLectura`  | —                                                                                                                                        | Ya incluida en `StoreLayout` (`progresoLectura`). Verde agua, 2 px, sin animación propia.                                            |
 | `secciones/Seccion*`    | `seccion` del tipo correspondiente (`TextoMedio`, `Productos`, `Colecciones`, `Preguntas`, `Llamado`, `TextoLargo`) y `EnvolturaSeccion` | `SeccionTextoLargo` es el ÚNICO lugar con `v-html` (HTML sanitizado por el servidor).                                                |
 
-Variantes reconocidas: `texto_medio` → `medio-derecha` (omisión) | `medio-izquierda`; `productos` → `destacado` (omisión)
-| `reticula`. Cualquier otro valor usa la presentación por omisión.
+Variantes reconocidas (nombres canónicos validados por el CMS en el servidor): `texto_medio` → `medio_derecha` (omisión)
+| `medio_izquierda`; `productos` → `rejilla` (omisión) | `carrusel` (destacado, con más de dos productos). Cualquier otro
+valor usa la presentación por omisión.
 
 Ejemplo de página de la tienda:
 

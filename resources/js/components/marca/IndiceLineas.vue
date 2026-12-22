@@ -100,6 +100,11 @@ const claseTitulo =
                                 >{{ linea.titulo }}</span
                             >
                             <span
+                                v-if="!linea.disponible"
+                                class="font-mono text-tecnico tracking-wide text-sup-texto-2 uppercase"
+                                >Próximamente</span
+                            >
+                            <span
                                 :id="`linea-${seccion.id}-${linea.id}-resumen`"
                                 class="sr-only"
                                 >{{ linea.resumen }}</span
@@ -173,6 +178,12 @@ const claseTitulo =
                             >
                             <template v-else>{{ linea.titulo }}</template>
                         </h3>
+                        <p
+                            v-if="!linea.disponible"
+                            class="font-mono text-tecnico tracking-wide text-sup-texto-2 uppercase"
+                        >
+                            Próximamente
+                        </p>
                         <p class="text-comercial text-sup-texto-2">
                             {{ linea.resumen }}
                         </p>

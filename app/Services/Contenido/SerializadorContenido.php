@@ -214,7 +214,7 @@ class SerializadorContenido
      */
     private function lineas(): array
     {
-        $lineas = LineaNegocio::query()->publicas()
+        $lineas = LineaNegocio::query()->where('publicada', true)->where('visible', true)
             ->with(['medio', 'pagina:id,slug,tipo,estado,contenido_publicado', 'categoria:id,slug,visible,deleted_at', 'coleccion:id,slug,visible,deleted_at'])
             ->orderBy('orden')->orderBy('id')->get();
 
@@ -224,7 +224,8 @@ class SerializadorContenido
             'titulo' => $linea->titulo,
             'resumen' => $linea->resumen,
             'medio' => $linea->medio !== null ? $this->medios->desdeArchivo($linea->medio) : null,
-            'url' => $this->urlLinea($linea),
+            'url' => $linea->disponible ? $this->urlLinea($linea) : null,
+            'disponible' => (bool) $linea->disponible,
         ])->all());
     }
 

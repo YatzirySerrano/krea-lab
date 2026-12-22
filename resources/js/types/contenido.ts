@@ -58,6 +58,8 @@ export type LineaNegocio = {
     medio: Medio | null;
     /** Página propia de la línea (servicio) o destino en el catálogo. */
     url: string | null;
+    /** false = «próximamente»: se muestra sin enlace. */
+    disponible: boolean;
 };
 
 export type EscenaProceso = {

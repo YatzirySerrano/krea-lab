@@ -18,7 +18,7 @@ const tituloId = computed(() => `seccion-${props.seccion.id}-titulo`);
 const revelar = computed(() => props.seccion.efectos.revelado);
 const destacado = computed(
     () =>
-        props.seccion.variante !== 'reticula' &&
+        props.seccion.variante === 'carrusel' &&
         props.seccion.datos.productos.length > 2,
 );
 </script>
