@@ -26,6 +26,12 @@ final class TiposNotificacion
                 'canales' => [self::CANAL_SISTEMA, self::CANAL_CORREO],
                 'predeterminados' => [self::CANAL_SISTEMA],
             ],
+            'mantenimiento_preventivo' => [
+                'etiqueta' => 'Mantenimiento preventivo',
+                'descripcion' => 'Una máquina se acerca a su mantenimiento preventivo o ya lo tiene vencido.',
+                'canales' => [self::CANAL_SISTEMA, self::CANAL_CORREO],
+                'predeterminados' => [self::CANAL_SISTEMA],
+            ],
         ];
     }
 

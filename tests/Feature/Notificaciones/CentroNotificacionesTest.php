@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\ArticuloInventario;
+use App\Models\Maquina;
 use App\Models\Material;
 use App\Models\User;
 use App\Notifications\AlertaExistenciaBaja;
+use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -104,4 +106,34 @@ test('non ERP users cannot open the notification center', function () {
     $cliente = User::factory()->create();
 
     $this->actingAs($cliente)->get(route('admin.notificaciones.index'))->assertForbidden();
+});
+
+test('preventive maintenance notifications link to the machine only for users who can open it', function () {
+    $usuario = User::factory()->conRol('ventas')->create();
+    $maquina = Maquina::factory()->create();
+    $usuario->notifyNow(new class($maquina->id) extends Notification
+    {
+        public function __construct(private int $maquinaId) {}
+
+        /** @return list<string> */
+        public function via(object $notifiable): array
+        {
+            return ['database'];
+        }
+
+        /** @return array<string, mixed> */
+        public function toArray(object $notifiable): array
+        {
+            return ['tipo' => 'mantenimiento_preventivo', 'titulo' => 'Mantenimiento preventivo', 'mensaje' => 'Próximo', 'maquina_id' => $this->maquinaId];
+        }
+    });
+
+    $this->actingAs($usuario)->get(route('admin.notificaciones.index'))
+        ->assertInertia(fn (Assert $pagina) => $pagina->where('notificaciones.data.0.enlace', null));
+
+    $usuario->givePermissionTo('maquinaria.maquinas.consultar');
+
+    $this->actingAs($usuario)->get(route('admin.notificaciones.index'))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('notificaciones.data.0.enlace.href', route('admin.maquinaria.maquinas.show', $maquina, false)));
 });

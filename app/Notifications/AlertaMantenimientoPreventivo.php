@@ -4,24 +4,31 @@ namespace App\Notifications;
 
 use App\Models\AlertaMantenimiento;
 use App\Models\Maquina;
+use App\Notifications\Concerns\RespetaPreferencias;
 use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Aviso interno de mantenimiento preventivo próximo o vencido. Canal `database`.
+ * Aviso de mantenimiento preventivo próximo o vencido. Canales según las preferencias del usuario.
  */
 class AlertaMantenimientoPreventivo extends Notification
 {
-    use Queueable;
+    use Queueable, RespetaPreferencias;
 
     public function __construct(public AlertaMantenimiento $alerta, public Maquina $maquina) {}
 
-    /**
-     * @return list<string>
-     */
-    public function via(object $notifiable): array
+    public function tipoNotificacion(): string
     {
-        return ['database'];
+        return 'mantenimiento_preventivo';
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject("Mantenimiento preventivo: {$this->maquina->nombre}")
+            ->line($this->alerta->mensaje)
+            ->action('Ver máquina', route('admin.maquinaria.maquinas.show', $this->maquina));
     }
 
     /**

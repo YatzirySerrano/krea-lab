@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ArticuloInventario;
+use App\Models\Maquina;
 use App\Models\PreferenciaNotificacion;
 use App\Models\User;
 use App\Support\Formato;
@@ -161,6 +162,15 @@ class NotificacionController extends Controller
      */
     private function enlace(?string $tipo, array $datos, User $usuario): ?array
     {
+        if ($tipo === 'mantenimiento_preventivo') {
+            return is_int($datos['maquina_id'] ?? null)
+                && Route::has('admin.maquinaria.maquinas.show')
+                && $usuario->can('maquinaria.maquinas.consultar')
+                && Maquina::query()->whereKey($datos['maquina_id'])->exists()
+                    ? ['href' => route('admin.maquinaria.maquinas.show', $datos['maquina_id'], false), 'etiqueta' => 'Ver máquina']
+                    : null;
+        }
+
         if ($tipo !== 'inventario_bajo' || ! is_int($datos['articulo_inventario_id'] ?? null)) {
             return null;
         }

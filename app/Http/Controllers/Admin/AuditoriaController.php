@@ -110,6 +110,7 @@ class AuditoriaController extends Controller
 
         return $usuario->can('catalogo.productos.consultar_costos')
             || $usuario->can('inventario.costos.consultar')
+            || $usuario->can('produccion.costos.consultar')
             || ($modulo === 'compras' && $usuario->can(VisibilidadPreciosCompra::PERMISO));
     }
 
