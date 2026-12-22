@@ -5,9 +5,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
-| Tienda pública. El contenido comercial (secciones, banners, catálogo) se administra desde el ERP (Fase 3).
+| Tienda pública (inicio, catálogo, productos, páginas del CMS, sitemap y robots): routes/tienda.php.
 */
-Route::inertia('/', 'tienda/Inicio')->name('home');
+require __DIR__.'/tienda.php';
 
 /*
 | Destino posterior al inicio de sesión (Fortify `home`): personal al ERP, clientes a su portal.
