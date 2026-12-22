@@ -8,26 +8,48 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * KREA LAB — tokens de diseño.
+ * KREA LAB — tokens de diseño (identidad definitiva).
  *
- * La paleta es PROVISIONAL y neutra (grafito y neutros cálidos) mientras se
- * aprueban los activos de marca. Los colores definitivos se cambian únicamente
- * en los bloques :root y .dark de este archivo; los componentes consumen los
- * tokens por nombre y no deben usar colores literales.
- * Ver docs/DESIGN_SYSTEM.md.
+ * Única fuente de color, tipografía, movimiento y superficies. Los HEX de la
+ * marca viven SOLO en el bloque «Primitivos de marca» de :root; todo lo demás
+ * deriva de ellos. Los componentes consumen tokens por nombre (bg-marino,
+ * text-agua, bg-sup-fondo, bg-primary…) y nunca colores literales.
+ * Contraste WCAG calculado en docs/DESIGN_SYSTEM.md.
  */
 
 @theme inline {
     --font-sans:
-        'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
-        sans-serif;
+        var(--fuente-geist, 'Geist'), ui-sans-serif, system-ui, -apple-system,
+        'Segoe UI', sans-serif;
+    --font-display:
+        var(--fuente-outfit, 'Outfit'), var(--fuente-geist, 'Geist'),
+        ui-sans-serif, system-ui, sans-serif;
     --font-mono:
-        ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, monospace;
+        var(--fuente-geist-mono, 'Geist Mono'), ui-monospace, 'SFMono-Regular',
+        'SF Mono', Menlo, Consolas, monospace;
 
     --text-2xs: 0.6875rem;
     --text-2xs--line-height: 1rem;
     --text-compacto: 0.8125rem;
     --text-compacto--line-height: 1.25rem;
+
+    /* Escala fluida de la tienda (mínimo móvil → máximo escritorio). */
+    --text-hero: clamp(3rem, 1.6rem + 5.6vw, 6.25rem);
+    --text-hero--line-height: 0.96;
+    --text-hero--letter-spacing: -0.035em;
+    --text-seccion: clamp(2rem, 1.2rem + 3.6vw, 4.5rem);
+    --text-seccion--line-height: 1.02;
+    --text-seccion--letter-spacing: -0.03em;
+    --text-subtitulo: clamp(1.5rem, 1.15rem + 1.3vw, 2.375rem);
+    --text-subtitulo--line-height: 1.15;
+    --text-subtitulo--letter-spacing: -0.02em;
+    --text-comercial: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+    --text-comercial--line-height: 1.6;
+    --text-tecnico: clamp(0.75rem, 0.72rem + 0.15vw, 0.875rem);
+    --text-tecnico--line-height: 1.4;
+
+    --container-tienda: 85rem;
+    --container-lectura: 42rem;
 
     --radius-xl: calc(var(--radius) + 2px);
     --radius-lg: var(--radius);
@@ -37,6 +59,36 @@
     --ease-estandar: var(--curva-estandar);
     --ease-entrada: var(--curva-entrada);
     --ease-salida: var(--curva-salida);
+    --ease-marca: var(--curva-marca-entrada);
+    --ease-resorte: var(--curva-marca-resorte);
+
+    /* Colores de marca (no cambian con el tema). */
+    --color-marino: var(--marca-marino);
+    --color-marino-profundo: var(--marca-marino-profundo);
+    --color-turquesa: var(--marca-turquesa);
+    --color-agua: var(--marca-agua);
+    --color-crema: var(--marca-crema);
+    --color-crema-tenue: var(--marca-crema-tenue);
+    --color-fondo-calido: var(--marca-fondo-calido);
+    --color-fondo-agua: var(--marca-fondo-agua);
+    --color-verde-profundo: var(--marca-verde-profundo);
+    --color-azul-verdoso: var(--marca-azul-verdoso);
+    --color-texto-secundario: var(--marca-texto-secundario);
+
+    /* Superficie de sección de la tienda (ver .superficie-*). */
+    --color-sup-fondo: var(--sup-fondo);
+    --color-sup-texto: var(--sup-texto);
+    --color-sup-texto-2: var(--sup-texto-2);
+    --color-sup-acento: var(--sup-acento);
+    --color-sup-borde: var(--sup-borde);
+    --color-sup-boton: var(--sup-boton);
+    --color-sup-boton-texto: var(--sup-boton-texto);
+
+    /* Lienzo de la tienda (cambia con el tema). */
+    --color-tienda: var(--tienda-fondo);
+    --color-tienda-texto: var(--tienda-texto);
+    --color-tienda-texto-2: var(--tienda-texto-2);
+    --color-tienda-acento: var(--tienda-acento);
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -107,36 +159,66 @@
 }
 
 :root {
-    /* Superficies y texto: neutros cálidos (matiz ~70) con croma muy bajo. */
-    --background: oklch(0.992 0.002 75);
-    --foreground: oklch(0.22 0.006 60);
-    --surface: oklch(1 0 0);
-    --surface-sunken: oklch(0.972 0.003 75);
+    /* ── Primitivos de marca: el ÚNICO lugar con HEX. ─────────────────── */
+    --marca-marino: #111627;
+    --marca-marino-profundo: #0a0e1a;
+    --marca-turquesa: #00dace;
+    --marca-agua: #5ce5db;
+    --marca-crema: #fde8d5;
+    --marca-fondo-calido: #fdf4ec;
+    --marca-fondo-agua: #e4f7f4;
+    --marca-blanco: #ffffff;
+    --marca-texto-secundario: #4a5268;
+    --marca-verde-profundo: #08766f;
+    --marca-azul-verdoso: #0e6470;
+    --marca-borde: rgb(17 22 39 / 0.12);
+    /* Crema atenuada: texto secundario sobre marino (8.2:1). */
+    --marca-crema-tenue: color-mix(
+        in srgb,
+        var(--marca-crema) 72%,
+        var(--marca-marino)
+    );
+
+    /* ── ERP / interfaz, tema claro. ──────────────────────────────────── */
+    --background: color-mix(
+        in srgb,
+        var(--marca-fondo-calido) 45%,
+        var(--marca-blanco)
+    );
+    --foreground: var(--marca-marino);
+    --surface: var(--marca-blanco);
+    --surface-sunken: var(--marca-fondo-calido);
     --card: var(--surface);
     --card-foreground: var(--foreground);
-    --popover: oklch(1 0 0);
+    --popover: var(--marca-blanco);
     --popover-foreground: var(--foreground);
 
-    /* Primario: grafito. */
-    --primary: oklch(0.27 0.007 60);
-    --primary-foreground: oklch(0.985 0.002 75);
-    --secondary: oklch(0.955 0.004 75);
-    --secondary-foreground: oklch(0.27 0.007 60);
-    --muted: oklch(0.962 0.003 75);
-    --muted-foreground: oklch(0.5 0.008 60);
-    --accent: oklch(0.952 0.004 75);
-    --accent-foreground: oklch(0.22 0.006 60);
+    --primary: var(--marca-marino);
+    --primary-foreground: var(--marca-blanco);
+    --secondary: color-mix(
+        in srgb,
+        var(--marca-marino) 6%,
+        var(--marca-blanco)
+    );
+    --secondary-foreground: var(--marca-marino);
+    --muted: color-mix(
+        in srgb,
+        var(--marca-marino) 4%,
+        var(--marca-fondo-calido)
+    );
+    --muted-foreground: var(--marca-texto-secundario);
+    --accent: color-mix(in srgb, var(--marca-marino) 5%, var(--marca-blanco));
+    --accent-foreground: var(--marca-marino);
 
-    /* Bordes finos (hairline) en lugar de sombras. */
-    --border: oklch(0.91 0.004 75);
-    --border-strong: oklch(0.84 0.006 70);
-    --input: oklch(0.87 0.005 70);
-    --ring: oklch(0.6 0.01 60);
+    --border: var(--marca-borde);
+    --border-strong: rgb(17 22 39 / 0.2);
+    --input: rgb(17 22 39 / 0.24);
+    --ring: var(--marca-verde-profundo);
 
-    /* Acento PROVISIONAL (cobre apagado). Sustituir por el color de marca aprobado. */
-    --brand: oklch(0.54 0.1 48);
-    --brand-foreground: oklch(0.985 0.002 75);
-    --brand-subtle: oklch(0.955 0.02 55);
+    /* Acento de marca en interfaz clara: verde profundo (5.3:1 sobre fondo). */
+    --brand: var(--marca-verde-profundo);
+    --brand-foreground: var(--marca-blanco);
+    --brand-subtle: var(--marca-fondo-agua);
 
     /* Semánticos. *-foreground = texto legible sobre *-subtle. */
     --success: oklch(0.55 0.11 155);
@@ -155,61 +237,99 @@
     --destructive: var(--danger);
     --destructive-foreground: var(--danger-foreground);
 
-    --chart-1: oklch(0.45 0.01 60);
-    --chart-2: oklch(0.54 0.1 48);
-    --chart-3: oklch(0.56 0.09 240);
-    --chart-4: oklch(0.55 0.11 155);
+    --chart-1: var(--marca-marino);
+    --chart-2: var(--marca-verde-profundo);
+    --chart-3: var(--marca-azul-verdoso);
+    --chart-4: var(--marca-turquesa);
     --chart-5: oklch(0.72 0.14 75);
 
-    /* Radio modesto: lg 6px, md 4px, sm 2px. */
+    /* Radio moderado: lg 6px, md 4px, sm 2px. */
     --radius: 0.375rem;
 
-    --sidebar: oklch(0.978 0.003 75);
-    --sidebar-foreground: oklch(0.3 0.007 60);
-    --sidebar-primary: oklch(0.27 0.007 60);
-    --sidebar-primary-foreground: oklch(0.985 0.002 75);
-    --sidebar-accent: oklch(0.94 0.005 75);
-    --sidebar-accent-foreground: oklch(0.2 0.006 60);
-    --sidebar-border: oklch(0.91 0.004 75);
-    --sidebar-ring: oklch(0.6 0.01 60);
+    /* Barra lateral del ERP: marino en ambos temas (la marca vive aquí). */
+    --sidebar: var(--marca-marino);
+    --sidebar-foreground: var(--marca-crema);
+    --sidebar-primary: var(--marca-agua);
+    --sidebar-primary-foreground: var(--marca-marino);
+    --sidebar-accent: color-mix(
+        in srgb,
+        var(--marca-blanco) 8%,
+        var(--marca-marino)
+    );
+    --sidebar-accent-foreground: var(--marca-blanco);
+    --sidebar-border: rgb(253 232 213 / 0.1);
+    --sidebar-ring: var(--marca-agua);
 
-    /* Movimiento. */
+    /* ── Tienda pública. ──────────────────────────────────────────────── */
+    --tienda-fondo: var(--marca-fondo-calido);
+    --tienda-texto: var(--marca-marino);
+    --tienda-texto-2: var(--marca-texto-secundario);
+    --tienda-acento: var(--marca-verde-profundo);
+    --altura-encabezado: 4.5rem;
+
+    /* ── Movimiento. ──────────────────────────────────────────────────── */
     --duracion-rapida: 120ms;
     --duracion-base: 180ms;
     --duracion-lenta: 260ms;
     --curva-estandar: cubic-bezier(0.2, 0, 0, 1);
     --curva-entrada: cubic-bezier(0, 0, 0.2, 1);
     --curva-salida: cubic-bezier(0.4, 0, 1, 1);
+    /* Tienda: entrada editorial y resorte para microinteracciones. */
+    --curva-marca-entrada: cubic-bezier(0.22, 1, 0.36, 1);
+    --curva-marca-resorte: cubic-bezier(0.34, 1.36, 0.64, 1);
+    --duracion-micro: 200ms;
+    --duracion-revelado: 900ms;
+    --duracion-imagen: 1400ms;
+    --desplazamiento-revelado: 28px;
 }
 
 .dark {
-    --background: oklch(0.18 0.004 60);
-    --foreground: oklch(0.94 0.003 75);
-    --surface: oklch(0.205 0.004 60);
-    --surface-sunken: oklch(0.165 0.004 60);
+    --background: var(--marca-marino-profundo);
+    --foreground: color-mix(
+        in srgb,
+        var(--marca-crema) 30%,
+        var(--marca-blanco)
+    );
+    --surface: var(--marca-marino);
+    --surface-sunken: color-mix(
+        in srgb,
+        var(--marca-marino-profundo) 70%,
+        black
+    );
     --card: var(--surface);
     --card-foreground: var(--foreground);
-    --popover: oklch(0.225 0.005 60);
+    --popover: color-mix(in srgb, var(--marca-blanco) 4%, var(--marca-marino));
     --popover-foreground: var(--foreground);
 
-    --primary: oklch(0.93 0.004 75);
-    --primary-foreground: oklch(0.2 0.005 60);
-    --secondary: oklch(0.26 0.005 60);
-    --secondary-foreground: oklch(0.94 0.003 75);
-    --muted: oklch(0.245 0.005 60);
-    --muted-foreground: oklch(0.7 0.007 70);
-    --accent: oklch(0.26 0.005 60);
-    --accent-foreground: oklch(0.96 0.003 75);
+    --primary: var(--marca-agua);
+    --primary-foreground: var(--marca-marino);
+    --secondary: color-mix(
+        in srgb,
+        var(--marca-blanco) 7%,
+        var(--marca-marino)
+    );
+    --secondary-foreground: var(--foreground);
+    --muted: color-mix(in srgb, var(--marca-blanco) 5%, var(--marca-marino));
+    --muted-foreground: color-mix(
+        in srgb,
+        var(--marca-blanco) 64%,
+        var(--marca-marino)
+    );
+    --accent: color-mix(in srgb, var(--marca-blanco) 7%, var(--marca-marino));
+    --accent-foreground: var(--foreground);
 
-    --border: oklch(0.29 0.005 60);
-    --border-strong: oklch(0.36 0.006 60);
-    --input: oklch(0.33 0.006 60);
-    --ring: oklch(0.55 0.01 60);
+    --border: rgb(253 232 213 / 0.11);
+    --border-strong: rgb(253 232 213 / 0.2);
+    --input: rgb(253 232 213 / 0.24);
+    --ring: var(--marca-agua);
 
-    /* Acento PROVISIONAL. */
-    --brand: oklch(0.7 0.1 52);
-    --brand-foreground: oklch(0.2 0.005 60);
-    --brand-subtle: oklch(0.27 0.03 50);
+    --brand: var(--marca-agua);
+    --brand-foreground: var(--marca-marino);
+    --brand-subtle: color-mix(
+        in srgb,
+        var(--marca-agua) 12%,
+        var(--marca-marino)
+    );
 
     --success: oklch(0.7 0.12 155);
     --success-foreground: oklch(0.82 0.09 155);
@@ -227,20 +347,131 @@
     --destructive: var(--danger);
     --destructive-foreground: var(--danger-foreground);
 
-    --chart-1: oklch(0.8 0.006 75);
-    --chart-2: oklch(0.7 0.1 52);
-    --chart-3: oklch(0.7 0.09 240);
-    --chart-4: oklch(0.7 0.12 155);
+    --chart-1: var(--marca-crema);
+    --chart-2: var(--marca-agua);
+    --chart-3: var(--marca-turquesa);
+    --chart-4: oklch(0.7 0.09 240);
     --chart-5: oklch(0.78 0.13 80);
 
-    --sidebar: oklch(0.165 0.004 60);
-    --sidebar-foreground: oklch(0.86 0.004 75);
-    --sidebar-primary: oklch(0.93 0.004 75);
-    --sidebar-primary-foreground: oklch(0.2 0.005 60);
-    --sidebar-accent: oklch(0.245 0.005 60);
-    --sidebar-accent-foreground: oklch(0.96 0.003 75);
-    --sidebar-border: oklch(0.27 0.005 60);
-    --sidebar-ring: oklch(0.55 0.01 60);
+    --sidebar: color-mix(in srgb, var(--marca-marino-profundo) 70%, black);
+    --sidebar-accent: color-mix(
+        in srgb,
+        var(--marca-blanco) 7%,
+        var(--marca-marino-profundo)
+    );
+    --sidebar-border: rgb(253 232 213 / 0.08);
+
+    --tienda-fondo: var(--marca-marino-profundo);
+    --tienda-texto: var(--marca-crema);
+    --tienda-texto-2: var(--marca-crema-tenue);
+    --tienda-acento: var(--marca-agua);
+}
+
+/*
+ * Dentro de la barra lateral (fondo marino) los tokens neutros se invierten para
+ * que los componentes compartidos sigan siendo legibles sin cambiar su código.
+ */
+[data-sidebar='sidebar'] {
+    --foreground: var(--marca-crema);
+    --muted-foreground: var(--marca-crema-tenue);
+    --border: var(--sidebar-border);
+    --accent: var(--sidebar-accent);
+    --accent-foreground: var(--marca-blanco);
+    --ring: var(--marca-agua);
+    --brand: var(--marca-agua);
+    --brand-foreground: var(--marca-marino);
+    --brand-subtle: color-mix(
+        in srgb,
+        var(--marca-agua) 18%,
+        var(--marca-marino)
+    );
+    color-scheme: dark;
+}
+
+/*
+ * Superficies de sección de la tienda (coinciden con `superficie` del contrato
+ * CMS). Cada una fija fondo, texto, acento, borde y botón primario con AA.
+ */
+.superficie-marino {
+    --sup-fondo: var(--marca-marino);
+    --sup-texto: var(--marca-crema);
+    --sup-texto-2: var(--marca-crema-tenue);
+    --sup-acento: var(--marca-agua);
+    --sup-borde: rgb(253 232 213 / 0.16);
+    --sup-boton: var(--marca-turquesa);
+    --sup-boton-texto: var(--marca-marino);
+    color-scheme: dark;
+}
+
+.superficie-crema {
+    --sup-fondo: var(--marca-crema);
+    --sup-texto: var(--marca-marino);
+    --sup-texto-2: var(--marca-texto-secundario);
+    --sup-acento: var(--marca-verde-profundo);
+    --sup-borde: var(--marca-borde);
+    --sup-boton: var(--marca-marino);
+    --sup-boton-texto: var(--marca-crema);
+    color-scheme: light;
+}
+
+.superficie-blanco {
+    --sup-fondo: var(--marca-blanco);
+    --sup-texto: var(--marca-marino);
+    --sup-texto-2: var(--marca-texto-secundario);
+    --sup-acento: var(--marca-verde-profundo);
+    --sup-borde: var(--marca-borde);
+    --sup-boton: var(--marca-marino);
+    --sup-boton-texto: var(--marca-blanco);
+    color-scheme: light;
+}
+
+.superficie-agua {
+    --sup-fondo: var(--marca-fondo-agua);
+    --sup-texto: var(--marca-marino);
+    --sup-texto-2: var(--marca-texto-secundario);
+    --sup-acento: var(--marca-azul-verdoso);
+    --sup-borde: var(--marca-borde);
+    --sup-boton: var(--marca-marino);
+    --sup-boton-texto: var(--marca-crema);
+    color-scheme: light;
+}
+
+.superficie-marino,
+.superficie-crema,
+.superficie-blanco,
+.superficie-agua {
+    background-color: var(--sup-fondo);
+    color: var(--sup-texto);
+}
+
+@utility contenedor-tienda {
+    margin-inline: auto;
+    width: 100%;
+    max-width: var(--container-tienda);
+    padding-inline: 1rem;
+
+    @media (width >= 40rem) {
+        padding-inline: 1.5rem;
+    }
+
+    @media (width >= 64rem) {
+        padding-inline: 2.5rem;
+    }
+}
+
+/* Titulares comerciales: sin cortes ni desbordes horizontales. */
+@utility titular {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
+
+/* Texto con contorno (marquee); el color sigue a currentColor. */
+@utility texto-contorno {
+    color: transparent;
+    -webkit-text-stroke: 1px currentColor;
 }
 
 @layer base {
@@ -259,6 +490,177 @@
     :where(td, th, [data-numerico]) {
         font-variant-numeric: tabular-nums;
     }
+
+    /* La tienda descuenta el encabezado fijo al saltar a anclas. */
+    [data-area='tienda'] :where([id]) {
+        scroll-margin-top: calc(var(--altura-encabezado) + 1rem);
+    }
+}
+
+/*
+ * ── Movimiento de la tienda ─────────────────────────────────────────────────
+ * v-reveal (resources/js/directives/reveal.ts). El estado oculto solo existe
+ * con la clase `js` en <html> (script inline de app.blade.php): sin JavaScript
+ * todo es visible. La transición se declara solo en el estado revelado para que
+ * ocultar sea instantáneo y revelar sea animado.
+ */
+.js [data-reveal]:not([data-revelado]) {
+    &[data-reveal='up'] {
+        opacity: 0;
+        translate: 0 var(--desplazamiento-revelado);
+    }
+
+    &[data-reveal='fade'] {
+        opacity: 0;
+    }
+
+    &[data-reveal='left'] {
+        opacity: 0;
+        translate: calc(var(--desplazamiento-revelado) * -1) 0;
+    }
+
+    &[data-reveal='right'] {
+        opacity: 0;
+        translate: var(--desplazamiento-revelado) 0;
+    }
+
+    &[data-reveal='scale'] {
+        opacity: 0;
+        scale: 0.94;
+    }
+
+    &[data-reveal='clip'] {
+        clip-path: inset(0 0 100% 0);
+    }
+
+    &[data-reveal='image'] {
+        clip-path: inset(100% 0 0 0);
+
+        & :where(img, video) {
+            scale: 1.12;
+        }
+    }
+
+    &[data-reveal='titulo'] .titulo-revelado__palabra {
+        translate: 0 110%;
+    }
+}
+
+[data-reveal][data-revelado] {
+    transition:
+        opacity var(--duracion-revelado) var(--curva-marca-entrada),
+        translate var(--duracion-revelado) var(--curva-marca-entrada),
+        scale var(--duracion-revelado) var(--curva-marca-entrada),
+        clip-path var(--duracion-revelado) var(--curva-marca-entrada);
+    transition-delay: var(--reveal-retraso, 0ms);
+
+    &[data-reveal='image'] {
+        transition-duration: var(--duracion-imagen);
+
+        & :where(img, video) {
+            transition: scale var(--duracion-imagen) var(--curva-marca-entrada);
+            transition-delay: var(--reveal-retraso, 0ms);
+        }
+    }
+
+    & .titulo-revelado__palabra {
+        transition: translate var(--duracion-revelado)
+            var(--curva-marca-entrada);
+        transition-delay: calc(
+            var(--reveal-retraso, 0ms) + var(--indice, 0) * var(--escalon, 60ms)
+        );
+    }
+}
+
+/* Lenis (desplazamiento suave, solo tienda de escritorio). */
+html.lenis,
+html.lenis body {
+    height: auto;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+    overflow: clip;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+    pointer-events: none;
+}
+
+/*
+ * Prosa editorial: único destino de `texto_largo.html` (HTML sanitizado por el
+ * servidor). Medida de lectura ≈ 68 caracteres.
+ */
+.prosa-editorial {
+    max-width: var(--container-lectura);
+    font-size: var(--text-comercial);
+    line-height: 1.7;
+
+    & > * + * {
+        margin-top: 1.1em;
+    }
+
+    & :where(h2, h3, h4) {
+        font-family: var(--font-display);
+        font-weight: 600;
+        line-height: 1.15;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+        margin-top: 2em;
+    }
+
+    & h2 {
+        font-size: var(--text-subtitulo);
+    }
+
+    & h3 {
+        font-size: 1.35em;
+    }
+
+    & :where(ul, ol) {
+        padding-left: 1.25em;
+    }
+
+    & ul {
+        list-style: disc;
+    }
+
+    & ol {
+        list-style: decimal;
+    }
+
+    & li + li {
+        margin-top: 0.4em;
+    }
+
+    & a {
+        color: var(--sup-acento, var(--tienda-acento));
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
+
+    & blockquote {
+        border-left: 1px solid currentColor;
+        padding-left: 1.25em;
+        font-family: var(--font-display);
+        font-size: 1.2em;
+    }
+
+    & hr {
+        border-top: 1px solid var(--sup-borde, var(--border));
+    }
+
+    & :where(code) {
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+    }
+
+    & strong {
+        font-weight: 600;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -266,6 +668,9 @@
         --duracion-rapida: 0ms;
         --duracion-base: 0ms;
         --duracion-lenta: 0ms;
+        --duracion-micro: 0ms;
+        --duracion-revelado: 0ms;
+        --duracion-imagen: 0ms;
     }
 
     *,
@@ -275,5 +680,13 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+
+    .js [data-reveal]:not([data-revelado]),
+    .js [data-reveal]:not([data-revelado]) * {
+        opacity: 1 !important;
+        translate: none !important;
+        scale: none !important;
+        clip-path: none !important;
     }
 }

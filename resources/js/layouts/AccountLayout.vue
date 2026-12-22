@@ -43,10 +43,15 @@ function cerrarSesion(): void {
 
 <template>
     <div class="flex min-h-svh flex-col bg-background text-foreground">
-        <EncabezadoPublico />
+        <a
+            href="#contenido"
+            class="fixed top-2 left-2 z-[60] -translate-y-24 rounded-md bg-turquesa px-4 py-3 text-sm font-medium text-marino outline-none focus-visible:translate-y-0 focus-visible:ring-2 focus-visible:ring-marino"
+            >Saltar al contenido</a
+        >
+        <EncabezadoPublico :ocultable="false" />
 
         <div
-            class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 md:flex-row md:gap-10 md:py-10"
+            class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 pt-[calc(var(--altura-encabezado)+1.5rem)] pb-10 sm:px-6 md:flex-row md:gap-10 md:pt-[calc(var(--altura-encabezado)+2.5rem)] md:pb-16"
         >
             <aside class="md:w-48 md:shrink-0">
                 <nav
@@ -60,11 +65,11 @@ function cerrarSesion(): void {
                         :aria-current="
                             estaActivo(elemento) ? 'page' : undefined
                         "
-                        class="inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors duration-(--duracion-rapida) outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        class="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-(--duracion-rapida) outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         :class="
                             estaActivo(elemento)
-                                ? 'bg-accent font-medium text-foreground'
-                                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+                                ? 'bg-brand-subtle font-medium text-foreground md:shadow-[inset_2px_0_0_var(--brand)]'
+                                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                         "
                     >
                         <component :is="elemento.icono" class="size-4" />
@@ -73,7 +78,7 @@ function cerrarSesion(): void {
                     <Link
                         :href="logout()"
                         as="button"
-                        class="inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors duration-(--duracion-rapida) outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 md:mt-4"
+                        class="inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors duration-(--duracion-rapida) outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:mt-4"
                         data-test="cuenta-cerrar-sesion"
                         @click="cerrarSesion"
                     >
@@ -83,7 +88,11 @@ function cerrarSesion(): void {
                 </nav>
             </aside>
 
-            <main class="min-w-0 flex-1">
+            <main
+                id="contenido"
+                tabindex="-1"
+                class="min-w-0 flex-1 outline-none"
+            >
                 <slot />
             </main>
         </div>
