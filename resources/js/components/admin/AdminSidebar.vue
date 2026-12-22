@@ -63,14 +63,26 @@ function alternarGrupo(clave: string, abierto: boolean): void {
 <template>
     <Sidebar collapsible="icon" variant="sidebar">
         <SidebarHeader
-            class="h-16 flex-row items-center border-b border-sidebar-border px-4 transition-[height] ease-linear group-data-[collapsible=icon]:h-12 group-data-[collapsible=icon]:px-2"
+            class="h-16 flex-row items-center border-b border-sidebar-border px-3 transition-[height] ease-linear group-data-[collapsible=icon]:h-12 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
             <Link
                 :href="panel()"
-                class="flex min-w-0 items-baseline gap-2 rounded-sm outline-none group-data-[collapsible=icon]:hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                class="flex min-w-0 items-center gap-2.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                :aria-label="soloIconos ? 'KREA LAB · Panel' : undefined"
             >
-                <BrandMark />
-                <span class="text-2xs text-muted-foreground">ERP</span>
+                <BrandMark
+                    v-if="soloIconos"
+                    variante="cuadrado"
+                    tamano="xs"
+                    alt=""
+                />
+                <template v-else>
+                    <BrandMark :placa="false" tamano="sm" />
+                    <span
+                        class="border-l border-sidebar-border pl-2.5 font-mono text-2xs tracking-wide text-sidebar-foreground/70"
+                        >ERP</span
+                    >
+                </template>
             </Link>
         </SidebarHeader>
 
@@ -85,7 +97,7 @@ function alternarGrupo(clave: string, abierto: boolean): void {
                 <SidebarGroup class="py-0.5">
                     <SidebarGroupLabel as-child>
                         <CollapsibleTrigger
-                            class="group/titulo h-7 w-full justify-between text-2xs font-medium tracking-wide text-muted-foreground uppercase hover:text-sidebar-foreground"
+                            class="group/titulo h-7 w-full justify-between text-2xs font-medium tracking-wide text-sidebar-foreground/60 uppercase hover:text-sidebar-foreground"
                         >
                             <span class="truncate">{{ grupo.titulo }}</span>
                             <ChevronRight

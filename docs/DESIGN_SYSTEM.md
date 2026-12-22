@@ -1,88 +1,366 @@
-# Sistema de diseño — KREA LAB (ERP)
+# Sistema de diseño — KREA LAB
 
-> **Estado: provisional.** Todavía no existen activos de marca aprobados (logotipo, paleta,
-> tipografía). Todo lo marcado como _provisional_ se reemplaza en un solo lugar cuando lleguen.
+Identidad definitiva: logotipo oficial, paleta marino / turquesa / verde agua / crema, Outfit + Geist + Geist Mono.
+Una sola fuente de verdad: `resources/css/app.css`. Los componentes usan tokens por nombre, nunca colores literales.
 
 ## Principios
 
-- ERP compacto, denso y legible: prioridad a la lectura de datos, no al marketing.
-- Neutros cálidos y grafito; un único acento, usado con moderación.
-- Bordes finos (hairline) para separar; sombras solo en elementos flotantes (menús, diálogos, popovers).
-- Radios modestos (6 px máximo en contenedores).
+- **Tienda editorial**: el producto y la fabricación son protagonistas; composiciones asimétricas, retícula de 12
+  columnas, contenedor de 1360 px, divisores de 1 px y superficies sólidas. Movimiento con intención, nunca decorativo.
+- **ERP compacto y sobrio**: Geist, densidad de datos, la marca solo en navegación, botón primario, estados activos y foco.
+  Solo microinteracciones breves.
+- **Portal del cliente**: coherente con la tienda (mismo encabezado y pie) pero sin efectos de marketing ni Lenis.
 - Español de México en toda la interfaz. Íconos de `@lucide/vue`, nunca emoji.
+- Nada comercial dentro de los componentes: los textos llegan por props (contrato `types/contenido.ts`) o desde el ERP.
 
 ## Dónde vive cada cosa
 
-| Qué                                           | Archivo                                                                                                                |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Tokens (color, radio, tipografía, movimiento) | `resources/css/app.css`                                                                                                |
-| Tipografía alojada                            | `vite.config.ts` → `laravel-vite-plugin/fonts` (`bunny(...)`), servida con `@fonts` en `resources/views/app.blade.php` |
-| Marca (wordmark)                              | `resources/js/components/BrandMark.vue`                                                                                |
-| Shell del ERP                                 | `resources/js/layouts/AdminLayout.vue`, `resources/js/components/admin/AdminSidebar.vue`                               |
-| Navegación                                    | `resources/js/lib/navegacionAdmin.ts`                                                                                  |
-| Componentes del ERP                           | `resources/js/components/admin/`                                                                                       |
-| Primitivas (shadcn-vue / reka-ui)             | `resources/js/components/ui/`                                                                                          |
+| Qué                                                 | Archivo                                                                                                         |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Tokens (color, superficies, tipografía, movimiento) | `resources/css/app.css`                                                                                         |
+| Fuentes alojadas                                    | `vite.config.ts` → `bunny()` de `laravel-vite-plugin/fonts`, servidas con `@fonts` en `app.blade.php`           |
+| Fondo inicial, clase `js`, favicon y `theme-color`  | `resources/views/app.blade.php`                                                                                 |
+| Logotipo                                            | `public/brand/` (originales y derivados escalados) · componente `components/BrandMark.vue`                      |
+| Layout de la tienda, encabezado, menú móvil y pie   | `layouts/StoreLayout.vue`, `components/publico/*`                                                               |
+| Navegación pública                                  | `lib/navegacionPublica.ts`                                                                                      |
+| Componentes de marca y secciones del CMS            | `components/marca/*`, `components/marca/secciones/*`, escena 3D en `components/marca/escena/`                   |
+| Movimiento                                          | `composables/useGsap.ts`, `composables/useSiteMotion.ts`, `composables/useTransicionesPagina.ts`, `directives/` |
+| Shell del ERP                                       | `layouts/AdminLayout.vue`, `components/admin/AdminSidebar.vue`                                                  |
+| Componentes del ERP / primitivas                    | `components/admin/`, `components/ui/`                                                                           |
 
-## Tokens de color
+## Logotipo
 
-Definidos como variables CSS en `:root` (claro) y `.dark` (oscuro), expuestos a Tailwind con `@theme inline`.
-Los nombres de shadcn (`background`, `foreground`, `primary`, `secondary`, `muted`, `accent`,
-`destructive`, `border`, `input`, `ring`, `sidebar-*`, `chart-*`) se conservan.
+- Archivos oficiales: `public/brand/logo.webp` (940×700, transparente; letras crema, pensado para fondo oscuro),
+  `logo-cuadrado.webp` (1254×1254, con fondo marino propio), `icono-512.png`.
+- Derivados **escalados** (mismo arte, sin recorte): `logo-160.webp` (215×160) y `logo-cuadrado-128.webp`, servidos por
+  `srcset` para no descargar el original en tamaños pequeños. Favicon (`favicon.ico` 16/32/48, `favicon-32.png`) y
+  `apple-touch-icon.png` (180) derivan del logotipo cuadrado.
+- **Nunca** redibujar, recortar, deformar, recolorear ni reconstruir el logotipo con CSS/SVG/Three.js.
+- `BrandMark` (sin props obligatorias):
 
-| Token                                          | Clase Tailwind                              | Uso                                                                                              |
-| ---------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `--background`                                 | `bg-background`                             | Fondo de la aplicación (neutro cálido)                                                           |
-| `--surface`                                    | `bg-surface`                                | Paneles, tablas, secciones                                                                       |
-| `--surface-sunken`                             | `bg-surface-sunken`                         | Encabezados de tabla, zonas hundidas                                                             |
-| `--foreground`                                 | `text-foreground`                           | Texto principal (grafito)                                                                        |
-| `--muted-foreground`                           | `text-muted-foreground`                     | Texto secundario, metadatos                                                                      |
-| `--primary`                                    | `bg-primary`                                | Acción principal (grafito)                                                                       |
-| `--border` / `--border-strong`                 | `border-border` / `border-border-strong`    | Separadores finos / énfasis                                                                      |
-| `--brand` / `--brand-subtle`                   | `bg-brand`, `text-brand`, `bg-brand-subtle` | **Acento provisional** (cobre apagado). Solo indicador de navegación activa y detalles puntuales |
-| `--success`, `--warning`, `--danger`, `--info` | `bg-success`, `text-warning`…               | Color sólido del estado (puntos, íconos)                                                         |
-| `--*-foreground`                               | `text-success-foreground`…                  | Texto legible del estado sobre `--*-subtle`                                                      |
-| `--*-subtle`                                   | `bg-danger-subtle`…                         | Fondo tenue de avisos                                                                            |
+| Prop        | Tipo                                   | Por omisión  | Notas                                                                   |
+| ----------- | -------------------------------------- | ------------ | ----------------------------------------------------------------------- |
+| `variante`  | `'completo' \| 'cuadrado'`             | `'completo'` | `cuadrado` para espacios mínimos (barra lateral en modo íconos)         |
+| `tamano`    | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | `'md'`       | Alturas 28 / 36 / 48 / 64 / 112–128 px                                  |
+| `placa`     | `boolean`                              | `true`       | Placa marino detrás del logotipo completo; `false` sobre fondos oscuros |
+| `prioridad` | `boolean`                              | `false`      | `eager` + `fetchpriority=high` (encabezado)                             |
+| `alt`       | `string`                               | `'KREA LAB'` | `''` si el enlace contenedor ya tiene nombre accesible                  |
 
-`--destructive` es un alias de `--danger`.
+- El eslogan («Hecho para ti») usa Geist ligera, separado del logotipo y nunca compitiendo con él. Llega por props
+  (`StoreLayout.eslogan`, `AuthSimpleLayout.eslogan`, `datos.eslogan` del hero); el valor por omisión vive solo en los layouts.
 
-### Cambiar a la paleta de marca
+## Paleta y tokens de color
 
-1. Editar los valores de `--brand*` (y, si aplica, `--primary*` y neutros) en `:root` y `.dark` de `resources/css/app.css`.
-2. Actualizar los colores de fondo inline de `resources/views/app.blade.php` (evitan el destello al cargar; deben coincidir con `--background` claro y oscuro).
-3. Actualizar `progress.color` en `resources/js/app.ts` (hoy el acento provisional `oklch(0.54 0.1 48)`).
-4. No hay colores literales en los componentes del ERP; no hace falta tocar nada más.
+Primitivos (el ÚNICO lugar con HEX es el bloque «Primitivos de marca» de `:root`):
+
+| Token CSS                  | Valor                 | Clase Tailwind             | Uso                                                                             |
+| -------------------------- | --------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `--marca-marino`           | `#111627`             | `bg-marino`, `text-marino` | Color principal; texto sobre claro; superficies oscuras                         |
+| `--marca-marino-profundo`  | `#0A0E1A`             | `bg-marino-profundo`       | Encabezado, ERP oscuro                                                          |
+| `--marca-turquesa`         | `#00DACE`             | `bg-turquesa`              | Acento puntual (botón sobre oscuro, barrido láser). Nunca fondo de texto blanco |
+| `--marca-agua`             | `#5CE5DB`             | `text-agua`, `bg-agua`     | Acentos sobre oscuro, barra de lectura, activo en sidebar                       |
+| `--marca-crema`            | `#FDE8D5`             | `text-crema`, `bg-crema`   | Texto sobre oscuro; superficie crema                                            |
+| `--marca-crema-tenue`      | crema 72 % + marino   | `text-crema-tenue`         | Texto secundario sobre marino                                                   |
+| `--marca-fondo-calido`     | `#FDF4EC`             | `bg-fondo-calido`          | Lienzo claro de la tienda                                                       |
+| `--marca-fondo-agua`       | `#E4F7F4`             | `bg-fondo-agua`            | Superficie alternativa «agua»                                                   |
+| `--marca-blanco`           | `#FFFFFF`             | —                          | Superficie                                                                      |
+| `--marca-texto-secundario` | `#4A5268`             | `text-texto-secundario`    | Texto secundario sobre claro                                                    |
+| `--marca-verde-profundo`   | `#08766F`             | `text-verde-profundo`      | Acento sobre claro (enlaces, `--brand` claro, foco)                             |
+| `--marca-azul-verdoso`     | `#0E6470`             | `text-azul-verdoso`        | Acento sobre la superficie agua                                                 |
+| `--marca-borde`            | `rgba(17,22,39,0.12)` | —                          | Bordes de 1 px sobre claro                                                      |
+
+Tokens semánticos (nombres shadcn conservados; API de `components/ui` y `components/admin` intacta):
+
+| Token                       | Claro                      | Oscuro                         |
+| --------------------------- | -------------------------- | ------------------------------ |
+| `--background`              | fondo cálido 45 % + blanco | marino profundo                |
+| `--surface` / `--card`      | blanco                     | marino                         |
+| `--surface-sunken`          | fondo cálido               | profundo 70 % + negro          |
+| `--foreground`              | marino                     | crema 30 % + blanco            |
+| `--muted-foreground`        | texto secundario           | blanco 64 % + marino (#A9ABB1) |
+| `--primary` / `-foreground` | marino / blanco            | verde agua / marino            |
+| `--brand` / `-foreground`   | verde profundo / blanco    | verde agua / marino            |
+| `--brand-subtle`            | fondo agua                 | verde agua 12 % + marino       |
+| `--ring`                    | verde profundo             | verde agua                     |
+| `--border` / `--input`      | marino 12 % / 24 %         | crema 11 % / 24 %              |
+| `--sidebar*`                | marino (en ambos temas)    | profundo 70 % + negro          |
+
+Dentro de la barra lateral (`[data-sidebar='sidebar']`) los neutros se invierten para que los componentes compartidos
+(`EnlaceNotificaciones`, `MenuUsuarioAdmin`) sigan siendo legibles sin tocar su código.
+Los semánticos de estado (`--success`, `--warning`, `--danger`, `--info` y sus `-foreground`/`-subtle`) no cambian.
+`--progress` de Inertia usa `var(--brand)` (`app.ts`). El fondo inline de `app.blade.php` coincide con `--background`.
+
+### Superficies de la tienda
+
+Clases `.superficie-marino | -crema | -blanco | -agua` (coinciden con `superficie` del contrato CMS). Cada una define
+`--sup-fondo`, `--sup-texto`, `--sup-texto-2`, `--sup-acento`, `--sup-borde`, `--sup-boton`, `--sup-boton-texto`,
+expuestos como `bg-sup-fondo`, `text-sup-texto`, `text-sup-texto-2`, `text-sup-acento`, `border-sup-borde`,
+`bg-sup-boton`, `text-sup-boton-texto`. Fuera de una superficie, `:root`/`.dark` dan los valores del lienzo de la tienda.
+El lienzo de la tienda es `bg-tienda` / `text-tienda-texto` (fondo cálido en claro, marino profundo en oscuro).
+
+| Superficie | Fondo      | Texto  | Secundario       | Acento         | Botón primario    |
+| ---------- | ---------- | ------ | ---------------- | -------------- | ----------------- |
+| marino     | marino     | crema  | crema tenue      | verde agua     | turquesa / marino |
+| crema      | crema      | marino | texto secundario | verde profundo | marino / crema    |
+| blanco     | blanco     | marino | texto secundario | verde profundo | marino / blanco   |
+| agua       | fondo agua | marino | texto secundario | azul verdoso   | marino / crema    |
+
+### Contraste (WCAG 2.x, calculado con luminancia relativa)
+
+AA exige 4.5:1 en texto normal y 3:1 en texto grande (≥ 24 px o ≥ 18.7 px en negrita) y componentes.
+
+| Combinación                                 | Ratio |
+| ------------------------------------------- | ----- |
+| ERP claro: marino / fondo                   | 17.31 |
+| ERP claro: texto secundario / fondo         | 7.49  |
+| ERP claro: secundario / blanco              | 7.78  |
+| ERP claro: botón blanco / marino            | 17.98 |
+| ERP claro: verde profundo / fondo           | 5.28  |
+| ERP claro: blanco / verde profundo          | 5.48  |
+| ERP oscuro: texto / profundo                | 18.27 |
+| ERP oscuro: texto / marino                  | 17.06 |
+| ERP oscuro: secundario / marino             | 7.83  |
+| ERP oscuro: secundario / profundo           | 8.39  |
+| ERP oscuro: botón marino / verde agua       | 11.72 |
+| Sidebar: crema / marino                     | 15.14 |
+| Sidebar: crema tenue / marino               | 8.24  |
+| Sidebar: etiquetas de grupo (crema 60 %)    | 6.09  |
+| Sidebar: crema / fondo activo               | 12.20 |
+| Sidebar: indicador verde agua / marino      | 11.72 |
+| Marino: crema / marino                      | 15.14 |
+| Marino: verde agua / marino                 | 11.72 |
+| Marino: botón marino / turquesa             | 10.21 |
+| Crema: marino / crema                       | 15.14 |
+| Crema: secundario / crema                   | 6.55  |
+| Crema: verde profundo / crema               | 4.61  |
+| Crema: botón crema / marino                 | 15.14 |
+| Blanco: secundario / blanco                 | 7.78  |
+| Blanco: verde profundo / blanco             | 5.48  |
+| Agua: marino / agua                         | 16.19 |
+| Agua: secundario / agua                     | 7.01  |
+| Agua: azul verdoso / agua                   | 6.15  |
+| Lienzo claro: secundario / fondo cálido     | 7.16  |
+| Lienzo claro: verde profundo / fondo cálido | 5.04  |
+| Encabezado: crema tenue / profundo          | 8.83  |
+| **Prohibido**: blanco / turquesa            | 1.76  |
+| **Prohibido**: turquesa / fondo cálido      | 1.62  |
+
+Los hover de botón (`bg-sup-acento` + `text-sup-fondo`) dan 4.61–12.55. Los títulos inactivos de `IndiceLineas`
+(texto al 45 %) son texto grande y superan 3:1.
 
 ## Tipografía
 
-- **Familia (provisional):** IBM Plex Sans (SIL Open Font License), pesos 400/500/600, subconjuntos
-  `latin` + `latin-ext` (cubre á é í ó ú ñ ü ¿ ¡). Se descarga y aloja con `bunny()` de
-  `laravel-vite-plugin/fonts` en el build; no se carga desde un CDN en tiempo de ejecución.
-- **Números:** cifras tabulares (`tabular-nums`). Se aplican automáticamente en `td`, `th` y cualquier elemento con `data-numerico`.
-- **Monoespaciada:** pila del sistema (`font-mono`) para folios, SKU y códigos.
+| Familia        | Pesos alojados     | Uso                                                                                        |
+| -------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| **Outfit**     | 500, 600, 700, 800 | Titulares comerciales (`font-display`, utilidad `titular`): 600/700; 800 puntual           |
+| **Geist**      | 300–700            | Interfaz, ERP, formularios, tablas, cuerpo de la tienda (`font-sans`); 300 para el eslogan |
+| **Geist Mono** | 400, 500           | SKU, folios, datos técnicos (`font-mono`). Nunca bloques de lectura                        |
 
-| Rol                               | Clase                                  | Tamaño        |
-| --------------------------------- | -------------------------------------- | ------------- |
-| Título de página                  | `text-lg font-semibold tracking-tight` | 18 px         |
-| Texto de interfaz                 | `text-sm`                              | 14 px         |
-| Tablas, descripciones, navegación | `text-compacto`                        | 13 px / 20 px |
-| Metadatos                         | `text-xs`                              | 12 px         |
-| Etiquetas de grupo, notas         | `text-2xs`                             | 11 px / 16 px |
+Las tres (OFL) se descargan en el build desde Bunny Fonts con `bunny()` y se sirven desde `public/build` (WOFF2,
+`font-display: swap`, subconjuntos `latin` + `latin-ext`; precarga solo Geist 400/500 y Outfit 600). Variables:
+`--fuente-geist`, `--fuente-outfit`, `--fuente-geist-mono`. Cifras tabulares automáticas en `td`, `th` y `[data-numerico]`.
 
-## Radios y espaciado
+Escala fluida de la tienda (`clamp()`, mínimo en 390 px → máximo en escritorio):
 
-- `--radius: 0.375rem` → `rounded-lg` 6 px, `rounded-md` 4 px, `rounded-sm` 2 px.
-- Espaciado de Tailwind (múltiplos de 4 px). Página: `px-4 md:px-6`, secciones `py-4`/`py-6`. Filas de tabla: `py-2`.
+| Clase            | Rango     | Uso                                  |
+| ---------------- | --------- | ------------------------------------ |
+| `text-hero`      | 48–100 px | Titular del hero (interlineado 0.96) |
+| `text-seccion`   | 32–72 px  | Titulares de sección                 |
+| `text-subtitulo` | 24–38 px  | Subtítulos, nombres destacados       |
+| `text-comercial` | 16–18 px  | Cuerpo comercial (interlineado 1.6)  |
+| `text-tecnico`   | 12–14 px  | Datos técnicos, créditos             |
 
-## Movimiento
+ERP: `text-sm` (14 px) de interfaz, `text-compacto` (13 px) en tablas, `text-lg` en títulos de página.
+La utilidad `titular` aplica Outfit 700, `text-wrap: balance`, `overflow-wrap: break-word` y `hyphens: auto` para que
+ningún titular se corte ni provoque scroll horizontal.
 
-| Token                                            | Valor               | Uso                           |
-| ------------------------------------------------ | ------------------- | ----------------------------- |
-| `--duracion-rapida`                              | 120 ms              | hover, rotación de chevrones  |
-| `--duracion-base`                                | 180 ms              | apertura de paneles           |
-| `--duracion-lenta`                               | 260 ms              | transiciones mayores (evitar) |
-| `ease-estandar` / `ease-entrada` / `ease-salida` | curvas cubic-bezier |                               |
+## Radios, retícula y espaciado
 
-Con `prefers-reduced-motion: reduce` las duraciones pasan a 0 y se anulan animaciones y transiciones globalmente.
+- `--radius: 0.375rem` → `rounded-lg` 6 px, `rounded-md` 4 px, `rounded-sm` 2 px. Nada de radios grandes.
+- Tienda: utilidad `contenedor-tienda` (máx. 1360 px; márgenes 16 / 24 / 40 px), retícula de 12 columnas, divisores de 1 px.
+- ERP: múltiplos de 4 px; página `px-4 md:px-6`; filas de tabla `py-2`.
+- Objetivos táctiles ≥ 44 px (`min-h-11`, `size-11`) en la tienda.
+
+## Movimiento: tokens
+
+| Token                                            | Valor                                   | Uso                                      |
+| ------------------------------------------------ | --------------------------------------- | ---------------------------------------- |
+| `--duracion-rapida` / `-base` / `-lenta`         | 120 / 180 / 260 ms                      | ERP: hover, paneles                      |
+| `--duracion-micro`                               | 200 ms                                  | Microinteracciones de la tienda          |
+| `--duracion-revelado`                            | 900 ms                                  | `v-reveal` (rango permitido 600–1100 ms) |
+| `--duracion-imagen`                              | 1400 ms                                 | Revelado de imágenes (≤ 1600 ms)         |
+| `--desplazamiento-revelado`                      | 28 px                                   | Traslación de entrada (20–34 px)         |
+| `--curva-marca-entrada` → `ease-marca`           | `cubic-bezier(0.22, 1, 0.36, 1)`        | Entradas                                 |
+| `--curva-marca-resorte` → `ease-resorte`         | `cubic-bezier(0.34, 1.36, 0.64, 1)`     | Magnetismo, microinteracciones           |
+| `ease-estandar` / `ease-entrada` / `ease-salida` | curvas del ERP                          |                                          |
+| GSAP                                             | `power3.out` por omisión; scrub 0.5–0.6 |                                          |
+
+Con `prefers-reduced-motion: reduce` todas las duraciones pasan a 0, `v-reveal` revela de inmediato, no hay Lenis,
+ni GSAP (salvo componentes que lo pidan explícitamente), ni escena 3D, ni autoplay.
+
+## Dirección creativa y animaciones
+
+**Idea rectora: «capa sobre capa».** KREA LAB fabrica piezas por deposición (impresión 3D) y por sustracción de luz
+(grabado láser). La tienda lo cuenta con dos gestos y nada más: el contenido **se deposita** (máscaras que suben,
+bandas que se extienden, la pieza 3D que crece capa por capa) y la luz **recorre** (barrido láser). Todo lo demás es
+quieto, sólido y legible: marino profundo, crema cálida, turquesa solo como chispa.
+
+- Un momento protagonista por pantalla (el hero, o el proceso), el resto subordinado.
+- El movimiento acompaña al desplazamiento; nunca lo secuestra en móvil ni bloquea contenido esencial.
+- Sin estética genérica: nada de gradientes morado/azul, esferas luminosas, glassmorphism, tarjetas dentro de tarjetas,
+  badges decorativos, numeraciones decorativas, métricas o testimonios inventados.
+- La escena 3D es una pieza original (vasija de seis lóbulos torcida), no el logotipo.
+
+### Arquitectura
+
+| Pieza                      | Archivo                                   | Resumen                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cargador GSAP              | `composables/useGsap.ts`                  | `cargarGsap()` (import dinámico, promesa única, registra ScrollTrigger, `ignoreMobileResize`), `useGsap(raiz, fn, opciones)` con `gsap.context()` acotado y revertido al desmontar, ResizeObserver con debounce que refresca ScrollTrigger. Utilidades `prefiereMovimientoReducido()`, `esEscritorioPunteroFino()`, `esEscritorio()`, `leerToken()`, `refrescarScrollTrigger()`. |
+| Desplazamiento suave       | `composables/useSiteMotion.ts`            | Lenis (`lerp 0.1`, `wheelMultiplier 0.9`, anclas con desplazamiento del encabezado) movido por `gsap.ticker` (un solo RAF, `lagSmoothing(0)`) y sincronizado con `ScrollTrigger.update`. Solo `StoreLayout`; nativo en táctil o con movimiento reducido; nunca ERP, portal ni compra.                                                                                            |
+| Transiciones entre páginas | `composables/useTransicionesPagina.ts`    | Eventos de Inertia `start` / `navigate` / `finish`: salida fade 120 ms, entrada fade + 6 px 240 ms. Ignora visitas parciales (`only`/`except`), prefetch, `preserveState`/`preserveScroll` y misma ruta. Tras navegar: `lenis.resize()` + `ScrollTrigger.refresh()`.                                                                                                             |
+| Revelado                   | `directives/reveal.ts` (`v-reveal`)       | Un IntersectionObserver compartido (`rootMargin` inferior −8 %), una sola vez.                                                                                                                                                                                                                                                                                                   |
+| Magnetismo                 | `directives/magnetico.ts` (`v-magnetico`) | 10–20 % de la distancia al centro; solo puntero fino.                                                                                                                                                                                                                                                                                                                            |
+
+Las directivas se registran globalmente en `app.ts` (`registrarDirectivasMarca`).
+
+### API de movimiento
+
+```ts
+// Animación acotada al componente; se revierte sola al desmontar.
+const raiz = ref<HTMLElement | null>(null);
+useGsap(raiz, ({ gsap, raiz, escritorio, punteroFino }) => {
+    gsap.from(raiz.querySelectorAll('li'), {
+        opacity: 0,
+        y: 24,
+        stagger: 0.06,
+        scrollTrigger: { trigger: raiz, once: true },
+    });
+});
+
+// Desplazamiento centralizado (Lenis si está activo; nativo si no).
+import {
+    desplazarA,
+    bloquearDesplazamiento,
+    liberarDesplazamiento,
+} from '@/composables/useSiteMotion';
+desplazarA('#preguntas'); // descuenta el encabezado
+desplazarA(0, { inmediato: true });
+bloquearDesplazamiento('carrito'); // al abrir un drawer/modal en la tienda
+liberarDesplazamiento('carrito'); // al cerrarlo
+```
+
+`v-reveal`:
+
+```vue
+<div v-reveal>…</div>
+<!-- up (por omisión) -->
+<p v-reveal:fade="{ retraso: 120 }">…</p>
+<figure v-reveal:image>…</figure>
+<!-- máscara + imagen escala 1.12 → 1 -->
+<li v-reveal:up="indice * 80">…</li>
+<!-- número = retraso en ms -->
+<section v-reveal="false">…</section>
+<!-- desactivado (efectos.revelado = false) -->
+```
+
+Variantes: `up | fade | left | right | scale | clip | image`. El estado oculto solo existe con la clase `js` en `<html>`
+(script inline de `app.blade.php`): sin JavaScript todo es visible.
+
+### Componentes de marca (`components/marca/`)
+
+Todos reciben `seccion` con el tipo exacto del contrato y aplican `superficie`, `ancla` y `efectos`. No contienen textos
+comerciales (solo etiquetas de interfaz como «Escena siguiente» o «Sujeto a cotización»).
+
+| Componente              | Props                                                                                                                                    | Cuándo usar / no usar                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `RenderizadorSecciones` | `secciones: SeccionContenido[]`                                                                                                          | Páginas del CMS. Un tipo desconocido se omite.                                                                                       |
+| `HeroFabricacion`       | `seccion: SeccionHero`                                                                                                                   | Primera sección de inicio. Pide `encabezadoTransparente` al layout. Titular y CTA siempre visibles.                                  |
+| `ManifiestoAnimado`     | `seccion: SeccionManifiesto`                                                                                                             | Texto corto de postura. Palabras 0.18 → 1 con scrub; fijado breve si `efectos.fijar`. Estático en móvil.                             |
+| `IndiceLineas`          | `seccion: SeccionIndiceLineas`                                                                                                           | Líneas de negocio. Escritorio: lista + foto sticky; móvil: lista con foto.                                                           |
+| `MarqueeEditorial`      | `seccion: SeccionMarquee`                                                                                                                | Transición entre bloques. Un marquee por página como máximo.                                                                         |
+| `ProcesoFabricacion`    | `seccion: SeccionProceso`                                                                                                                | 3–6 escenas. Fijo en escritorio; manual con pausa en móvil/reducido.                                                                 |
+| `CapasImpresion`        | `capas?` (6), `grosor?` (6 px)                                                                                                           | Separador entre secciones (`tipo: 'capas'`). Decorativo.                                                                             |
+| `BarridoLaser`          | `activo?` (true) + slot                                                                                                                  | Solo sobre medios de grabado láser (`barridoLaser`).                                                                                 |
+| `FotoEditorial`         | `medio: Medio`, `sizes?`, `relacion?`, `prioridad?`, `parallax?`, `revelar?` (true), `ajuste?`, `mostrarCredito?` (true)                 | Toda imagen/video del CMS. `prioridad` solo en el hero. `parallax` nunca en producto. `data-sin-parallax` en un ancestro lo excluye. |
+| `TituloRevelado`        | `texto`, `etiqueta?` (`h2`), `modo?` (`palabras`/`lineas`), `escalon?` (60, 40–80 ms), `retraso?`, `animar?`                             | Titulares de sección. Texto completo en `sr-only`; fragmentos `aria-hidden`.                                                         |
+| `BotonMagnetico`        | `href?`, `variante?` (`primario`/`secundario`), `externo?`, `magnetico?`, `intensidad?` (0.15), `type?`                                  | CTA editoriales. Nunca en formularios, checkout, ERP ni acciones destructivas.                                                       |
+| `EnlaceEditorial`       | `enlace: Enlace`                                                                                                                         | Enlaces de texto de sección.                                                                                                         |
+| `BarraProgresoLectura`  | —                                                                                                                                        | Ya incluida en `StoreLayout` (`progresoLectura`). Verde agua, 2 px, sin animación propia.                                            |
+| `secciones/Seccion*`    | `seccion` del tipo correspondiente (`TextoMedio`, `Productos`, `Colecciones`, `Preguntas`, `Llamado`, `TextoLargo`) y `EnvolturaSeccion` | `SeccionTextoLargo` es el ÚNICO lugar con `v-html` (HTML sanitizado por el servidor).                                                |
+
+Variantes reconocidas: `texto_medio` → `medio-derecha` (omisión) | `medio-izquierda`; `productos` → `destacado` (omisión)
+| `reticula`. Cualquier otro valor usa la presentación por omisión.
+
+Ejemplo de página de la tienda:
+
+```vue
+<script setup lang="ts">
+import { setLayoutProps } from '@inertiajs/vue3';
+import RenderizadorSecciones from '@/components/marca/RenderizadorSecciones.vue';
+import type { PaginaContenido } from '@/types/contenido';
+
+const props = defineProps<{ pagina: PaginaContenido }>();
+setLayoutProps({
+    encabezadoTransparente: props.pagina.secciones[0]?.tipo === 'hero',
+});
+</script>
+
+<template>
+    <RenderizadorSecciones :secciones="pagina.secciones" />
+</template>
+```
+
+### Rendimiento
+
+- GSAP, ScrollTrigger, Lenis y three se cargan con `import()` solo en la tienda; el ERP no los descarga.
+  `escenaFabricacion` (three) es un chunk aparte (~140 kB gzip) que solo se pide si hay WebGL, escena activa y movimiento permitido.
+- Escena 3D: DPR ≤ 1.75 (alta) / 1.5 (baja), sin sombras, 72/44 capas según dispositivo, `setAnimationLoop(null)` fuera
+  de pantalla o con la pestaña oculta, y al desmontar `dispose()` de geometrías y materiales, `renderer.dispose()` y
+  `forceContextLoss()`.
+- Un IntersectionObserver para todos los revelados; ResizeObserver con debounce de 200 ms para refrescar ScrollTrigger.
+- Medios: `aspect-ratio` reservado, `loading="lazy"` salvo `prioridad`, `srcset`/`sizes` del CMS; los videos se pausan
+  fuera del viewport.
+- Animar solo `transform`/`opacity`/`clip-path`; los revelados usan las propiedades individuales `translate`/`scale` para
+  no chocar con los `transform` de GSAP; el parallax va en una capa interna distinta de la que se revela.
+
+### Responsive y movimiento reducido
+
+| Comportamiento | Escritorio con puntero fino            | Táctil / móvil                  | Movimiento reducido   |
+| -------------- | -------------------------------------- | ------------------------------- | --------------------- |
+| Lenis          | Sí (solo tienda)                       | Nativo                          | Nativo                |
+| Hero           | 3D animado, fijado 90 %, cámara scroll | 3D estático o `medioRespaldo`   | `medioRespaldo`       |
+| Manifiesto     | Scrub (y fijado si `fijar`)            | Estático                        | Estático              |
+| Proceso        | Fijado con ventana y zoom              | Manual + autoplay 6 s con pausa | Manual, sin autoplay  |
+| Marquee        | 38 s, velocidad modulada               | Igual                           | Estático              |
+| Parallax       | ±6 %, escala 1.14                      | ±3.5 %, escala 1.08             | No                    |
+| Magnetismo     | Sí                                     | No                              | No                    |
+| Encabezado     | Se oculta al bajar, vuelve al subir    | Igual; menú a pantalla completa | Igual, sin transición |
+
+Pruebas de humo: `tests/Browser/MarcaTest.php` (390 px sin desborde, escena 3D y proceso fijo en escritorio, todo visible con
+`reducedMotion: 'reduce'`, transición entre páginas sin residuos de ScrollTrigger). Usan la página técnica
+`pages/marca/Muestrario.vue`, que no tiene ruta en la aplicación.
+
+## Layouts públicos
+
+`StoreLayout` (persistente en `tienda/*`); props de layout (`setLayoutProps`):
+
+| Prop                         | Por omisión                     | Efecto                                                                                |
+| ---------------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
+| `encabezadoTransparente`     | `false`                         | El encabezado no tiene fondo hasta 24 px de desplazamiento; el contenido sube bajo él |
+| `compra`                     | `false`                         | Carrito/checkout: sin Lenis, sin barra de lectura, encabezado siempre visible         |
+| `progresoLectura`            | `true`                          | Barra de lectura                                                                      |
+| `eslogan`                    | `'Hecho para ti'`               | Texto del pie                                                                         |
+| `busquedaUrl` / `carritoUrl` | `null` (`navegacionPublica.ts`) | Muestran los accesos solo si hay destino                                              |
+| `carritoCantidad`            | `null`                          | Contador del carrito                                                                  |
+
+Encabezado (`EncabezadoPublico`): 72 px (`--altura-encabezado`), siempre sobre marino profundo (el logotipo es crema),
+indicador de sección activa (línea verde agua), desplegables por clic/hover/teclado (flecha abajo, Escape), «Saltar al
+contenido», menú móvil a pantalla completa (`MenuMovilPublico`: diálogo modal, trampa de foco, Escape, restaura el foco y
+detiene Lenis). Navegación en `lib/navegacionPublica.ts` (`ElementoNavegacionPublica` con `hijos` opcionales); hoy solo
+«Inicio» y los accesos de cuenta.
+
+`AccountLayout`: mismo encabezado (no se oculta) y pie, sin Lenis ni efectos. `AuthSimpleLayout`: panel marino con el
+logotipo y el eslogan (prop) a la izquierda, formulario a la derecha (en móvil, banda superior).
 
 ## Shell del ERP
 
@@ -160,32 +438,36 @@ Ejemplo:
 `table` (incluye `TableEmpty`), `textarea`, `switch`, `tabs` (estilo subrayado), `popover`. Siguen la
 convención shadcn-vue sobre reka-ui; no se agregaron dependencias.
 
+### Esqueletos y marca en el ERP
+
+- Barra lateral marino en ambos temas: logotipo completo (sin placa) + «ERP» en Geist Mono; en modo íconos, el logotipo
+  cuadrado. Elemento activo: fondo `sidebar-accent` e indicador de 2 px verde agua.
+- `EsqueletoTabla` (`filas?` 6, `columnas?` 5, `etiqueta?`) y `EsqueletoFormulario` (`campos?` 4, `etiqueta?`) para props
+  diferidas: `role="status"`, barras decorativas `aria-hidden`.
+- Botón primario marino (verde agua en oscuro), foco en `--ring` (verde profundo / verde agua). Animaciones solo breves.
+
 ## Hacer / no hacer
 
 **Hacer**
 
-- Usar tokens (`bg-surface`, `text-muted-foreground`, `border`) en vez de colores literales.
-- Separar con `border`/`divide-y`; reservar sombras para capas flotantes.
+- Usar tokens (`bg-surface`, `text-muted-foreground`, `bg-sup-fondo`, `text-sup-acento`, `bg-marino`) en vez de colores literales.
+- Separar con `border`/`divide-y` de 1 px; reservar sombras para capas flotantes.
 - Usar `IndicadorEstado` para estados; texto + punto, nunca solo color.
-- Mostrar estados vacíos honestos cuando no hay datos.
+- Mostrar estados vacíos honestos cuando no hay datos; esqueletos para cargas diferidas.
 - Alinear importes a la derecha con cifras tabulares.
+- Turquesa solo como acento sobre oscuro o con texto marino.
 
 **No hacer**
 
-- Degradados morados/azules, brillos, glassmorphism, tarjetas dentro de tarjetas.
-- Radios grandes (`rounded-xl` o más) en contenedores.
-- Métricas, gráficas o datos inventados.
+- Degradados morados/azules, esferas luminosas, glassmorphism, tarjetas dentro de tarjetas, patrones tecnológicos sin significado.
+- Radios grandes (`rounded-xl` o más) en contenedores; sombras exageradas.
+- Texto blanco sobre turquesa o verde agua; turquesa como color de texto sobre claro.
+- Métricas, gráficas, testimonios o datos inventados; badges o numeraciones decorativas.
 - Emoji como íconos.
-- Enlaces a pantallas que no existen.
-- Dibujar o improvisar un logotipo.
-
-## Pendiente de activos de marca
-
-- Logotipo: sustituir el contenido de `BrandMark.vue` por `public/brand/logo.svg` (la API sin props se mantiene). En la barra lateral colapsada no se muestra marca.
-- Paleta definitiva (`--brand*`, primario y neutros) y colores inline de `app.blade.php`.
-- Tipografía definitiva (`vite.config.ts` + `--font-sans` en `app.css`).
-- Favicon e íconos de la app (`public/favicon.*`).
-- Color de la barra de progreso de Inertia (`progress.color` en `app.ts`, hoy el acento provisional).
+- Enlaces o botones a pantallas que no existen (búsqueda y carrito ocultos hasta tener destino).
+- Redibujar, recortar o deformar el logotipo.
+- `v-html` fuera de `SeccionTextoLargo`.
+- Lenis, magnetismo o efectos de marketing en ERP, portal o checkout.
 
 ## Páginas del ERP (Fase 1)
 
@@ -202,12 +484,12 @@ Las migas de pan dinámicas se declaran con un callback de layout, que también 
 
 ## Tienda y portal del cliente
 
-| Área         | Layout                                                                                                                                       | Notas                                                                                                                                                                          |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tienda/*`   | `layouts/StoreLayout.vue`                                                                                                                    | Encabezado con `BrandMark` y accesos de cuenta; pie con datos públicos de `empresa` (solo los configurados). Sin carrito, búsqueda ni categorías hasta que exista el catálogo. |
-| `cuenta/*`   | `layouts/AccountLayout.vue`                                                                                                                  | Mismo encabezado y pie; navegación Inicio, Perfil, Seguridad, Apariencia y Cerrar sesión.                                                                                      |
-| `settings/*` | `AdminLayout` + `SettingsLayout` si `auth.accesoErp`; si no, `AccountLayout` + `SettingsLayout` con `incrustado` (sin navegación duplicada). |
-| `auth/*`     | `AuthLayout` (`AuthSimpleLayout` con `BrandMark`)                                                                                            |                                                                                                                                                                                |
+| Área         | Layout                                                                                                                                       | Notas                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `tienda/*`   | `layouts/StoreLayout.vue`                                                                                                                    | Encabezado marino con logotipo, Lenis, barra de lectura y transiciones; pie con datos públicos de `empresa`. |
+| `cuenta/*`   | `layouts/AccountLayout.vue`                                                                                                                  | Mismo encabezado (fijo) y pie; navegación Inicio, Perfil, Seguridad, Apariencia y Cerrar sesión.             |
+| `settings/*` | `AdminLayout` + `SettingsLayout` si `auth.accesoErp`; si no, `AccountLayout` + `SettingsLayout` con `incrustado` (sin navegación duplicada). |                                                                                                              |
+| `auth/*`     | `AuthLayout` (`AuthSimpleLayout`: panel marino con logotipo y eslogan)                                                                       |                                                                                                              |
 
-Componentes compartidos: `components/publico/EncabezadoPublico.vue` y `components/publico/PiePublico.vue`.
+Componentes compartidos: `components/publico/EncabezadoPublico.vue`, `MenuMovilPublico.vue` y `PiePublico.vue`.
 El resolutor de layouts está en `resources/js/app.ts` y recibe la página (`layout: (name, page) => …`).

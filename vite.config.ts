@@ -12,9 +12,29 @@ export default defineConfig({
             input: ['resources/css/app.css', 'resources/js/app.ts'],
             refresh: true,
             fonts: [
-                bunny('IBM Plex Sans', {
-                    weights: [400, 500, 600],
+                // Interfaz, ERP, formularios y tablas.
+                bunny('Geist', {
+                    variable: '--fuente-geist',
+                    weights: [300, 400, 500, 600, 700],
                     subsets: ['latin', 'latin-ext'],
+                    display: 'swap',
+                    preload: [{ weight: 400 }, { weight: 500 }],
+                }),
+                // Titulares comerciales de la tienda.
+                bunny('Outfit', {
+                    variable: '--fuente-outfit',
+                    weights: [500, 600, 700, 800],
+                    subsets: ['latin', 'latin-ext'],
+                    display: 'swap',
+                    preload: [{ weight: 600 }],
+                }),
+                // SKU, folios y datos técnicos.
+                bunny('Geist Mono', {
+                    variable: '--fuente-geist-mono',
+                    weights: [400, 500],
+                    subsets: ['latin', 'latin-ext'],
+                    display: 'swap',
+                    preload: false,
                 }),
             ],
         }),

@@ -7,6 +7,9 @@
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
             (function() {
+                // Marca que JavaScript está activo: solo entonces existen los estados ocultos de v-reveal.
+                document.documentElement.classList.add('js');
+
                 const appearance = '{{ $appearance ?? "system" }}';
 
                 if (appearance === 'system') {
@@ -19,19 +22,20 @@
             })();
         </script>
 
-        {{-- Inline style to set the HTML background color based on our theme in app.css --}}
+        {{-- Fondo inicial antes de cargar app.css. Debe coincidir con --background de resources/css/app.css. --}}
         <style>
             html {
-                background-color: oklch(0.992 0.002 75);
+                background-color: #fefaf6;
             }
 
             html.dark {
-                background-color: oklch(0.18 0.004 60);
+                background-color: #0a0e1a;
             }
         </style>
 
+        <meta name="theme-color" content="#111627">
         <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
         @fonts

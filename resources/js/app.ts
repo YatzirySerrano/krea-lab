@@ -1,5 +1,6 @@
 import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
+import { registrarDirectivasMarca } from '@/directives';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import AccountLayout from '@/layouts/AccountLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -31,6 +32,7 @@ void createInertiaApp({
         }
     },
     withApp: (app) => {
+        registrarDirectivasMarca(app);
         app.directive('focus', {
             mounted: (el: HTMLElement, shouldFocus) => {
                 if (shouldFocus.value !== false) {
@@ -40,7 +42,8 @@ void createInertiaApp({
         });
     },
     progress: {
-        color: 'oklch(0.54 0.1 48)',
+        // Acento de marca del tema activo (verde profundo en claro, verde agua en oscuro).
+        color: 'var(--brand)',
     },
 });
 
