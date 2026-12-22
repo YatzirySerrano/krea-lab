@@ -1,6 +1,6 @@
 # Estado de implementación
 
-Última actualización: 2026-12-02 (bloque 3). Leyenda: **Implementado y probado** · **Implementado, sin revisión
+Última actualización: 2026-12-22 (bloque 4, ola 1). Leyenda: **Implementado y probado** · **Implementado, sin revisión
 visual** · **Pendiente** · **Pendiente de credenciales** · **Diseñado (solo documento)**.
 
 Ninguna interfaz ha sido evaluada visualmente por una persona todavía: todo lo marcado "probado" está probado a nivel
@@ -8,28 +8,33 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 ## Resumen por fase
 
-| Fase                      | Estado                                                                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0 — Arquitectura          | Terminada                                                                                                                       |
-| 1 — Fundamentos           | **Terminada a nivel funcional.** Pendiente: revisión visual externa, preferencias de notificación por usuario y canal de correo |
-| 2 — Catálogo e inventario | **Terminada a nivel funcional** (backend + frontend + pruebas). Pendiente: revisión visual y los faltantes listados abajo       |
-| 3 — Tienda pública        | No iniciada (existe el layout y un inicio honesto sin catálogo)                                                                 |
-| 4–9                       | No iniciadas. Finanzas: reglas y 22 escenarios documentados                                                                     |
+| Fase                                                    | Estado                                                                                                                                                                                                                |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 — Arquitectura                                        | Terminada                                                                                                                                                                                                             |
+| 1 — Fundamentos                                         | Terminada (funcional). Pendiente: revisión visual externa                                                                                                                                                             |
+| 2 — Catálogo e inventario                               | Terminada (funcional), faltantes cerrados. Pendiente: revisión visual; límites de subida de PHP local                                                                                                                 |
+| 3 — Tienda pública, CMS y SEO                           | Implementada: catálogo, colecciones, búsqueda, ficha, páginas del CMS, SEO. Falta carrito/checkout (ola 2) y contenido real del propietario                                                                           |
+| 4 — Comercio y pagos                                    | Núcleo comercial implementado (clientes, pedidos, entregas, ventas, notas de crédito). Pendiente: carrito, reservas, checkout, Openpay, POS, envíos, devoluciones                                                     |
+| 5 — Producción                                          | Recetas versionadas, tarifas, costo estándar, maquinaria y mantenimiento. Pendiente: órdenes de producción                                                                                                            |
+| 6 — Finanzas                                            | Libro financiero, documentos de saldo, pagos, periodos, presupuestos, tablero y reportes de resultados/flujo; escenarios probados. Pendiente: CxP automática desde recepciones, escenarios que dependen de producción |
+| 7 — Personal                                            | Implementado (sin autoservicio del empleado ni nómina)                                                                                                                                                                |
+| 8–9 — Reportes avanzados, exportaciones, endurecimiento | Pendientes                                                                                                                                                                                                            |
 
 ## Fase 1
 
-| Funcionalidad                                                                            | Estado                            | Evidencia                           |
-| ---------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
-| Roles y permisos desde la interfaz                                                       | Implementado y probado            | `RolesTest`, `CatalogoPermisosTest` |
-| Prevención de escalación de privilegios                                                  | Implementado y probado            | `EscalacionPrivilegiosTest`         |
-| Usuarios: datos, roles, estado y sesiones independientes                                 | Implementado y probado            | `UsuariosTest`                      |
-| Comando `krea:crear-superadministrador`                                                  | Implementado y probado            | `CrearSuperadministradorTest`       |
-| Auditoría (3 capas de inmutabilidad, costos ocultos sin permiso, retención configurable) | Implementado y probado            | `AuditoriaTest`                     |
-| Configuración empresarial                                                                | Implementado y probado            | `ConfiguracionTest`                 |
-| Catálogos generales: unidades, impuestos, categorías de materiales, folios               | Implementado y probado            | `tests/Feature/Configuracion`       |
-| Centro de notificaciones (propias, IDOR protegido, contador en el ERP)                   | Implementado y probado            | `tests/Feature/Notificaciones`      |
-| Layouts de tienda y portal                                                               | Implementado, sin revisión visual | Capturas                            |
-| Tema claro/oscuro respeta la cookie del servidor                                         | Corregido                         | Capturas por tema                   |
+| Funcionalidad                                                                                        | Estado                            | Evidencia                           |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
+| Roles y permisos desde la interfaz                                                                   | Implementado y probado            | `RolesTest`, `CatalogoPermisosTest` |
+| Prevención de escalación de privilegios                                                              | Implementado y probado            | `EscalacionPrivilegiosTest`         |
+| Usuarios: datos, roles, estado y sesiones independientes                                             | Implementado y probado            | `UsuariosTest`                      |
+| Comando `krea:crear-superadministrador`                                                              | Implementado y probado            | `CrearSuperadministradorTest`       |
+| Auditoría (3 capas de inmutabilidad, costos ocultos sin permiso, retención configurable)             | Implementado y probado            | `AuditoriaTest`                     |
+| Configuración empresarial                                                                            | Implementado y probado            | `ConfiguracionTest`                 |
+| Catálogos generales: unidades, impuestos, categorías de materiales, folios                           | Implementado y probado            | `tests/Feature/Configuracion`       |
+| Centro de notificaciones (propias, IDOR protegido, contador en el ERP) y preferencias por tipo/canal | Implementado y probado            | `tests/Feature/Notificaciones`      |
+| Roles restringibles (dejan de otorgar permisos)                                                      | Implementado y probado            | `RolesTest`                         |
+| Identidad de marca (paleta, Outfit/Geist, logotipo oficial, favicon) en tienda, portal, acceso y ERP | Implementado, sin revisión visual | `tests/Browser/MarcaTest.php`       |
+| Tema claro/oscuro respeta la cookie del servidor                                                     | Corregido                         | Capturas por tema                   |
 
 ## Fase 2
 
@@ -49,52 +54,63 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 | Proveedores, contactos, artículos surtidos, historial de costos                                       | Implementado y probado                          | `ProveedoresHttpTest`                                      |
 | Órdenes de compra y recepciones parciales/totales                                                     | Implementado y probado                          | `OrdenesCompraHttpTest`, `RecepcionCompraTest`             |
 
-### Faltantes conocidos de Fase 2
+| Ubicaciones internas y lotes | Implementado y probado | `tests/Feature/Inventario` |
+| Conteos físicos con hoja imprimible y ajustes idempotentes | Implementado, hoja sin revisión visual | ídem |
+| Solicitudes de compra y cotizaciones de proveedor (comparativo, OC desde la ganadora) | Implementado y probado | `tests/Feature/Compras` |
+| Permiso independiente de precios de adquisición | Implementado y probado | `OrdenesCompraHttpTest`, `ProveedoresHttpTest` |
+| Listado global de recepciones | Implementado y probado | `OrdenesCompraHttpTest` |
+| Productos tipo paquete | Implementado y probado | `tests/Feature/Catalogo` |
+| Orden determinista de multimedia; restaurar categorías | Implementado y probado | `MultimediaPersonalizacionTest`, `CategoriasColeccionesAtributosTest` |
 
-- Ubicaciones internas de almacén, lotes, conteos físicos con hoja de conteo.
-- Solicitudes de compra, cotizaciones de proveedor, facturas de proveedor y CxP (las CxP corresponden a Fase 6).
-- Productos tipo paquete; eliminación física de variantes/productos (se desactivan/archivan); restaurar categorías eliminadas.
-- Listado global de recepciones (se consultan desde la orden y los movimientos).
-- Reordenamiento de multimedia con valores de `orden` repetidos puede no intercambiar posiciones.
-- Límites locales de PHP (`upload_max_filesize=2M`, `post_max_size=8M`) impiden subir imágenes de 5 MB o videos de 50 MB
-  en el entorno local; deben ajustarse en `php.ini` del entorno (ver `DEPLOYMENT.md` para producción).
+### Faltantes conocidos
+
+- Recepciones de compra aún no llaman a `RegistrarDocumentoCompra` (CxP); movimientos de inventario sin `periodo_financiero_id`.
+- Openpay (sandbox y simulador), carrito, reservas de inventario, checkout, POS y cajas, envíos, promociones, devoluciones, garantías.
+- Órdenes de producción (congelar versión de receta, varianzas, bloqueo por máquina en mantenimiento).
+- Portal del cliente con pedidos y pagos; autoservicio del empleado.
+- `maquinas.empleado_id`, `mantenimientos_maquina.documento_saldo_id`.
+- Barra de anuncios de la tienda dentro del layout (hoy se omite en páginas que abren con hero).
+- SSR: compila (`npm run build:ssr`), no se ha probado en ejecución.
+- Límites locales de PHP (`upload_max_filesize=2M`, `post_max_size=8M`) impiden subir imágenes de 8 MB o videos de 50 MB
+  localmente; ajustar `php.ini` del entorno (no se modificó la configuración global de la máquina).
 
 ## Base de datos
 
-- Motor oficial: MySQL 8. Servidor local verificado: MySQL 8.0.44.
-- `krea_lab` reconstruida (vacía, verificada antes) con las 38 migraciones; triggers de inmutabilidad activos.
-- Bases aisladas: `krea_lab_validacion` (migraciones: fresh, rollback total, migrate) y `krea_lab_pruebas` (suite).
+- Motor oficial: MySQL 8 (local 8.0.44). 102 migraciones, una por tabla. Detalle por módulo en `docs/DATABASE.md`.
+- `krea_lab` no se ha reconstruido en este bloque. Tras actualizar, ejecutar `php artisan migrate` y
+  `php artisan krea:sincronizar-permisos` (decisión del propietario; no se ejecutó sobre la base principal).
+- La validación `migrate:fresh --seed` + rollback total sobre `krea_lab_validacion` quedó bloqueada por el clasificador de
+  permisos en la sesión del líder; cada agente la ejecutó en su base aislada `krea_lab_val_<modulo>` con éxito.
 
-## Pruebas ejecutadas (2026-12-02)
+## Pruebas ejecutadas (2026-12-22)
 
-| Verificación                             | Resultado                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| Suite en SQLite                          | 230 pruebas: 229 en verde, 1 omitida (concurrencia, solo MySQL)       |
-| Suite en MySQL 8.0.44                    | 230/230 en verde, incluida la prueba de concurrencia multi-proceso    |
-| Navegador (`--group=browser`)            | 4/4                                                                   |
-| Capturas (`--group=capturas`)            | 29 páginas sin errores JS → 232 PNG en `storage/capturas/2026-12-02/` |
-| Pint, Larastan, vue-tsc, vp check, build | Sin errores                                                           |
+| Verificación                               | Resultado                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| Suite en SQLite                            | 465 pruebas: 463 en verde, 2 omitidas (concurrencia, solo MySQL)                 |
+| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 465/465 en verde, incluidas las pruebas de concurrencia de inventario y de pagos |
+| Navegador (`--group=browser`)              | 12/12 (marca, móvil 390 px, movimiento reducido, transiciones)                   |
+| Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                      |
 
-## Agentes utilizados (bloque 3)
+## Agentes utilizados (bloque 4, ola 1)
 
-| Agente                                      | Trabajo                                                                                                                                                                                                                                                                                                         |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Líder                                       | Coordinación, contratos, corrección de 5 defectos del núcleo reportados por agentes (alerta falsa en transferencias, idempotencia concurrente, índice de errores en recepciones, `impuesto_id` en líneas de OC, costos visibles en auditoría), concurrencia MySQL, validación integral, capturas, documentación |
-| Catálogo (full-stack)                       | Categorías, colecciones, atributos, productos, variantes, multimedia, personalización, 41 pruebas                                                                                                                                                                                                               |
-| Inventario y compras (full-stack)           | Almacenes, materiales, existencias, movimientos, proveedores, órdenes y recepciones, 37 pruebas                                                                                                                                                                                                                 |
-| Configuración y notificaciones (full-stack) | Catálogos generales, folios, centro de notificaciones, corrección del tema, 31 pruebas                                                                                                                                                                                                                          |
+| Agente                                            | Trabajo                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Líder                                             | Contratos y propiedad por módulo, contrato CMS↔componentes, cierre de pendientes de fases 1–2 (multimedia, recepciones, roles restringibles, categorías, precios de compra, preferencias de notificación), integración de ramas, renderizador editorial en la tienda, noindex, documentación |
+| Identidad visual y movimiento                     | Paleta, tipografía local, logotipo, GSAP/Lenis/Three.js, hero 3D, componentes editoriales, `DESIGN_SYSTEM.md`, pruebas de navegador                                                                                                                                                          |
+| Núcleo comercial y financiero                     | 22 tablas, pedidos→entrega→venta, notas de crédito, libro financiero, periodos, tablero/reportes, escenarios y concurrencia                                                                                                                                                                  |
+| Personal                                          | 12 tablas, expediente, asistencia, ausencias, sueldos, datos cifrados                                                                                                                                                                                                                        |
+| Maquinaria y costeo (con un fork para pantallas)  | Máquinas, mantenimiento, recetas versionadas, tarifas, costo estándar                                                                                                                                                                                                                        |
+| CMS y tienda pública (con un fork para pantallas) | 7 tablas, editor por secciones, medios, catálogo público, SEO                                                                                                                                                                                                                                |
+| Inventario y compras                              | Ubicaciones, lotes, conteos, solicitudes, cotizaciones, paquetes                                                                                                                                                                                                                             |
 
 ## Pendientes y decisiones del propietario
 
-- **Revisión visual externa** de `storage/capturas/2026-12-02/` (232 imágenes con índice).
-- Recursos de marca (logotipo y colores) — la identidad actual es provisional.
-- Decidir si los precios de compra (costos de proveedor) deben requerir `inventario.costos.consultar`; hoy los ve quien
-  tiene permisos de compras.
-- Credenciales sandbox de Openpay (Fase 4).
+- **Revisión visual externa** de tienda, ERP y hoja de conteo (no se han evaluado capturas en este bloque).
+- Captura del contenido real del sitio y de los textos legales aprobados (el seeder solo crea borradores «Pendiente»).
+- Credenciales sandbox de Openpay.
+- Autorizar la validación destructiva sobre `krea_lab_validacion` y la sincronización de permisos en `krea_lab`.
 
 ## Siguiente paso concreto
 
-Fase 3 — Tienda pública: catálogo público con filtros (categorías, colecciones, atributos), detalle de producto con
-variantes y personalización (usando `ValidarPersonalizacion`), CMS por secciones para el inicio, páginas
-institucionales marcadas como pendientes de revisión legal, SEO (slugs, sitemap, canónicas, datos estructurados) y
-evaluación de SSR para páginas comerciales.
+Ola 2: carrito y reservas, checkout con Openpay (sandbox + simulador local), POS con sesiones de caja, envíos,
+promociones, devoluciones y garantías, órdenes de producción, cotizaciones a clientes, portal del cliente y CxP desde recepciones.

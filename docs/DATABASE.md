@@ -87,8 +87,60 @@ Migraciones `2026_12_03_004832` … `2026_12_03_004906`, en orden de dependencia
 - `clave_idempotencia` única: reintentos de recepciones (y en el futuro webhooks/pedidos) no duplican movimientos.
 - Reservas (`existencias.cantidad_reservada`) se activarán con el carrito y los pedidos (Fase 4).
 
-Pendientes de esquema documentados: ubicaciones dentro del almacén, lotes, conteos físicos con hoja de conteo,
-productos tipo paquete (componentes), solicitudes de compra y cotizaciones de proveedor.
+### Ampliación de Fase 2 (2026-12-22)
+
+| Grupo                      | Tablas                                                                                                                                                                     | Notas                                                                                                                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ubicaciones y lotes        | `ubicaciones_almacen`, `lotes_inventario`; `articulos_inventario.controla_lotes`; `existencias`/`movimientos_inventario` con `ubicacion_almacen_id` y `lote_inventario_id` | Unicidad `existencias_almacen_articulo_ubicacion_lote_unique` sobre columnas generadas `clave_ubicacion`/`clave_lote` = `coalesce(id, 0)` (los NULL no rompen la unicidad en MySQL). Costo promedio sigue global por artículo |
+| Conteos físicos            | `conteos_fisicos`, `lineas_conteo_fisico`                                                                                                                                  | Teórico congelado al iniciar; cierre genera ajustes idempotentes `conteo_fisico:{id}:linea:{linea}`                                                                                                                           |
+| Solicitudes y cotizaciones | `solicitudes_compra`, `lineas_solicitud_compra`, `cotizaciones_proveedor`, `lineas_cotizacion_proveedor`; `ordenes_compra.solicitud_compra_id`                             | Archivo de cotización en disco privado                                                                                                                                                                                        |
+| Paquetes                   | `componentes_paquete`                                                                                                                                                      | Sin anidación; disponibilidad = mínimo de componentes                                                                                                                                                                         |
+| Roles                      | `roles.activo`                                                                                                                                                             | Rol restringido deja de otorgar permisos                                                                                                                                                                                      |
+| Notificaciones             | `preferencias_notificacion` (usuario, tipo, canal)                                                                                                                         | Tipos en `App\Support\Notificaciones\TiposNotificacion`                                                                                                                                                                       |
+
+## Comercial y finanzas (`2026_12_10_*`)
+
+`clientes`, `direcciones_cliente`, `cuentas_financieras`, `categorias_financieras`, `periodos_financieros`,
+`eventos_periodo_financiero`, `pedidos`, `lineas_pedido`, `eventos_pedido`, `intentos_pago`, `eventos_pasarela`,
+`ventas`, `lineas_venta`, `notas_credito`, `lineas_nota_credito`, `documentos_saldo`, `pagos`, `aplicaciones_pago`,
+`movimientos_financieros`, `transferencias_internas`, `reembolsos`, `presupuestos`.
+
+- CHECKs nativos en MySQL (emulados con triggers en SQLite) para importes, saldos y meses válidos.
+- Inmutabilidad en tres capas (trait `RegistroFinanciero`, `ConsultaFinanciera`, triggers). Reversas como fila espejo
+  (`revierte_a_id` único, folio `-R`) en el periodo abierto; nunca se borra.
+- Morph map: `cliente`, `pedido`, `venta`, `nota_credito`, `pago`, `transferencia_interna`, `documento_saldo`.
+- La venta nace en la entrega; cobros previos son anticipo (pasivo). Fórmulas únicas en `IndicadoresFinancieros`.
+  Detalle y decisiones en `docs/FINANCIAL_RULES.md` §15.
+
+## Personal (`2026_12_12_*`)
+
+`departamentos`, `puestos`, `horarios_trabajo`, `empleados`, `contratos_empleado`, `documentos_empleado`,
+`tipos_incidencia`, `incidencias_empleado`, `registros_asistencia`, `solicitudes_ausencia`, `compensaciones_empleado`,
+`actividades_empleado`.
+
+- CURP, RFC, NSS, fecha de nacimiento, domicilio y contacto de emergencia: columnas TEXT con cast `encrypted`.
+- `empleados.usuario_id` único y opcional; la baja no borra ni desactiva la cuenta salvo elección explícita.
+- Sueldos en centavos, solo inserción; un registro nuevo cierra el anterior. No es nómina.
+- Asistencia en UTC con `fecha` en día comercial.
+
+## Maquinaria y costeo (`2026_12_13_*`)
+
+`tipos_maquina`, `maquinas`, `documentos_maquina`, `refacciones_maquina`, `registros_uso_maquina` (origen polimórfico),
+`planes_mantenimiento`, `mantenimientos_maquina`, `alertas_mantenimiento`, `recetas`, `versiones_receta`,
+`componentes_receta`, `operaciones_receta`, `tarifas_costeo` (`valor` DECIMAL(18,6) con vigencia).
+
+- Recetas versionadas: una versión usada no se edita (`primer_uso_en`). Costo estándar con
+  `CalculadoraCostoEstandar` (nunca calcula con ceros si falta un dato). Ver `docs/PRODUCTION.md` §10.
+- Pendiente de enlazar: `maquinas.empleado_id` (hoy `usuario_id`), `mantenimientos_maquina.documento_saldo_id`.
+
+## Contenido del sitio (`2026_12_14_*`)
+
+`archivos_medios`, `paginas_contenido`, `secciones_contenido`, `lineas_negocio`, `escenas_proceso`,
+`preguntas_frecuentes`, `banners`.
+
+- Las secciones son el borrador; publicar guarda la instantánea `contenido_publicado` con huella sha256. El público
+  solo lee la instantánea. Las páginas legales requieren aprobación ligada a esa huella.
+- Medios: variantes WebP públicas, original en disco privado.
 
 ## Convenciones de esquema para los siguientes módulos
 
