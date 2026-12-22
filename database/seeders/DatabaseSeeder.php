@@ -17,5 +17,6 @@ class DatabaseSeeder extends Seeder
         $this->call([PermisosYRolesSeeder::class, CatalogosTecnicosSeeder::class]);
         $this->call(PersonalSeeder::class);
         $this->call(ContenidoSeeder::class);
+        $this->call([PermisosYRolesSeeder::class, CatalogosTecnicosSeeder::class, MaquinariaSeeder::class]);
     }
 }
