@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\Comercial\GestionarClientes;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
@@ -17,7 +18,8 @@ class CreateNewUser implements CreatesNewUsers
     /**
      * Validate and create a newly registered user.
      *
-     * El registro público solo crea cuentas de cliente; nunca otorga acceso al ERP.
+     * El registro público solo crea cuentas de cliente; nunca otorga acceso al ERP. En la misma transacción crea el
+     * registro comercial `clientes` ligado a la cuenta.
      *
      * @param  array<string, string>  $input
      */
@@ -35,6 +37,7 @@ class CreateNewUser implements CreatesNewUsers
                 'password' => $input['password'],
             ]);
             $user->assignRole(CatalogoPermisos::ROL_CLIENTE);
+            app(GestionarClientes::class)->crearDesdeUsuario($user);
 
             return $user;
         });

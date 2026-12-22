@@ -401,3 +401,26 @@ y se implementa como dataset de `tests/Feature/Finanzas/EscenariosTest.php`.
 14. Dashboard y reporte devuelven los mismos valores (ambos vía `IndicadoresFinancieros`).
 15. Límites de día comercial: un cobro a las 23:30 hora de Ciudad de México cae en ese día, no en el UTC siguiente.
 16. Comprobante interno incluye la leyenda de no-CFDI.
+
+## 15. Decisiones de implementación (bloque 4, núcleo comercial y financiero)
+
+Precisiones tomadas al implementar; donde difieren del texto anterior, prevalecen estas.
+
+1. **Ventas brutas** = Σ `lineas_venta.importe_bruto_centavos` (precio de lista sin impuestos × cantidad, ya
+   redondeado por línea), no `cantidad × precio_unitario` recalculado: evita diferencias de redondeo entre
+   reporte y documento.
+2. **Movimientos financieros** son únicos por (origen, tipo): una transferencia genera exactamente dos
+   (una `salida` en la cuenta de origen y una `entrada` en la de destino).
+3. **Reversas**: la fila espejo nace con estado `cancelado` y saldo 0, folio original con sufijo `-R`, fecha del
+   momento de la cancelación (periodo abierto) y `revierte_a_id` al original.
+4. **Periodos** se crean de forma perezosa (`AsegurarPeriodoAbierto`) al registrar el primer hecho del mes.
+5. **Reembolsos** se registran como `procesado` en el mismo acto (el dinero sale al registrarse). La conciliación
+   con la pasarela es responsabilidad de la integración de Openpay.
+6. **Inventario a la fecha de corte** se calcula con `movimientos_inventario.created_at < corte`.
+7. La entrada por devolución del cliente se registra con el tipo de inventario existente `devolucion_cliente`
+   (el documento de escenarios lo llama `entrada_devolucion`) y entra al CPP vigente, no al costo de la salida
+   original (limitación conocida del servicio de inventario).
+8. **Margen en reportes**: los agregados (costo de ventas, utilidad bruta) viajan con `finanzas.reportes.consultar`;
+   el porcentaje de margen solo con `comercial.margenes.consultar`; costo por línea solo con
+   `comercial.costos.consultar`. Los comprobantes nunca llevan costos.
+9. **Depreciación** devuelve 0 hasta que exista el módulo de maquinaria.

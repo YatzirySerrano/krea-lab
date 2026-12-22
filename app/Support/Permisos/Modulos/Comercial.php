@@ -21,11 +21,42 @@ final class Comercial implements ModuloPermisos
 
     public static function permisos(): array
     {
-        return [];
+        return [
+            'comercial.clientes.consultar' => ['descripcion' => 'Consultar clientes, su saldo y sus pedidos'],
+            'comercial.clientes.crear' => ['descripcion' => 'Registrar clientes'],
+            'comercial.clientes.editar' => ['descripcion' => 'Editar datos y direcciones de clientes'],
+            'comercial.pedidos.consultar' => ['descripcion' => 'Consultar pedidos'],
+            'comercial.pedidos.crear' => ['descripcion' => 'Crear pedidos administrativos'],
+            'comercial.pedidos.editar' => ['descripcion' => 'Editar pedidos en borrador y el estado de fabricación'],
+            'comercial.pedidos.confirmar' => ['descripcion' => 'Confirmar pedidos'],
+            'comercial.pedidos.cancelar' => ['descripcion' => 'Cancelar pedidos y cobrar cargos por cancelación', 'sensible' => true],
+            'comercial.pedidos.entregar' => ['descripcion' => 'Registrar entregas (reconoce la venta y descarga inventario)'],
+            'comercial.pedidos.autorizar_descuentos' => ['descripcion' => 'Otorgar descuentos por línea o globales', 'sensible' => true],
+            'comercial.ventas.consultar' => ['descripcion' => 'Consultar ventas reconocidas y notas de venta'],
+            'comercial.notas_credito.consultar' => ['descripcion' => 'Consultar notas de crédito'],
+            'comercial.notas_credito.crear' => ['descripcion' => 'Emitir notas de crédito internas (devoluciones y bonificaciones)', 'sensible' => true],
+            'comercial.costos.consultar' => ['descripcion' => 'Ver costos de pedidos y ventas', 'sensible' => true],
+            'comercial.margenes.consultar' => ['descripcion' => 'Ver utilidad bruta y márgenes de pedidos y ventas', 'sensible' => true],
+        ];
     }
 
     public static function rolesSugeridos(): array
     {
-        return [];
+        return [
+            'ventas' => [
+                'comercial.clientes.consultar', 'comercial.clientes.crear', 'comercial.clientes.editar',
+                'comercial.pedidos.consultar', 'comercial.pedidos.crear', 'comercial.pedidos.editar',
+                'comercial.pedidos.confirmar', 'comercial.pedidos.entregar', 'comercial.ventas.consultar',
+                'comercial.notas_credito.consultar',
+            ],
+            'finanzas' => [
+                'comercial.clientes.consultar', 'comercial.pedidos.consultar', 'comercial.ventas.consultar',
+                'comercial.notas_credito.consultar', 'comercial.costos.consultar', 'comercial.margenes.consultar',
+            ],
+            'atencion_cliente' => [
+                'comercial.clientes.consultar', 'comercial.clientes.editar', 'comercial.pedidos.consultar',
+                'comercial.ventas.consultar', 'comercial.notas_credito.consultar',
+            ],
+        ];
     }
 }
