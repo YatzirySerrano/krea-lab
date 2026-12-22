@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Actions\Comercial;
+
+use App\Actions\Finanzas\AsegurarPeriodoAbierto;
+use App\Actions\Finanzas\CrearDocumentoSaldo;
+use App\Enums\MotivoNotaCredito;
+use App\Enums\NaturalezaDocumento;
+use App\Enums\TipoMovimientoInventario;
+use App\Models\CategoriaFinanciera;
+use App\Models\Cliente;
+use App\Models\LineaNotaCredito;
+use App\Models\LineaVenta;
+use App\Models\MovimientoInventario;
+use App\Models\NotaCredito;
+use App\Models\Pedido;
+use App\Models\User;
+use App\Models\Venta;
+use App\Services\Auditoria\RegistradorAuditoria;
+use App\Services\Folios\GeneradorFolios;
+use App\Services\Inventario\ServicioInventario;
+use App\Support\Decimal;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Nota de crédito interna (no fiscal) sobre una venta reconocida (FINANCIAL_RULES §5.2). Reduce ventas netas en su
+ * fecha sin editar la venta y genera un documento por cobrar **negativo**. En devoluciones con mercancía de líneas
+ * con inventario registra la entrada `devolucion_cliente` en el almacén de la salida original y, si no es
+ * revendible, una `merma` inmediata (gasto del periodo).
+ *
+ * Líneas: `cantidad` devuelta (devolución: importes proporcionales, la última devolución toma el remanente) o
+ * `total_centavos` con impuesto (bonificación: base = round(total / (1 + tasa))). Σ notas de una línea ≤ su total.
+ * Idempotente por `claveIdempotencia`.
+ *
+ * @phpstan-type LineaNota array{linea_venta_id: int, cantidad?: string|null, total_centavos?: int|null, revendible?: bool}
+ */
+class CrearNotaCredito
+{
+    public function __construct(
+        private readonly AsegurarPeriodoAbierto $periodos,
+        private readonly CrearDocumentoSaldo $documentos,
+        private readonly ServicioInventario $inventario,
+        private readonly GeneradorFolios $folios,
+        private readonly RegistradorAuditoria $auditoria,
+        private readonly RegistrarEventoPedido $eventos,
+        private readonly ActualizarEstadoPagoPedido $estadoPago,
+    ) {}
+
+    /**
+     * @param  list<LineaNota>  $lineas
+     *
+     * @throws ValidationException
+     */
+    public function ejecutar(
+        Venta $venta,
+        MotivoNotaCredito $motivo,
+        array $lineas,
+        User $usuario,
+        string $claveIdempotencia,
+        ?string $descripcion = null,
+        ?CarbonInterface $fecha = null,
+    ): NotaCredito {
+        $clave = "venta:{$venta->id}:nota:{$claveIdempotencia}";
+
+        if (($existente = NotaCredito::query()->where('clave_idempotencia', $clave)->first()) !== null) {
+            return $existente;
+        }
+
+        if ($lineas === []) {
+            throw ValidationException::withMessages(['lineas' => 'Indica al menos una línea.']);
+        }
+
+        return DB::transaction(function () use ($venta, $motivo, $lineas, $usuario, $clave, $descripcion, $fecha): NotaCredito {
+            $fecha ??= CarbonImmutable::now();
+            $periodo = $this->periodos->ejecutar($fecha);
+
+            /** @var Venta $venta */
+            $venta = Venta::query()->whereKey($venta->id)->lockForUpdate()->firstOrFail();
+            $calculadas = [];
+
+            foreach ($lineas as $indice => $entrada) {
+                /** @var LineaVenta|null $lineaVenta */
+                $lineaVenta = $venta->lineas()->whereKey($entrada['linea_venta_id'])->first();
+
+                if ($lineaVenta === null) {
+                    throw ValidationException::withMessages(["lineas.{$indice}.linea_venta_id" => 'La línea no pertenece a la venta.']);
+                }
+
+                $calculadas[] = [$lineaVenta, $this->importes($lineaVenta, $entrada, $motivo, $indice), $entrada['revendible'] ?? true];
+            }
+
+            $totales = ['subtotal_centavos' => 0, 'impuesto_centavos' => 0, 'total_centavos' => 0];
+
+            foreach ($calculadas as [, $importes]) {
+                foreach ($totales as $columna => $valor) {
+                    $totales[$columna] = $valor + $importes[$columna];
+                }
+            }
+
+            if ($totales['total_centavos'] <= 0) {
+                throw ValidationException::withMessages(['lineas' => 'La nota de crédito debe tener importe.']);
+            }
+
+            $nota = NotaCredito::query()->forceCreate([
+                'folio' => $this->folios->siguiente('nota_credito'),
+                'venta_id' => $venta->id,
+                'cliente_id' => $venta->cliente_id,
+                'motivo' => $motivo,
+                'descripcion' => $descripcion,
+                'fecha' => $fecha,
+                ...$totales,
+                'periodo_financiero_id' => $periodo->id,
+                'clave_idempotencia' => $clave,
+                'creado_por' => $usuario->id,
+            ]);
+
+            foreach ($calculadas as [$lineaVenta, $importes, $revendible]) {
+                $reingresa = $motivo === MotivoNotaCredito::Devolucion && Decimal::esPositivo($importes['cantidad']);
+                $lineaNota = LineaNotaCredito::query()->forceCreate([
+                    'nota_credito_id' => $nota->id,
+                    'linea_venta_id' => $lineaVenta->id,
+                    ...$importes,
+                    'reingresa_inventario' => $reingresa,
+                    'revendible' => $revendible,
+                ]);
+
+                if ($reingresa) {
+                    $this->reingresar($venta, $nota, $lineaVenta, $lineaNota, $revendible, $usuario);
+                }
+            }
+
+            $this->documentos->ejecutar(
+                NaturalezaDocumento::PorCobrar, CategoriaFinanciera::sistema('ventas_productos'),
+                "Nota de crédito {$nota->folio} de la venta {$venta->folio}", $fecha,
+                -$totales['subtotal_centavos'], -$totales['impuesto_centavos'],
+                origen: $nota, contraparte: $venta->cliente_id !== null ? Cliente::query()->find($venta->cliente_id) : null,
+                usuario: $usuario,
+            );
+
+            $this->auditoria->registrar(
+                accion: 'crear_nota_credito',
+                modulo: 'comercial',
+                entidad: $nota,
+                valoresNuevos: ['folio' => $nota->folio, 'venta' => $venta->folio, 'motivo' => $motivo->value, ...$totales],
+                descripcion: "Nota de crédito {$nota->folio}",
+                motivo: $descripcion,
+                usuario: $usuario,
+            );
+
+            if ($venta->pedido_id !== null && ($pedido = Pedido::query()->find($venta->pedido_id)) !== null) {
+                $this->eventos->ejecutar($pedido, 'nota_credito', "Nota de crédito {$nota->folio} ({$motivo->etiqueta()})", $usuario, datos: ['nota_credito_id' => $nota->id]);
+                $this->estadoPago->ejecutar($pedido, $usuario);
+            }
+
+            return $nota;
+        });
+    }
+
+    /**
+     * @param  LineaNota  $entrada
+     * @return array{cantidad: string, subtotal_centavos: int, impuesto_centavos: int, total_centavos: int}
+     */
+    private function importes(LineaVenta $linea, array $entrada, MotivoNotaCredito $motivo, int $indice): array
+    {
+        $previas = LineaNotaCredito::query()->where('linea_venta_id', $linea->id)->get();
+        $acreditado = (int) $previas->sum('total_centavos');
+        $cantidadDevuelta = $previas->reduce(fn (string $suma, LineaNotaCredito $l): string => Decimal::sumar($suma, Decimal::normalizar($l->cantidad)), '0');
+        $campo = "lineas.{$indice}";
+
+        if ($motivo === MotivoNotaCredito::Devolucion) {
+            $cantidad = Decimal::normalizar((string) ($entrada['cantidad'] ?? '0'));
+            $disponible = Decimal::restar(Decimal::normalizar($linea->cantidad), $cantidadDevuelta);
+
+            if (! Decimal::esPositivo($cantidad) || Decimal::comparar($cantidad, $disponible) > 0) {
+                throw ValidationException::withMessages(["{$campo}.cantidad" => "La cantidad devuelta debe ser mayor que cero y no exceder {$disponible}."]);
+            }
+
+            if (Decimal::comparar($cantidad, $disponible) === 0 && $previas->isEmpty()) {
+                $subtotal = $linea->subtotal_centavos;
+                $total = $linea->total_centavos;
+            } elseif (Decimal::comparar($cantidad, $disponible) === 0) {
+                $subtotal = $linea->subtotal_centavos - (int) $previas->sum('subtotal_centavos');
+                $total = $linea->total_centavos - $acreditado;
+            } else {
+                $factor = Decimal::dividir($cantidad, Decimal::normalizar($linea->cantidad), 10);
+                $subtotal = Decimal::redondearEntero(Decimal::multiplicar((string) $linea->subtotal_centavos, $factor, 10));
+                $total = Decimal::redondearEntero(Decimal::multiplicar((string) $linea->total_centavos, $factor, 10));
+            }
+        } else {
+            $cantidad = '0.0000';
+            $total = (int) ($entrada['total_centavos'] ?? 0);
+
+            if ($total <= 0) {
+                throw ValidationException::withMessages(["{$campo}.total_centavos" => 'El importe de la bonificación debe ser mayor que cero.']);
+            }
+
+            $subtotal = CalcularImportesPedido::baseDesdeTotal($total, Decimal::normalizar($linea->tasa_impuesto, Decimal::ESCALA_COSTO));
+        }
+
+        if ($acreditado + $total > $linea->total_centavos) {
+            throw ValidationException::withMessages(["{$campo}.total_centavos" => 'La suma de notas de crédito excede el total de la línea.']);
+        }
+
+        return ['cantidad' => $cantidad, 'subtotal_centavos' => $subtotal, 'impuesto_centavos' => $total - $subtotal, 'total_centavos' => $total];
+    }
+
+    private function reingresar(Venta $venta, NotaCredito $nota, LineaVenta $lineaVenta, LineaNotaCredito $lineaNota, bool $revendible, User $usuario): void
+    {
+        $salida = MovimientoInventario::query()->where('clave_idempotencia', "venta:{$venta->id}:linea:{$lineaVenta->id}")->first();
+
+        if ($salida === null) {
+            return;
+        }
+
+        $articulo = $salida->articulo;
+        $almacen = $salida->almacen;
+        $clave = "nota_credito:{$nota->id}:linea:{$lineaNota->id}";
+
+        $this->inventario->registrar(
+            $articulo, $almacen, TipoMovimientoInventario::DevolucionCliente, $lineaNota->cantidad,
+            origen: $nota, motivo: "Devolución {$nota->folio}", claveIdempotencia: $clave, usuario: $usuario,
+        );
+
+        if (! $revendible) {
+            $this->inventario->registrar(
+                $articulo, $almacen, TipoMovimientoInventario::Merma, $lineaNota->cantidad,
+                origen: $nota, motivo: "Devolución no revendible {$nota->folio}", claveIdempotencia: "{$clave}:merma", usuario: $usuario,
+            );
+        }
+    }
+}

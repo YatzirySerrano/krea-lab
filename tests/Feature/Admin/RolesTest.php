@@ -58,6 +58,7 @@ test('roles with assigned users cannot be deleted', function () {
 
 test('permission changes are audited with granted and revoked permissions', function () {
     $rol = Rol::findByName('ventas');
+    $anteriores = $rol->permissions->pluck('name')->sort()->values()->all();
 
     $this->actingAs($this->administrador)
         ->put(route('admin.roles.update', $rol), [
@@ -70,7 +71,7 @@ test('permission changes are audited with granted and revoked permissions', func
 
     expect($registro->contexto)->toBe([
         'permisos_otorgados' => ['seguridad.usuarios.consultar'],
-        'permisos_revocados' => [CatalogoPermisos::ACCESO_ERP],
+        'permisos_revocados' => $anteriores,
     ]);
 });
 
