@@ -770,3 +770,14 @@ escenario. Cada caso: (1) prepara los datos comunes de §2 con factories, (2) ej
 (4) compara los deltas de `IndicadoresFinancieros` contra la tabla del escenario, (5) verifica las
 invariantes del escenario y las globales de §3. Las cadenas de §5 se prueban como un segundo dataset
 (`'conciliacion_r1'` … `'conciliacion_r12'`).
+
+## 7. Estado de la prueba (bloque 4)
+
+Implementada en `tests/Feature/Finanzas/EscenariosTest.php` (datasets por escenario y conciliación) con
+`MundoFinanciero` (datos de §2, deltas e invariantes G2–G4). Ajustes respecto al texto:
+
+- E13 (pago posterior al proveedor) usa los documentos por recepción parcial que genera `RegistrarDocumentoCompra`.
+- Inventario previo de filamento y acrílico se registra en 2025, fuera del rango medido, para que R10 y G4 midan
+  solo los hechos del escenario.
+- Sin probar por depender de producción/maquinaria (módulos aún no implementados): E05, E07-B, E19-T2, E20,
+  E21-B, la parte de producción de E22 y R11.

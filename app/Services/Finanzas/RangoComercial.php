@@ -57,6 +57,19 @@ final readonly class RangoComercial
         return CarbonImmutable::instance($instante)->setTimezone(Formato::zonaHoraria())->toDateString();
     }
 
+    /**
+     * Instante UTC para un hecho capturado por día comercial: ahora si es hoy; si no, las 12:00 de ese día en la
+     * zona comercial (lejos de los límites del día).
+     */
+    public static function instanteDe(string $dia): CarbonImmutable
+    {
+        if ($dia === self::diaComercial(CarbonImmutable::now())) {
+            return CarbonImmutable::now();
+        }
+
+        return CarbonImmutable::createFromFormat('Y-m-d H:i:s', "{$dia} 12:00:00", Formato::zonaHoraria())->utc();
+    }
+
     public function contiene(CarbonInterface $instante): bool
     {
         return $instante->greaterThanOrEqualTo($this->desde) && $instante->lessThan($this->hasta);
