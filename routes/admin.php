@@ -36,7 +36,11 @@ Route::middleware(['auth', 'verified', 'erp'])
         Route::get('auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
         Route::get('auditoria/{registro}', [AuditoriaController::class, 'show'])->name('auditoria.show');
 
-        foreach (['configuracion', 'catalogo', 'inventario', 'compras', 'notificaciones'] as $modulo) {
+        // Un archivo por módulo (cada módulo es dueño del suyo).
+        foreach ([
+            'configuracion', 'catalogo', 'inventario', 'compras', 'notificaciones',
+            'comercial', 'finanzas', 'produccion', 'maquinaria', 'personal', 'contenido', 'reportes',
+        ] as $modulo) {
             require __DIR__."/admin/{$modulo}.php";
         }
 
