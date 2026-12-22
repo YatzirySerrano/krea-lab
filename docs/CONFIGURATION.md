@@ -43,3 +43,24 @@
 | Folios                   | `/admin/configuracion/folios`                | `configuracion.folios.gestionar`           | Órdenes de compra y recepciones; el consecutivo solo puede aumentar (validado con bloqueo)                                                    |
 | Retención de auditoría   | `/admin/configuracion/auditoria`             | `seguridad.auditoria.configurar_retencion` | Política documentada; sin depuración automática                                                                                               |
 | Centro de notificaciones | `/admin/notificaciones`                      | usuario del ERP (solo las propias)         | Alertas de inventario bajo                                                                                                                    |
+
+## Grupos de la tienda pública (Fase 3, implementados y probados)
+
+Declarados en `DefinicionesConfiguracion`; arrancan vacíos y nada se muestra en la tienda hasta que se capturan.
+
+| Grupo              | Ruta                                    | Permisos                                     | Campos                                                                                 | Uso                                                                                    |
+| ------------------ | --------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `contacto_publico` | `/admin/configuracion/contacto_publico` | `configuracion.empresa.consultar` / `editar` | `whatsapp` (dígitos), `direccion_publica` (texto plano), `enlace_mapa` (https)         | Prop compartida `tienda.contacto` (middleware `CompartirDatosTienda`)                  |
+| `redes_sociales`   | `/admin/configuracion/redes_sociales`   | `configuracion.empresa.consultar` / `editar` | `instagram`, `facebook`, `tiktok`, `youtube`, `pinterest`, `linkedin` (solo URL https) | Prop `tienda.redes` y `sameAs` del JSON-LD `Organization`                              |
+| `seo`              | `/admin/configuracion/seo`              | `contenido.seo.gestionar`                    | `titulo_predeterminado` (≤70), `descripcion_predeterminada` (≤170)                     | Valores por omisión de `<title>`/meta description cuando una página no tiene los suyos |
+
+El JSON-LD `Organization` usa solo datos configurados del grupo `empresa` (nombre comercial, correo, teléfono),
+las redes capturadas y `public/brand/logo.webp` si existe; un campo vacío no se emite.
+
+## Contenido del sitio (módulo `contenido`)
+
+Textos, imágenes, líneas de negocio, escenas del proceso, preguntas frecuentes y anuncios se administran en
+`/admin/contenido/*` (no en `configuraciones`). Las páginas tienen borrador (secciones) y versión publicada
+(instantánea); las páginas legales requieren aprobación de la versión publicada (`contenido.legales.aprobar`) y
+mientras tanto muestran un aviso y no se indexan. `ContenidoSeeder` crea solo estructura en borrador con textos
+marcados como pendientes.

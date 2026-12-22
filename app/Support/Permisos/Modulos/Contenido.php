@@ -21,11 +21,23 @@ final class Contenido implements ModuloPermisos
 
     public static function permisos(): array
     {
-        return [];
+        return [
+            'contenido.paginas.consultar' => ['descripcion' => 'Consultar páginas del sitio y su vista previa'],
+            'contenido.paginas.editar' => ['descripcion' => 'Crear y editar páginas y sus secciones (borrador)'],
+            'contenido.paginas.publicar' => ['descripcion' => 'Publicar y despublicar páginas del sitio'],
+            'contenido.legales.aprobar' => ['descripcion' => 'Aprobar la versión publicada de páginas legales', 'sensible' => true],
+            'contenido.medios.gestionar' => ['descripcion' => 'Subir, editar y eliminar archivos de la biblioteca de medios'],
+            'contenido.lineas.gestionar' => ['descripcion' => 'Gestionar líneas de negocio y escenas del proceso'],
+            'contenido.preguntas.gestionar' => ['descripcion' => 'Gestionar preguntas frecuentes'],
+            'contenido.banners.gestionar' => ['descripcion' => 'Gestionar anuncios de la tienda'],
+            'contenido.seo.gestionar' => ['descripcion' => 'Editar SEO de páginas y la configuración SEO global'],
+        ];
     }
 
     public static function rolesSugeridos(): array
     {
-        return [];
+        return [
+            'atencion_cliente' => ['contenido.paginas.consultar', 'contenido.preguntas.gestionar'],
+        ];
     }
 }

@@ -35,6 +35,54 @@ final class DefinicionesConfiguracion
                     'horario_atencion' => ['etiqueta' => 'Horario de atención', 'reglas' => ['nullable', 'string', 'max:300']],
                 ],
             ],
+            'contacto_publico' => [
+                'etiqueta' => 'Contacto público de la tienda',
+                'permiso_consultar' => 'configuracion.empresa.consultar',
+                'permiso_editar' => 'configuracion.empresa.editar',
+                'campos' => [
+                    'whatsapp' => [
+                        'etiqueta' => 'WhatsApp',
+                        'reglas' => ['nullable', 'string', 'regex:/^\+?[0-9]{10,15}$/'],
+                        'ayuda' => 'Solo dígitos, con lada internacional (p. ej. 525512345678). Vacío = no se muestra.',
+                    ],
+                    'direccion_publica' => [
+                        'etiqueta' => 'Dirección pública (taller o punto de entrega)',
+                        'reglas' => ['nullable', 'string', 'max:300', 'not_regex:/<\s*\/?\s*[a-zA-Z!][^>]*>/'],
+                        'ayuda' => 'Se publica en la tienda. Déjala vacía si no hay atención presencial.',
+                    ],
+                    'enlace_mapa' => ['etiqueta' => 'Enlace al mapa', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                ],
+            ],
+            'redes_sociales' => [
+                'etiqueta' => 'Redes sociales oficiales',
+                'permiso_consultar' => 'configuracion.empresa.consultar',
+                'permiso_editar' => 'configuracion.empresa.editar',
+                'campos' => [
+                    'instagram' => ['etiqueta' => 'Instagram', 'reglas' => ['nullable', 'url:https', 'max:255'], 'ayuda' => 'Enlace https completo al perfil oficial.'],
+                    'facebook' => ['etiqueta' => 'Facebook', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                    'tiktok' => ['etiqueta' => 'TikTok', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                    'youtube' => ['etiqueta' => 'YouTube', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                    'pinterest' => ['etiqueta' => 'Pinterest', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                    'linkedin' => ['etiqueta' => 'LinkedIn', 'reglas' => ['nullable', 'url:https', 'max:255']],
+                ],
+            ],
+            'seo' => [
+                'etiqueta' => 'SEO global de la tienda',
+                'permiso_consultar' => 'contenido.seo.gestionar',
+                'permiso_editar' => 'contenido.seo.gestionar',
+                'campos' => [
+                    'titulo_predeterminado' => [
+                        'etiqueta' => 'Título predeterminado',
+                        'reglas' => ['nullable', 'string', 'max:70', 'not_regex:/<\s*\/?\s*[a-zA-Z!][^>]*>/'],
+                        'ayuda' => 'Se usa cuando una página no define su propio título SEO.',
+                    ],
+                    'descripcion_predeterminada' => [
+                        'etiqueta' => 'Descripción predeterminada',
+                        'reglas' => ['nullable', 'string', 'max:170', 'not_regex:/<\s*\/?\s*[a-zA-Z!][^>]*>/'],
+                        'ayuda' => 'Meta descripción cuando la página no define la suya (máximo 170 caracteres).',
+                    ],
+                ],
+            ],
             'auditoria' => [
                 'etiqueta' => 'Retención de auditoría',
                 'permiso_consultar' => 'seguridad.auditoria.consultar',
