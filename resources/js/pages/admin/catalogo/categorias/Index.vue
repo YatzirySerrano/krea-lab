@@ -26,15 +26,40 @@ import { Textarea } from '@/components/ui/textarea';
 import {
     destroy,
     index,
+    restaurar,
     store,
     update,
 } from '@/routes/admin/catalogo/categorias';
 import type { ColumnaTabla, OpcionSelector } from '@/types';
 import type { CategoriaNodo } from '@/types/catalogo';
 
+type CategoriaEliminada = {
+    id: number;
+    nombre: string;
+    slug: string;
+    padre: string | null;
+    padre_eliminado: boolean;
+    eliminada: string | null;
+};
+
 const props = defineProps<{
     categorias: CategoriaNodo[];
+    eliminadas: CategoriaEliminada[];
 }>();
+
+const restaurando = ref<number | null>(null);
+
+function restaurarCategoria(categoria: CategoriaEliminada): void {
+    router.visit(restaurar(categoria.id), {
+        preserveScroll: true,
+        onStart: () => {
+            restaurando.value = categoria.id;
+        },
+        onFinish: () => {
+            restaurando.value = null;
+        },
+    });
+}
 
 defineOptions({
     layout: {
@@ -286,6 +311,72 @@ function eliminar(): void {
                     />
                 </template>
             </DataTable>
+
+            <section
+                v-if="eliminadas.length > 0"
+                class="mt-6"
+                aria-labelledby="titulo-eliminadas"
+            >
+                <h2
+                    id="titulo-eliminadas"
+                    class="px-4 pb-2 text-compacto font-medium md:px-0"
+                >
+                    Categorías eliminadas
+                </h2>
+                <ul
+                    class="divide-y divide-border border-y border-border bg-surface text-compacto"
+                >
+                    <li
+                        v-for="categoria in eliminadas"
+                        :key="categoria.id"
+                        class="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+                    >
+                        <div class="min-w-0">
+                            <span class="font-medium">{{
+                                categoria.nombre
+                            }}</span>
+                            <span
+                                class="ml-2 font-mono text-xs text-muted-foreground"
+                                >{{ categoria.slug }}</span
+                            >
+                            <span
+                                v-if="categoria.padre"
+                                class="block text-xs text-muted-foreground"
+                                >Dentro de {{ categoria.padre
+                                }}{{
+                                    categoria.padre_eliminado
+                                        ? ' (también eliminada)'
+                                        : ''
+                                }}</span
+                            >
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xs text-muted-foreground">{{
+                                categoria.eliminada
+                            }}</span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="h-7"
+                                :disabled="
+                                    categoria.padre_eliminado ||
+                                    restaurando !== null
+                                "
+                                :title="
+                                    categoria.padre_eliminado
+                                        ? 'Restaura primero su categoría padre'
+                                        : undefined
+                                "
+                                @click="restaurarCategoria(categoria)"
+                            >
+                                <Spinner v-if="restaurando === categoria.id" />
+                                Restaurar
+                            </Button>
+                        </div>
+                    </li>
+                </ul>
+            </section>
         </div>
 
         <Dialog v-model:open="dialogoAbierto">

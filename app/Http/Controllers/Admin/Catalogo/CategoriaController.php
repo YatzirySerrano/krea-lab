@@ -7,6 +7,7 @@ use App\Actions\Catalogo\GestionarCategorias;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Catalogo\GuardarCategoriaRequest;
 use App\Models\CategoriaProducto;
+use App\Support\Formato;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -44,6 +45,19 @@ class CategoriaController extends Controller
                 'subcategorias' => (int) $nodo['categoria']->getAttribute('hijas_count'),
                 'productos' => (int) $nodo['categoria']->getAttribute('productos_count'),
             ], $this->arbol->recorrer()),
+            'eliminadas' => CategoriaProducto::onlyTrashed()
+                ->with(['padre' => fn ($q) => $q->withTrashed()->select(['id', 'nombre', 'deleted_at'])])
+                ->orderByDesc('deleted_at')
+                ->limit(100)
+                ->get()
+                ->map(fn (CategoriaProducto $categoria): array => [
+                    'id' => $categoria->id,
+                    'nombre' => $categoria->nombre,
+                    'slug' => $categoria->slug,
+                    'padre' => $categoria->padre?->nombre,
+                    'padre_eliminado' => $categoria->padre?->trashed() ?? false,
+                    'eliminada' => Formato::fechaHora($categoria->deleted_at),
+                ])->all(),
         ]);
     }
 
@@ -61,6 +75,17 @@ class CategoriaController extends Controller
         $this->categorias->guardar($categoria, $request->datos(), $request->imagen(), $request->boolean('quitar_imagen'));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Categoría actualizada.']);
+
+        return to_route('admin.catalogo.categorias.index');
+    }
+
+    public function restaurar(int $categoria): RedirectResponse
+    {
+        Gate::authorize('catalogo.categorias.gestionar');
+
+        $restaurada = $this->categorias->restaurar(CategoriaProducto::onlyTrashed()->findOrFail($categoria));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Categoría «{$restaurada->nombre}» restaurada."]);
 
         return to_route('admin.catalogo.categorias.index');
     }

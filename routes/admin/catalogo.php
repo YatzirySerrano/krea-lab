@@ -41,6 +41,8 @@ Route::prefix('catalogo')->name('catalogo.')->group(function () {
         Route::delete('personalizacion/{opcion}', [OpcionPersonalizacionController::class, 'destroy'])->name('personalizacion.destroy');
     });
 
+    Route::post('categorias/{categoria}/restaurar', [CategoriaController::class, 'restaurar'])
+        ->whereNumber('categoria')->name('categorias.restaurar');
     Route::resource('categorias', CategoriaController::class)
         ->only(['index', 'store', 'update', 'destroy'])
         ->parameters(['categorias' => 'categoria']);

@@ -3,6 +3,7 @@
 namespace App\Actions\Catalogo;
 
 use App\Models\CategoriaProducto;
+use App\Services\Auditoria\RegistradorAuditoria;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -89,6 +90,35 @@ class GestionarCategorias
             $siguiente = CategoriaProducto::withTrashed()->whereKey($actual)->value('categoria_padre_id');
             $actual = is_numeric($siguiente) ? (int) $siguiente : null;
         }
+    }
+
+    /**
+     * Restaura una categoría eliminada. Su categoría padre debe existir; el slug no puede chocar porque la
+     * restricción única incluye las eliminadas.
+     */
+    public function restaurar(CategoriaProducto $categoria): CategoriaProducto
+    {
+        if (! $categoria->trashed()) {
+            return $categoria;
+        }
+
+        if ($categoria->categoria_padre_id !== null && ! CategoriaProducto::query()->whereKey($categoria->categoria_padre_id)->exists()) {
+            throw ValidationException::withMessages(['categoria' => 'Restaura primero su categoría padre.']);
+        }
+
+        DB::transaction(function () use ($categoria): void {
+            $categoria->restore();
+
+            app(RegistradorAuditoria::class)->registrar(
+                accion: 'restaurar',
+                modulo: 'catalogo',
+                entidad: $categoria,
+                valoresNuevos: ['nombre' => $categoria->nombre, 'slug' => $categoria->slug],
+                descripcion: "Categoría restaurada: {$categoria->nombre}",
+            );
+        });
+
+        return $categoria;
     }
 
     public function eliminar(CategoriaProducto $categoria): void

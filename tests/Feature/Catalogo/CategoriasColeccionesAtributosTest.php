@@ -4,6 +4,7 @@ use App\Models\Atributo;
 use App\Models\CategoriaProducto;
 use App\Models\Coleccion;
 use App\Models\Producto;
+use App\Models\RegistroAuditoria;
 use App\Models\User;
 use App\Models\ValorAtributo;
 use App\Models\VarianteProducto;
@@ -139,4 +140,32 @@ test('a value used by a variant cannot be deleted', function () {
         ->assertSessionHasErrors('atributo');
 
     expect(ValorAtributo::query()->whereKey($valor->id)->exists())->toBeTrue();
+});
+
+test('a deleted category can be restored only when its parent exists', function () {
+    $gestor = User::factory()->conRol('administrador')->create();
+    $padre = CategoriaProducto::factory()->create(['nombre' => 'Decoración']);
+    $hija = CategoriaProducto::factory()->create(['nombre' => 'Lámparas', 'categoria_padre_id' => $padre->id]);
+    $hija->delete();
+    $padre->delete();
+
+    $this->actingAs($gestor)
+        ->get(route('admin.catalogo.categorias.index'))
+        ->assertInertia(fn ($pagina) => $pagina->has('eliminadas', 2));
+
+    $this->actingAs($gestor)
+        ->post(route('admin.catalogo.categorias.restaurar', $hija->id))
+        ->assertSessionHasErrors('categoria');
+    expect($hija->fresh()->trashed())->toBeTrue();
+
+    $this->actingAs($gestor)->post(route('admin.catalogo.categorias.restaurar', $padre->id))->assertSessionHasNoErrors();
+    $this->actingAs($gestor)->post(route('admin.catalogo.categorias.restaurar', $hija->id))->assertSessionHasNoErrors();
+
+    expect($padre->fresh()->trashed())->toBeFalse()
+        ->and($hija->fresh()->trashed())->toBeFalse()
+        ->and(RegistroAuditoria::query()->where('accion', 'restaurar')->count())->toBe(2);
+
+    $this->actingAs(User::factory()->conRol('ventas')->create())
+        ->post(route('admin.catalogo.categorias.restaurar', $padre->id))
+        ->assertForbidden();
 });
