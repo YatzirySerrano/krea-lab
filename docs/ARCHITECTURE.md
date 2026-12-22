@@ -91,14 +91,14 @@ Definido por el agente líder antes de delegar. Ningún agente crea una tabla eq
 
 ### Archivos por módulo (cada módulo es dueño del suyo)
 
-| Recurso                      | Ubicación                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| Permisos                     | `app/Support/Permisos/Modulos/<Modulo>.php` (agregados por `CatalogoPermisos`)                    |
-| Rutas del ERP                | `routes/admin/<modulo>.php` (cargadas por `routes/admin.php`)                                     |
-| Navegación del ERP           | `resources/js/lib/navegacion/<grupo>.ts` (ensamblada por `lib/navegacionAdmin.ts`)                |
-| Tipos TypeScript             | `resources/js/types/<modulo>.ts`                                                                  |
-| Seeders                      | `database/seeders/<Modulo>Seeder.php`, llamado desde `DatabaseSeeder` (solo datos técnicos)       |
-| Pruebas                      | `tests/Feature/<Modulo>/…`                                                                        |
+| Recurso            | Ubicación                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| Permisos           | `app/Support/Permisos/Modulos/<Modulo>.php` (agregados por `CatalogoPermisos`)              |
+| Rutas del ERP      | `routes/admin/<modulo>.php` (cargadas por `routes/admin.php`)                               |
+| Navegación del ERP | `resources/js/lib/navegacion/<grupo>.ts` (ensamblada por `lib/navegacionAdmin.ts`)          |
+| Tipos TypeScript   | `resources/js/types/<modulo>.ts`                                                            |
+| Seeders            | `database/seeders/<Modulo>Seeder.php`, llamado desde `DatabaseSeeder` (solo datos técnicos) |
+| Pruebas            | `tests/Feature/<Modulo>/…`                                                                  |
 
 Archivos compartidos que solo modifica el líder: `CLAUDE.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/DATABASE.md`,
 `docs/PERMISSIONS.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`, este documento, `routes/admin.php`,
@@ -106,27 +106,27 @@ Archivos compartidos que solo modifica el líder: `CLAUDE.md`, `docs/IMPLEMENTAT
 
 ### Rangos de marca de tiempo de migraciones
 
-| Rango             | Dueño                                                   |
-| ----------------- | ------------------------------------------------------- |
-| `2026_12_03_*`    | Fases 1–2 (edición de las originales + tablas nuevas de inventario/compras/catálogo) |
-| `2026_12_04_*`    | Pendientes de fases 1–2 que dependan de tablas posteriores |
-| `2026_12_10_*`    | Núcleo comercial y financiero                            |
-| `2026_12_12_*`    | Personal                                                 |
-| `2026_12_13_*`    | Maquinaria, mantenimiento, recetas y tarifas de costeo   |
-| `2026_12_14_*`    | Contenido (CMS) y tienda pública                         |
-| `2026_12_20_*` →  | Bloques posteriores (carrito, Openpay, POS, envíos, producción, cotizaciones, reportes) |
+| Rango            | Dueño                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `2026_12_03_*`   | Fases 1–2 (edición de las originales + tablas nuevas de inventario/compras/catálogo)    |
+| `2026_12_04_*`   | Pendientes de fases 1–2 que dependan de tablas posteriores                              |
+| `2026_12_10_*`   | Núcleo comercial y financiero                                                           |
+| `2026_12_12_*`   | Personal                                                                                |
+| `2026_12_13_*`   | Maquinaria, mantenimiento, recetas y tarifas de costeo                                  |
+| `2026_12_14_*`   | Contenido (CMS) y tienda pública                                                        |
+| `2026_12_20_*` → | Bloques posteriores (carrito, Openpay, POS, envíos, producción, cotizaciones, reportes) |
 
 ### Entidades y su dueño (nombres vinculantes)
 
-| Entidad                                                                                                                                                                                                                                                             | Dueño                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `ubicaciones_almacen`, `lotes_inventario`, `conteos_fisicos`, `lineas_conteo_fisico`, `solicitudes_compra`, `lineas_solicitud_compra`, `cotizaciones_proveedor`, `lineas_cotizacion_proveedor`, `componentes_paquete`, `preferencias_notificacion`; `roles.activo` | Fases 1–2                  |
-| `clientes`, `direcciones_cliente`, `pedidos`, `lineas_pedido`, `eventos_pedido`, `ventas`, `lineas_venta`, `notas_credito`, `lineas_nota_credito`                                                                                                                    | Núcleo comercial           |
-| `cuentas_financieras`, `categorias_financieras`, `periodos_financieros`, `eventos_periodo_financiero`, `documentos_saldo`, `pagos`, `aplicaciones_pago`, `movimientos_financieros`, `transferencias_internas`, `reembolsos`, `presupuestos`, `intentos_pago`, `eventos_pasarela` | Núcleo financiero          |
-| `departamentos`, `puestos`, `empleados`, `horarios_trabajo`, `contratos_empleado`, `documentos_empleado`, `tipos_incidencia`, `incidencias_empleado`, `registros_asistencia`, `solicitudes_ausencia`, `compensaciones_empleado`, `actividades_empleado`              | Personal                   |
-| `tipos_maquina`, `maquinas`, `documentos_maquina`, `registros_uso_maquina`, `planes_mantenimiento`, `mantenimientos_maquina`, `alertas_mantenimiento`, `refacciones_maquina`, `recetas`, `versiones_receta`, `componentes_receta`, `operaciones_receta`, `tarifas_costeo` | Maquinaria y costeo        |
-| `paginas_contenido`, `secciones_contenido`, `lineas_negocio`, `escenas_proceso`, `preguntas_frecuentes`, `banners`, `archivos_medios`, `redirecciones` (si se justifican)                                                                                            | Contenido                  |
-| `carritos`, `lineas_carrito`, `reservas_inventario`, `promociones`, `cupones`, `metodos_envio`, `zonas_envio`, `tarifas_envio`, `envios`, `sesiones_caja`, `ordenes_produccion` y dependientes, `cotizaciones` y dependientes, `devoluciones`, `garantias`        | Bloques posteriores        |
+| Entidad                                                                                                                                                                                                                                                                          | Dueño               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `ubicaciones_almacen`, `lotes_inventario`, `conteos_fisicos`, `lineas_conteo_fisico`, `solicitudes_compra`, `lineas_solicitud_compra`, `cotizaciones_proveedor`, `lineas_cotizacion_proveedor`, `componentes_paquete`, `preferencias_notificacion`; `roles.activo`               | Fases 1–2           |
+| `clientes`, `direcciones_cliente`, `pedidos`, `lineas_pedido`, `eventos_pedido`, `ventas`, `lineas_venta`, `notas_credito`, `lineas_nota_credito`                                                                                                                                | Núcleo comercial    |
+| `cuentas_financieras`, `categorias_financieras`, `periodos_financieros`, `eventos_periodo_financiero`, `documentos_saldo`, `pagos`, `aplicaciones_pago`, `movimientos_financieros`, `transferencias_internas`, `reembolsos`, `presupuestos`, `intentos_pago`, `eventos_pasarela` | Núcleo financiero   |
+| `departamentos`, `puestos`, `empleados`, `horarios_trabajo`, `contratos_empleado`, `documentos_empleado`, `tipos_incidencia`, `incidencias_empleado`, `registros_asistencia`, `solicitudes_ausencia`, `compensaciones_empleado`, `actividades_empleado`                          | Personal            |
+| `tipos_maquina`, `maquinas`, `documentos_maquina`, `registros_uso_maquina`, `planes_mantenimiento`, `mantenimientos_maquina`, `alertas_mantenimiento`, `refacciones_maquina`, `recetas`, `versiones_receta`, `componentes_receta`, `operaciones_receta`, `tarifas_costeo`        | Maquinaria y costeo |
+| `paginas_contenido`, `secciones_contenido`, `lineas_negocio`, `escenas_proceso`, `preguntas_frecuentes`, `banners`, `archivos_medios`, `redirecciones` (si se justifican)                                                                                                        | Contenido           |
+| `carritos`, `lineas_carrito`, `reservas_inventario`, `promociones`, `cupones`, `metodos_envio`, `zonas_envio`, `tarifas_envio`, `envios`, `sesiones_caja`, `ordenes_produccion` y dependientes, `cotizaciones` y dependientes, `devoluciones`, `garantias`                       | Bloques posteriores |
 
 ### Contratos de servicio
 
