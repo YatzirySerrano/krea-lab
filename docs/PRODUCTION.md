@@ -65,19 +65,29 @@ cancelada ◄───────┴─────────────┴�
 
 ## 2. Recetas (lista de materiales) con versiones
 
-- `recetas`: una por producto (o variante) fabricable.
-- `versiones_receta`: `numero`, `estado` (`borrador`, `activa`, `archivada`), `vigente_desde`.
-  **Una versión activa o usada por alguna OP es inmutable.** Cambiar la receta = crear versión nueva
-  (copia editable), activarla y archivar la anterior. Así el histórico de OP y costos se conserva.
+> Implementado en el bloque 4 (ver §10). Los nombres de esta sección son los definitivos.
+
+- `recetas`: una por producto o por variante fabricable (`variante_producto_id` nullable = receta
+  general del producto). Solo una receta activa por producto/variante. Se desactiva (`activo`), no se
+  borra. `Receta::paraVariante()` resuelve primero la receta de la variante y, si no hay, la general.
+- `versiones_receta`: `numero` (único por receta), `estado` (`borrador`, `activa`, `retirada`),
+  `vigente_desde`, `retirada_en`, `primer_uso_en`, `activada_por`.
+  **Una versión activa, retirada o usada por alguna OP es inmutable** (guardas en el modelo y en la
+  Action; solo cambian las columnas de ciclo de vida). Cambiar la receta = crear versión nueva
+  (copia editable de cualquier versión), activarla (retira automáticamente la anterior). Así el
+  histórico de OP y costos se conserva. Solo se elimina un borrador nunca usado.
+  El bloque de OP debe llamar `VersionReceta::marcarUsada()` al planificar (idempotente).
 - `componentes_receta` (por versión): `tipo` (`material`, `empaque`, `insumo`), `articulo_inventario_id`,
-  `cantidad` por unidad producida, `unidad` (`g`, `kg`, `ml`, `m`, `cm2`, `pieza`), `merma_porcentaje`
-  `DECIMAL(9,6)`.
-- `operaciones_receta` (por versión): `secuencia`, `tipo_maquina` (`impresora_fdm`, `impresora_resina`,
-  `laser_co2`, `laser_fibra`, `manual`…), `maquina_id` preferida (opcional), `minutos_maquina` por
-  lote, `unidades_por_lote`, `minutos_preparacion`, `minutos_mano_obra`.
-- Un producto vendible sin receta activa no puede pasar a `planificada`.
-- Conversión de unidades en un único servicio (`ConvertidorUnidades`); se prohíbe mezclar unidades
-  sin conversión definida (p. ej. `pieza` ↔ `g` requiere factor del artículo).
+  `cantidad` `DECIMAL(14,4)` por unidad producida, `unidad_medida_id` (catálogo `unidades_medida`, debe
+  ser de la misma magnitud que la unidad del artículo), `merma_porcentaje` `DECIMAL(9,6)` nullable
+  (null = se aplica la tarifa general `merma_porcentaje`), `orden`.
+- `operaciones_receta` (por versión): `secuencia`, `nombre`, `tipo_maquina_id` (catálogo
+  `tipos_maquina`; null = operación manual), `maquina_id` preferida (opcional, del mismo tipo),
+  `minutos_maquina` por lote, `unidades_por_lote`, `minutos_preparacion` y `minutos_mano_obra` por lote.
+  Minutos de máquina > 0 exigen tipo de máquina; para costearlos hace falta una máquina concreta.
+- Un producto vendible sin receta activa no puede pasar a `planificada` (regla para el bloque de OP).
+- Conversión de unidades en un único servicio (`App\Services\Costeo\ConvertidorUnidades`, por
+  `factor_base` de la misma magnitud); se prohíbe mezclar magnitudes (p. ej. `pieza` ↔ `g`).
 
 ## 3. Consumo estimado vs real e integración con inventario
 
@@ -111,25 +121,46 @@ Todo cambio de existencias es un `movimiento_inventario` inmutable (reversa en l
 
 ## 4. Maquinaria y mantenimiento
 
-Independiente de cualquier API de máquina: los datos se capturan manualmente o desde OP; una
-integración futura solo será otra `fuente` de los mismos registros.
+> Implementado en el bloque 4 (ver §10). Independiente de cualquier API de máquina: los datos se
+> capturan manualmente o desde OP; una integración futura solo será otra `fuente` de los mismos registros.
 
-- `maquinas`: `nombre`, `tipo_maquina`, `marca`, `modelo`, `numero_serie`, `estado` (`operativa`,
-  `en_mantenimiento`, `fuera_de_servicio`, `baja`), `costo_adquisicion_centavos`,
-  `valor_residual_centavos`, `vida_util_horas` (`DECIMAL(14,4)`), `potencia_kw` `DECIMAL(18,6)`,
-  `factor_uso_potencia` `DECIMAL(9,6)`, `horometro_inicial_horas`, `fecha_alta`.
-- `registros_uso_maquina`: `maquina_id`, `orden_produccion_id` (nullable), `inicio`, `fin`, `minutos`,
-  `fuente` (`orden_produccion`, `manual`, `api`). Horómetro = inicial + Σ minutos/60.
-- `planes_mantenimiento`: `maquina_id`, `tipo` = preventivo, `descripcion`, `cada_horas` y/o
-  `cada_dias`, `aviso_anticipado_porcentaje`.
+- `tipos_maquina` (catálogo administrable: `clave`, `nombre`, `activo`). El seeder solo crea tipos
+  técnicos genéricos (`impresora_fdm`, `impresora_resina`, `laser_co2`, `laser_fibra`, `auxiliar`,
+  `herramienta`).
+- `maquinas`: `codigo` (único), `nombre`, `tipo_maquina_id`, `marca`, `modelo`, `numero_serie`,
+  `estado` (`operativa`, `en_mantenimiento`, `fuera_de_servicio`, `baja`), `costo_adquisicion_centavos`,
+  `valor_residual_centavos`, `vida_util_horas` `DECIMAL(14,4)`, `potencia_watts` `DECIMAL(14,4)`,
+  `factor_uso_potencia` `DECIMAL(9,6)`, `costo_operativo_centavos_por_hora` `DECIMAL(18,6)` (el
+  «mantenimiento por hora» de §5.1, capturado directamente), `horometro_inicial_horas`,
+  `horometro_horas`, `fecha_adquisicion`, `garantia_hasta`, `almacen_id`, `ubicacion`, `usuario_id`
+  (responsable; se sustituirá o complementará con `empleado_id` cuando exista el módulo de personal).
+- El estado solo cambia por `CambiarEstadoMaquina` (motivo obligatorio y auditado; `baja` es final y
+  no se permite con mantenimientos abiertos). `Maquina::estaDisponible()` = estado `operativa`.
+- `registros_uso_maquina`: `maquina_id`, `inicio`, `fin`, `minutos`, `fuente` (`manual`,
+  `orden_produccion`, `api`), `origen_type/origen_id` polimórfico (la OP será un origen; no hay FK a
+  `ordenes_produccion`). Horómetro = inicial + Σ minutos/60 de registros no anulados, recalculado
+  completo en cada registro. Un uso no se edita ni se borra: se **anula** con motivo.
+  Uso con fuente `orden_produccion` exige máquina disponible; ninguna fuente acepta máquinas en `baja`.
+- `planes_mantenimiento`: `maquina_id`, `descripcion`, `cada_horas` y/o `cada_dias`,
+  `aviso_anticipado_porcentaje`, `horometro_base_horas` y `fecha_base` (se reinician al completar un
+  mantenimiento del plan), `activo`.
 - `mantenimientos_maquina`: `maquina_id`, `plan_mantenimiento_id` (nullable), `tipo` (`preventivo`,
-  `correctivo`), `estado` (`programado`, `en_curso`, `completado`, `cancelado`), `horometro_horas`,
-  `inicio`, `fin`, `costo_refacciones_centavos`, `costo_servicio_centavos`, `documento_saldo_id`
-  (gasto real en finanzas, nullable), `notas`.
-- Alerta preventiva cuando `horas_desde_ultimo ≥ cada_horas × (1 − aviso%)` o por días; comando
-  programado diario genera/actualiza alertas (sin duplicar: una alerta abierta por plan).
+  `correctivo`), `es_incidencia`, `estado` (`programado`, `en_proceso`, `completado`, `cancelado`),
+  `programado_para`, `inicio`, `fin`, `horometro_horas`, `costo_refacciones_centavos`,
+  `costo_servicio_centavos` (informativos), `proveedor_servicio`, `refacciones_usadas`,
+  `estado_maquina_anterior`, `motivo_cancelacion`. `documento_saldo_id` (gasto real en finanzas) lo
+  agregará el bloque de finanzas. Una **incidencia** es un correctivo con `es_incidencia`; puede dejar la
+  máquina `fuera_de_servicio`. Iniciar un mantenimiento pasa la máquina a `en_mantenimiento`;
+  completarlo o cancelarlo restaura el estado anterior.
+- `alertas_mantenimiento`: una alerta **abierta por plan** garantizada por índice único
+  (`plan_abierto_id`, que se vacía al cerrar). Se genera cuando
+  `horas_desde_base ≥ cada_horas × (1 − aviso%)` o `días_desde_base ≥ cada_dias × (1 − aviso%)`.
+  Se evalúa al registrar uso y en el comando diario `krea:revisar-mantenimientos` (06:00 hora comercial).
+  Notifica (canal `database`, tipo `mantenimiento_preventivo`) a usuarios activos con
+  `maquinaria.mantenimientos.consultar`. Se cierra como `atendida` al completar un mantenimiento del
+  plan o `descartada` con motivo.
 - Una máquina `en_mantenimiento`/`fuera_de_servicio` no acepta OP nuevas en `en_proceso`. Un
-  correctivo abierto durante una OP la pasa a `pausada`.
+  correctivo abierto durante una OP la pasa a `pausada` (regla para el bloque de OP).
 
 ## 5. Modelo de costos (costo estándar)
 
@@ -146,8 +177,8 @@ material  = Σ cantidad_por_unidad × unidades × (1 + merma%) × costo_centavos
 máquina   = horas × tarifa_maquina_centavos_por_hora
   tarifa_maquina = depreciación + energía + mantenimiento
   depreciación_por_hora  = (costo_adquisicion − valor_residual) / vida_util_horas
-  energía_por_hora       = potencia_kw × factor_uso_potencia × tarifa_centavos_por_kwh
-  mantenimiento_por_hora = presupuesto_mantenimiento_anual_centavos / horas_uso_anuales_esperadas
+  energía_por_hora       = potencia_watts / 1000 × factor_uso_potencia × tarifa_centavos_por_kwh
+  mantenimiento_por_hora = costo_operativo_centavos_por_hora (presupuesto anual / horas esperadas, capturado en la máquina)
 mano_obra = (minutos_mano_obra + minutos_preparacion) / 60 × tarifa_mano_obra_centavos_por_hora
 empaque   = Σ componentes tipo empaque × CPP
 insumos   = Σ componentes tipo insumo × CPP   (cinta, pegamento, gas, limpieza…)
@@ -165,8 +196,9 @@ La comisión de pasarela es una **estimación para fijar precios**; la real se r
 
 Pieza FDM, 1 unidad: 120 g de filamento a CPP 0.350000 centavos/g, merma 5 %; 3 h de máquina;
 15 min de mano de obra; empaque 800 centavos; indirectos 10 %.
-Máquina: costo 1 500 000, residual 150 000, vida 5 000 h → 270.000000 c/h; 0.12 kW × 0.8 ×
-tarifa 300.000000 c/kWh → 28.800000 c/h; mantenimiento 40 000 / 1 000 h → 40.000000 c/h;
+Máquina: costo 1 500 000, residual 150 000, vida 5 000 h → 270.000000 c/h; 120 W (0.12 kW) × 0.8 ×
+tarifa 300.000000 c/kWh → 28.800000 c/h; mantenimiento 40 000 / 1 000 h → 40.000000 c/h
+(`costo_operativo_centavos_por_hora`);
 tarifa = 338.800000 c/h. Mano de obra 6 000.000000 c/h.
 
 - material = 120 × 1.05 × 0.35 = 44.1 → **44**
@@ -237,7 +269,7 @@ estado. Catálogos se desactivan (`activo`) en lugar de borrarse.
 | Tabla                       | Columnas clave                                                                                                                                                                                                                                                                                                                       | FK / borrado                                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `recetas`                   | `producto_id`, `nombre`, `activa`                                                                                                                                                                                                                                                                                                    | `producto_id` restrict                                                                                       |
-| `versiones_receta`          | `receta_id`, `numero` (único con receta), `estado`, `vigente_desde`, `notas`                                                                                                                                                                                                                                                         | `receta_id` restrict                                                                                         |
+| `versiones_receta`          | `receta_id`, `numero` (único con receta), `estado`, `vigente_desde`, `retirada_en`, `primer_uso_en`, `notas`                                                                                                                                                                                                                         | `receta_id` restrict                                                                                         |
 | `componentes_receta`        | `version_receta_id`, `tipo`, `articulo_inventario_id`, `cantidad`, `unidad`, `merma_porcentaje`                                                                                                                                                                                                                                      | versión **cascade solo mientras sea borrador** (la Action impide borrar versiones usadas); artículo restrict |
 | `operaciones_receta`        | `version_receta_id`, `secuencia`, `tipo_maquina`, `maquina_id`, `minutos_maquina`, `unidades_por_lote`, `minutos_preparacion`, `minutos_mano_obra`                                                                                                                                                                                   | igual que componentes; `maquina_id` restrict (las máquinas se dan de baja, no se borran)                     |
 | `ordenes_produccion`        | `folio` (único), `origen`, `linea_pedido_id`, `numero_division`, `orden_origen_id`, `producto_id`, `version_receta_id`, `cantidad_planeada`, `cantidad_aprobada`, `cantidad_rechazada`, `estado`, `maquina_id`, `prioridad`, `fecha_compromiso`, `iniciada_en`, `terminada_en`, `costo_estimado_*_centavos`, `costo_real_*_centavos` | único (`linea_pedido_id`, `numero_division`); todas restrict                                                 |
@@ -246,17 +278,17 @@ estado. Catálogos se desactivan (`activo`) en lugar de borrarse.
 | `reservas_inventario`       | `articulo_inventario_id`, `almacen_id`, `cantidad`, `reservable_type/id` (línea de pedido u OP), `estado` (`activa`, `consumida`, `liberada`), `vence_en`                                                                                                                                                                            | restrict                                                                                                     |
 | `movimientos_inventario`    | `articulo_inventario_id`, `almacen_id`, `tipo`, `cantidad` (con signo), `costo_unitario_centavos` (18,6), `costo_total_centavos`, `cpp_resultante` (18,6), `origen_type/id`, `clave_idempotencia` (única), `periodo_financiero_id`, `revierte_a_id`                                                                                  | restrict; inmutable                                                                                          |
 | `maquinas`                  | §4                                                                                                                                                                                                                                                                                                                                   | restrict (se dan de baja)                                                                                    |
-| `registros_uso_maquina`     | `maquina_id`, `orden_produccion_id`, `inicio`, `fin`, `minutos`, `fuente`                                                                                                                                                                                                                                                            | restrict                                                                                                     |
+| `registros_uso_maquina`     | `maquina_id`, `origen_type/id`, `inicio`, `fin`, `minutos`, `fuente`, `anulado_en`                                                                                                                                                                                                                                                   | restrict                                                                                                     |
 | `planes_mantenimiento`      | `maquina_id`, `descripcion`, `cada_horas`, `cada_dias`, `aviso_anticipado_porcentaje`, `activo`                                                                                                                                                                                                                                      | restrict                                                                                                     |
 | `mantenimientos_maquina`    | §4                                                                                                                                                                                                                                                                                                                                   | restrict; `documento_saldo_id` restrict                                                                      |
 | `alertas_mantenimiento`     | `plan_mantenimiento_id`, `maquina_id`, `motivo`, `estado` (`abierta`, `atendida`, `descartada`), `atendida_por`                                                                                                                                                                                                                      | restrict                                                                                                     |
 | `tarifas_costeo`            | `clave` (`energia_kwh`, `mano_obra_hora`, `indirectos_porcentaje`, `indirectos_hora`, `comision_pasarela_porcentaje`, `comision_pasarela_fija`…), `valor` (18,6), `vigente_desde`, `vigente_hasta`                                                                                                                                   | sin FK; nunca se editan valores pasados, se crea vigencia nueva                                              |
 
-Permisos previstos: `produccion.ordenes.consultar`, `produccion.ordenes.crear`,
+Permisos previstos para OP: `produccion.ordenes.consultar`, `produccion.ordenes.crear`,
 `produccion.ordenes.operar` (cambiar estado), `produccion.ordenes.dividir`,
-`produccion.ordenes.cancelar_en_proceso` (sensible), `produccion.recetas.editar`,
-`produccion.recetas.activar` (sensible), `produccion.maquinas.administrar`,
-`produccion.costos.consultar`, `produccion.tarifas.editar` (sensible).
+`produccion.ordenes.cancelar_en_proceso` (sensible). Los permisos ya implementados de recetas,
+costos, tarifas y maquinaria están en §10.3 (la maquinaria usa el módulo `maquinaria.*`, no
+`produccion.maquinas.*`).
 
 ## 9. Pruebas obligatorias
 
@@ -273,3 +305,72 @@ Permisos previstos: `produccion.ordenes.consultar`, `produccion.ordenes.crear`,
 11. Horómetro y alertas preventivas por horas y por días, sin alertas duplicadas; máquina en mantenimiento no inicia OP.
 12. Movimientos de inventario en un periodo cerrado se rechazan.
 13. Costo de máquina/mano de obra no aparece en el costo de ventas contable (sin doble conteo con gastos).
+
+## 10. Implementado en el bloque 4: maquinaria, recetas y costeo estándar
+
+### 10.1 Costeo estándar
+
+- `App\Services\Costeo\CalculadoraCostoEstandar::calcular(VersionReceta $version, string $cantidad = '1',
+  ?CarbonInterface $fecha = null): ResultadoCostoEstandar`. BCMath a escala 8; half-up a centavo solo en
+  el total de cada componente (materiales, insumos, empaque, máquina, mano de obra, indirectos, otros).
+  Reproduce §5.2 (3 616 centavos). `ResultadoCostoEstandar::toArray()` es la instantánea serializable
+  que el bloque de OP guardará al planificar; nunca se recalcula con tarifas nuevas.
+- Lotes por operación = ⌈cantidad / `unidades_por_lote`⌉. Indirectos: porcentaje y por hora de máquina
+  se suman si ambos están configurados. El empaque genérico por unidad (`empaque_unidad`) solo se aplica
+  si la versión no tiene componentes de empaque.
+- **Nunca se calcula con ceros**: si falta una tarifa requerida, el CPP de un artículo o un dato de la
+  máquina, el resultado es `completo = false`, enumera los `faltantes` y los totales son null.
+- Capitalizable = materiales + insumos + empaque; no capitalizable = máquina + mano de obra +
+  indirectos + otros (§5.3).
+- `CalculadoraPrecio`: margen = (precio neto − costo) / precio neto; markup = (precio neto − costo) / costo
+  (siempre etiquetados así, nunca «ganancia %»); precio sugerido desde margen o markup redondeado hacia
+  arriba al múltiplo comercial (`multiplo_redondeo_precio`). El precio sugerido es solo referencia:
+  **nunca** sobrescribe precios de catálogo.
+- `tarifas_costeo` (`ClaveTarifaCosteo`): `energia_kwh`, `mano_obra_hora`, `indirectos_porcentaje`,
+  `indirectos_hora`, `empaque_unidad`, `merma_porcentaje`, `otros_unidad`, `comision_pasarela_porcentaje`,
+  `comision_pasarela_fija`, `multiplo_redondeo_precio`. No se precarga ningún valor. Una vigencia nueva
+  cierra `vigente_hasta` de la anterior; no hay edición, borrado ni vigencias retroactivas.
+
+### 10.2 Unidades rechazadas, devoluciones, movimientos y costos de producción (reglas para el bloque de OP)
+
+Armonizadas con `docs/FINANCIAL_RULES.md` §5.2, §8 y la tabla de fórmulas; no las sustituyen:
+
+1. **Unidades rechazadas en una OP terminada**: el costo capitalizable de la entrada se reparte solo entre
+   las unidades aprobadas (§6.1); la merma normal prevista en la receta queda dentro de ese costo. El
+   material de las unidades rechazadas por encima de la merma normal sale como movimiento `merma`
+   (gasto del periodo, categoría `mermas`) en la fecha del rechazo; nunca se capitaliza.
+2. **Cancelación en proceso**: los consumos ya emitidos no se borran; lo no recuperable sale como
+   `merma`, y lo recuperable reingresa con un movimiento de ajuste/reversa al costo con el que salió.
+3. **Devoluciones de clientes** (FINANCIAL_RULES §5.2): reingreso `entrada_devolucion` al costo con el que
+   salió la venta (no al costo estándar ni al CPP actual); si no es revendible, esa entrada seguida de
+   `merma`. La devolución no reabre la OP ni altera su costo real ni sus varianzas.
+4. **Movimientos de producción**: inmutables, con `clave_idempotencia` (§3.2) y en periodo abierto. La
+   producción en proceso se valúa con Σ consumos de OP no finales (FINANCIAL_RULES, tabla de inventario).
+5. **Costos no capitalizables** (máquina, mano de obra, indirectos, otros) existen solo en el costeo
+   gerencial (precio, margen de contribución estándar y varianzas). Electricidad, sueldos y mantenimiento
+   reales entran a resultados solo como documentos por pagar, y la depreciación como cálculo gerencial
+   (FINANCIAL_RULES §2.2): nunca como movimientos de inventario ni costo de ventas.
+6. Los costos de `mantenimientos_maquina` son informativos; el gasto real se liga con `documento_saldo_id`
+   cuando exista y solo cuenta una vez en finanzas.
+
+### 10.3 Permisos y pantallas
+
+| Permiso                                                                             | Sensible |
+| ----------------------------------------------------------------------------------- | -------- |
+| `maquinaria.maquinas.consultar`, `maquinaria.maquinas.administrar`                  | no       |
+| `maquinaria.mantenimientos.consultar`, `maquinaria.mantenimientos.registrar`        | no       |
+| `maquinaria.documentos.gestionar` (las facturas solo se descargan con este permiso) | no       |
+| `produccion.recetas.consultar`, `produccion.recetas.editar`                         | no       |
+| `produccion.recetas.activar`                                                        | sí       |
+| `produccion.costos.consultar` (las pantallas de receta nunca exponen costos sin él) | sí       |
+| `produccion.tarifas.editar`                                                         | sí       |
+
+Pantallas: `/admin/maquinaria/{maquinas, tipos, mantenimientos (lista + calendario mensual), alertas}` y
+`/admin/produccion/{recetas, versiones/{id} (editor), tarifas, costeo}`. Documentos de máquina en disco
+privado `local`, descarga autorizada por `DocumentoMaquinaPolicy` y auditada.
+
+### 10.4 Pruebas
+
+§9 pruebas 3 (parte de recetas), 9, 11 (horómetro y alertas) y 13 cubiertas en
+`tests/Feature/Produccion` y `tests/Feature/Maquinaria`; la prueba 10 queda cubierta en lo que toca al
+costeo (la instantánea no cambia con tarifas nuevas). La parte de OP se completará con su bloque.
