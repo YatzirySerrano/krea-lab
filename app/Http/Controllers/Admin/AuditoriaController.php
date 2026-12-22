@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RegistroAuditoria;
 use App\Models\User;
 use App\Support\Formato;
+use App\Support\Permisos\VisibilidadPreciosCompra;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -66,7 +67,7 @@ class AuditoriaController extends Controller
     {
         Gate::authorize('view', $registro);
 
-        $verCostos = $this->puedeVerCostos($request->user());
+        $verCostos = $this->puedeVerCostos($request->user(), $registro->modulo);
         $anteriores = $this->ocultarCostos($registro->valores_anteriores ?? [], $verCostos);
         $nuevos = $this->ocultarCostos($registro->valores_nuevos ?? [], $verCostos);
         $campos = array_values(array_unique([...array_keys($anteriores), ...array_keys($nuevos)]));
@@ -98,12 +99,18 @@ class AuditoriaController extends Controller
     }
 
     /**
-     * Los costos internos solo los ve quien tiene permiso de costos, aunque pueda consultar la auditoría.
+     * Los costos internos solo los ve quien tiene permiso de costos, aunque pueda consultar la auditoría. En los
+     * registros de compras basta el permiso de precios de adquisición.
      */
-    private function puedeVerCostos(?User $usuario): bool
+    private function puedeVerCostos(?User $usuario, string $modulo): bool
     {
-        return $usuario !== null
-            && ($usuario->can('catalogo.productos.consultar_costos') || $usuario->can('inventario.costos.consultar'));
+        if ($usuario === null) {
+            return false;
+        }
+
+        return $usuario->can('catalogo.productos.consultar_costos')
+            || $usuario->can('inventario.costos.consultar')
+            || ($modulo === 'compras' && $usuario->can(VisibilidadPreciosCompra::PERMISO));
     }
 
     /**

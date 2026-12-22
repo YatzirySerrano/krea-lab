@@ -27,12 +27,19 @@ final class Compras implements ModuloPermisos
             'compras.ordenes.consultar' => ['descripcion' => 'Consultar órdenes de compra'],
             'compras.ordenes.gestionar' => ['descripcion' => 'Crear, editar y enviar órdenes de compra'],
             'compras.ordenes.cancelar' => ['descripcion' => 'Cancelar órdenes de compra', 'sensible' => true],
+            'compras.precios.consultar' => ['descripcion' => 'Consultar precios de adquisición e historial de costos de proveedores', 'sensible' => true],
             'compras.recepciones.registrar' => ['descripcion' => 'Registrar recepciones de mercancía'],
         ];
     }
 
     public static function rolesSugeridos(): array
     {
-        return [];
+        return [
+            'compras' => [
+                'compras.proveedores.consultar', 'compras.proveedores.gestionar', 'compras.ordenes.consultar',
+                'compras.ordenes.gestionar', 'compras.precios.consultar', 'compras.recepciones.registrar',
+            ],
+            'inventario' => ['compras.ordenes.consultar', 'compras.recepciones.registrar'],
+        ];
     }
 }

@@ -6,6 +6,7 @@ use App\Http\Requests\Admin\Inventario\Concerns\ValidaCantidadesEImportes;
 use App\Models\LineaOrdenCompra;
 use App\Models\OrdenCompra;
 use App\Support\Decimal;
+use App\Support\Permisos\VisibilidadPreciosCompra;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -42,7 +43,10 @@ class RegistrarRecepcionCompraRequest extends FormRequest
                 Rule::exists('lineas_orden_compra', 'id')->where('orden_compra_id', $orden instanceof OrdenCompra ? $orden->id : 0),
             ],
             'lineas.*.cantidad' => ['required', ...$this->reglasCantidadNoNegativa()],
-            'lineas.*.costo_unitario' => ['required', ...$this->reglasCostoEnPesos()],
+            // Sin permiso de precios el costo no se captura: se toma el de la línea de la orden.
+            'lineas.*.costo_unitario' => VisibilidadPreciosCompra::preciosOrden($this->user())
+                ? ['required', ...$this->reglasCostoEnPesos()]
+                : ['prohibited'],
         ];
     }
 
@@ -93,13 +97,20 @@ class RegistrarRecepcionCompraRequest extends FormRequest
      */
     public function lineasRecepcion(): array
     {
-        /** @var list<array{linea_orden_compra_id: int|string, cantidad: string|int|float, costo_unitario: string|int|float}> $lineas */
+        /** @var list<array{linea_orden_compra_id: int|string, cantidad: string|int|float, costo_unitario?: string|int|float}> $lineas */
         $lineas = $this->validated('lineas');
+
+        $capturaCosto = VisibilidadPreciosCompra::preciosOrden($this->user());
+        $costosOrden = $capturaCosto ? collect() : LineaOrdenCompra::query()
+            ->whereIn('id', array_map(fn (array $linea): int => (int) $linea['linea_orden_compra_id'], $lineas))
+            ->pluck('costo_unitario', 'id');
 
         return array_map(fn (array $linea): array => [
             'linea_orden_compra_id' => (int) $linea['linea_orden_compra_id'],
             'cantidad' => (string) $linea['cantidad'],
-            'costo_unitario' => $this->pesosACentavosPorUnidad((string) $linea['costo_unitario']),
+            'costo_unitario' => $capturaCosto
+                ? $this->pesosACentavosPorUnidad((string) ($linea['costo_unitario'] ?? ''))
+                : (string) $costosOrden->get((int) $linea['linea_orden_compra_id']),
         ], $lineas);
     }
 

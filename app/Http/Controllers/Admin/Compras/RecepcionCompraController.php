@@ -16,6 +16,7 @@ use App\Models\RecepcionCompra;
 use App\Models\User;
 use App\Support\Decimal;
 use App\Support\Formato;
+use App\Support\Permisos\VisibilidadPreciosCompra;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -98,9 +99,10 @@ class RecepcionCompraController extends Controller
         ]);
     }
 
-    public function create(OrdenCompra $orden, ConsultarArticulos $consulta): Response|RedirectResponse
+    public function create(Request $request, OrdenCompra $orden, ConsultarArticulos $consulta): Response|RedirectResponse
     {
         Gate::authorize('compras.recepciones.registrar');
+        $verPrecios = VisibilidadPreciosCompra::preciosOrden($request->user());
 
         if (! in_array($orden->estado, [EstadoOrdenCompra::Enviada, EstadoOrdenCompra::RecibidaParcial], true)) {
             Inertia::flash('toast', ['type' => 'error', 'message' => 'Solo se reciben órdenes enviadas o parcialmente recibidas.']);
@@ -131,8 +133,9 @@ class RecepcionCompraController extends Controller
                 'cantidad' => $linea->cantidad,
                 'cantidad_recibida' => $linea->cantidad_recibida,
                 'pendiente' => Decimal::restar(Decimal::normalizar($linea->cantidad), Decimal::normalizar($linea->cantidad_recibida)),
-                'costo_unitario' => $linea->costo_unitario,
+                'costo_unitario' => $verPrecios ? $linea->costo_unitario : null,
             ]),
+            'verPrecios' => $verPrecios,
             'almacenes' => $consulta->almacenesActivos(),
             'fechaHoy' => CarbonImmutable::now(Formato::zonaHoraria())->toDateString(),
         ]);
@@ -188,8 +191,9 @@ class RecepcionCompraController extends Controller
             'lineas.lineaOrden.articulo.unidadMedida:id,clave',
         ]);
 
+        $verPrecios = VisibilidadPreciosCompra::preciosOrden($request->user());
         $total = 0;
-        $lineas = $recepcion->lineas->map(function (LineaRecepcionCompra $linea) use (&$total): array {
+        $lineas = $recepcion->lineas->map(function (LineaRecepcionCompra $linea) use (&$total, $verPrecios): array {
             $importe = Decimal::importeCentavos(Decimal::normalizar($linea->cantidad), Decimal::normalizar($linea->costo_unitario, Decimal::ESCALA_COSTO));
             $total += $importe;
             $articulo = $linea->lineaOrden?->articulo;
@@ -201,9 +205,9 @@ class RecepcionCompraController extends Controller
                 'sku' => $articulo?->skuVisible(),
                 'unidad' => $articulo?->unidadMedida->clave,
                 'cantidad' => $linea->cantidad,
-                'costo_unitario' => $linea->costo_unitario,
-                'costo_orden' => $linea->lineaOrden?->costo_unitario,
-                'importe_centavos' => $importe,
+                'costo_unitario' => $verPrecios ? $linea->costo_unitario : null,
+                'costo_orden' => $verPrecios ? $linea->lineaOrden?->costo_unitario : null,
+                'importe_centavos' => $verPrecios ? $importe : null,
             ];
         });
 
@@ -219,8 +223,9 @@ class RecepcionCompraController extends Controller
                 'orden_id' => $recepcion->orden_compra_id,
                 'orden_folio' => $recepcion->ordenCompra->folio ?? '—',
                 'proveedor' => $recepcion->ordenCompra?->proveedor->nombre_comercial ?? '—',
-                'importe_centavos' => $total,
+                'importe_centavos' => $verPrecios ? $total : null,
             ],
+            'verPrecios' => $verPrecios,
             'lineas' => $lineas,
             'puedeVerOrden' => $request->user()?->can('compras.ordenes.consultar') ?? false,
         ]);

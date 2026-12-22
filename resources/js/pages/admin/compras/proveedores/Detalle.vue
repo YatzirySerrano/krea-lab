@@ -74,7 +74,8 @@ const props = defineProps<{
     proveedor: ProveedorDatos;
     contactos: ContactoProveedor[];
     articulos: ArticuloDeProveedor[];
-    historial: Paginador<HistorialCostoProveedor>;
+    /** null sin permiso de precios de compra ni de costos de inventario. */
+    historial: Paginador<HistorialCostoProveedor> | null;
     filtroArticulo: string;
     ordenes: OrdenReciente[] | null;
     permisos: { gestionar: boolean; crearOrden: boolean };
@@ -626,7 +627,11 @@ const claseInput = 'h-8 md:text-compacto';
                 </DataTable>
             </section>
 
-            <section :class="claseSeccion" aria-labelledby="seccion-historial">
+            <section
+                v-if="historial"
+                :class="claseSeccion"
+                aria-labelledby="seccion-historial"
+            >
                 <div :class="claseEncabezado">
                     <div>
                         <h2

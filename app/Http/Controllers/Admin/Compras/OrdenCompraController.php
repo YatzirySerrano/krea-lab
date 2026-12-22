@@ -16,6 +16,7 @@ use App\Models\RecepcionCompra;
 use App\Models\User;
 use App\Support\Decimal;
 use App\Support\Formato;
+use App\Support\Permisos\VisibilidadPreciosCompra;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -37,6 +38,7 @@ class OrdenCompraController extends Controller
     {
         Gate::authorize('compras.ordenes.consultar');
 
+        $verPrecios = VisibilidadPreciosCompra::preciosOrden($request->user());
         $filtros = $request->validate([
             'buscar' => ['nullable', 'string', 'max:60'],
             'estado' => ['nullable', Rule::enum(EstadoOrdenCompra::class)],
@@ -57,6 +59,7 @@ class OrdenCompraController extends Controller
             ->paginate(25)
             ->withQueryString()
             ->through(fn (OrdenCompra $orden): array => [
+                'total_centavos' => $verPrecios ? $orden->total_centavos : null,
                 'id' => $orden->id,
                 'folio' => $orden->folio,
                 'proveedor' => $orden->proveedor->nombre_comercial ?? '—',
@@ -65,10 +68,10 @@ class OrdenCompraController extends Controller
                 'estado_etiqueta' => $orden->estado->etiqueta(),
                 'fecha_emision' => $orden->fecha_emision->format('d/m/Y'),
                 'fecha_esperada' => $orden->fecha_esperada?->format('d/m/Y'),
-                'total_centavos' => $orden->total_centavos,
             ]);
 
         return Inertia::render('admin/compras/ordenes/Index', [
+            'verPrecios' => $verPrecios,
             'ordenes' => $ordenes,
             'filtros' => [
                 'buscar' => $filtros['buscar'] ?? '',
@@ -124,13 +127,15 @@ class OrdenCompraController extends Controller
             'recepciones' => fn ($q) => $q->with(['almacen:id,nombre', 'receptor:id,name'])->withCount('lineas')->orderByDesc('id'),
         ]);
 
+        $verPrecios = VisibilidadPreciosCompra::preciosOrden($usuario);
         $esBorrador = $orden->estado === EstadoOrdenCompra::Borrador;
         $recibible = in_array($orden->estado, [EstadoOrdenCompra::Enviada, EstadoOrdenCompra::RecibidaParcial], true);
         $cancelable = in_array($orden->estado, [EstadoOrdenCompra::Borrador, EstadoOrdenCompra::Enviada], true) && $orden->recepciones->isEmpty();
 
         return Inertia::render('admin/compras/ordenes/Detalle', [
+            'verPrecios' => $verPrecios,
             'orden' => [
-                ...$this->datosOrden($orden),
+                ...$this->datosOrden($orden, $verPrecios),
                 'creador' => $orden->creador?->name,
                 'creada' => Formato::fechaHora($orden->created_at),
             ],
@@ -144,10 +149,10 @@ class OrdenCompraController extends Controller
                 'cantidad' => $linea->cantidad,
                 'cantidad_recibida' => $linea->cantidad_recibida,
                 'pendiente' => Decimal::restar(Decimal::normalizar($linea->cantidad), Decimal::normalizar($linea->cantidad_recibida)),
-                'costo_unitario' => $linea->costo_unitario,
+                'costo_unitario' => $verPrecios ? $linea->costo_unitario : null,
                 'tasa_impuesto' => $linea->tasa_impuesto,
-                'subtotal_centavos' => $linea->subtotal_centavos,
-                'impuestos_centavos' => $linea->impuestos_centavos,
+                'subtotal_centavos' => $verPrecios ? $linea->subtotal_centavos : null,
+                'impuestos_centavos' => $verPrecios ? $linea->impuestos_centavos : null,
             ]),
             'recepciones' => $orden->recepciones->map(fn (RecepcionCompra $r): array => [
                 'id' => $r->id,
@@ -240,7 +245,7 @@ class OrdenCompraController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function datosOrden(OrdenCompra $orden): array
+    private function datosOrden(OrdenCompra $orden, bool $verPrecios = true): array
     {
         return [
             'id' => $orden->id,
@@ -255,9 +260,9 @@ class OrdenCompraController extends Controller
             'fecha_esperada' => $orden->fecha_esperada?->format('d/m/Y'),
             'notas' => $orden->notas,
             'motivo_cancelacion' => $orden->motivo_cancelacion,
-            'subtotal_centavos' => $orden->subtotal_centavos,
-            'impuestos_centavos' => $orden->impuestos_centavos,
-            'total_centavos' => $orden->total_centavos,
+            'subtotal_centavos' => $verPrecios ? $orden->subtotal_centavos : null,
+            'impuestos_centavos' => $verPrecios ? $orden->impuestos_centavos : null,
+            'total_centavos' => $verPrecios ? $orden->total_centavos : null,
         ];
     }
 

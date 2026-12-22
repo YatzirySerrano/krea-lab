@@ -115,6 +115,12 @@ test('the supplier detail shows the real purchase cost history', function () {
     $this->actingAs($this->gestor)
         ->get(route('admin.compras.proveedores.show', $proveedor))
         ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('historial', null)
+            ->where('verPrecios', false));
+
+    $this->actingAs(personalComprasCon(['compras.proveedores.consultar', 'compras.precios.consultar']))
+        ->get(route('admin.compras.proveedores.show', $proveedor))
+        ->assertInertia(fn (Assert $pagina) => $pagina
             ->component('admin/compras/proveedores/Detalle')
             ->has('historial.data', 1)
             ->where('historial.data.0.orden_folio', $orden->folio)

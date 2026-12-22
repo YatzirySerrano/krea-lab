@@ -35,6 +35,8 @@ const props = defineProps<{
     lineas: LineaRecepcionPendiente[];
     almacenes: OpcionSelectorAlmacen[];
     fechaHoy: string;
+    /** Sin permiso de precios no se muestran ni capturan costos: se usa el de la orden. */
+    verPrecios: boolean;
 }>();
 
 defineOptions({
@@ -75,7 +77,10 @@ const formulario = useForm({
             Number(linea.pendiente) > 0
                 ? sinCerosSobrantes(linea.pendiente)
                 : '0',
-        costo_unitario: centavosAPesos(linea.costo_unitario),
+        costo_unitario:
+            linea.costo_unitario === null
+                ? ''
+                : centavosAPesos(linea.costo_unitario),
     })),
 });
 
@@ -101,7 +106,21 @@ function recibirTodo(): void {
 }
 
 function guardar(): void {
-    formulario.submit(store(props.orden.id), { preserveScroll: true });
+    formulario
+        .transform((datos) =>
+            props.verPrecios
+                ? datos
+                : {
+                      ...datos,
+                      lineas: datos.lineas.map(
+                          ({ linea_orden_compra_id, cantidad }) => ({
+                              linea_orden_compra_id,
+                              cantidad,
+                          }),
+                      ),
+                  },
+        )
+        .submit(store(props.orden.id), { preserveScroll: true });
 }
 
 const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
@@ -187,9 +206,15 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                             Cantidades recibidas
                         </h2>
                         <p class="text-xs text-muted-foreground">
-                            Deja en 0 lo que no llegó. El costo real (pesos por
-                            unidad, sin impuestos) puede diferir del de la
-                            orden.
+                            Deja en 0 lo que no llegó.
+                            <template v-if="verPrecios"
+                                >El costo real (pesos por unidad, sin impuestos)
+                                puede diferir del de la orden.</template
+                            >
+                            <template v-else
+                                >Lo recibido se registra al costo pactado en la
+                                orden.</template
+                            >
                         </p>
                     </div>
                     <Button
@@ -229,7 +254,10 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                 <th class="px-3 py-2 text-right font-medium">
                                     Pendiente
                                 </th>
-                                <th class="px-3 py-2 text-right font-medium">
+                                <th
+                                    v-if="verPrecios"
+                                    class="px-3 py-2 text-right font-medium"
+                                >
                                     Costo en orden
                                 </th>
                                 <th
@@ -238,6 +266,7 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                     Recibir ahora
                                 </th>
                                 <th
+                                    v-if="verPrecios"
                                     class="w-36 px-3 py-2 text-right font-medium"
                                 >
                                     Costo real
@@ -275,7 +304,10 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                 <td class="px-3 py-2 text-right font-medium">
                                     {{ formatearCantidad(linea.pendiente) }}
                                 </td>
-                                <td class="px-3 py-2 text-right">
+                                <td
+                                    v-if="verPrecios"
+                                    class="px-3 py-2 text-right"
+                                >
                                     {{
                                         formatearCostoUnitario(
                                             linea.costo_unitario,
@@ -304,7 +336,7 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                         class="mt-1"
                                     />
                                 </td>
-                                <td class="px-3 py-2">
+                                <td v-if="verPrecios" class="px-3 py-2">
                                     <Input
                                         v-model="
                                             formulario.lineas[indice]
@@ -336,6 +368,7 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                 </div>
 
                 <p
+                    v-if="verPrecios"
                     class="border-t px-4 py-3 text-right text-compacto text-muted-foreground"
                 >
                     Importe estimado de lo recibido:

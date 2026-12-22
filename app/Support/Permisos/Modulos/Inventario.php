@@ -34,6 +34,13 @@ final class Inventario implements ModuloPermisos
 
     public static function rolesSugeridos(): array
     {
-        return [];
+        return [
+            'inventario' => [
+                'inventario.materiales.consultar', 'inventario.materiales.gestionar', 'inventario.existencias.consultar',
+                'inventario.movimientos.transferir',
+            ],
+            'compras' => ['inventario.materiales.consultar', 'inventario.existencias.consultar'],
+            'produccion' => ['inventario.materiales.consultar', 'inventario.existencias.consultar'],
+        ];
     }
 }

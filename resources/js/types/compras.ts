@@ -62,7 +62,7 @@ export type HistorialCostoProveedor = {
     articulo_id: number;
     descripcion: string;
     cantidad: string;
-    costo_unitario: string;
+    costo_unitario: string | null;
 };
 
 export type EstadoOrdenCompra =
@@ -81,7 +81,7 @@ export type OrdenCompraFila = {
     estado_etiqueta: string;
     fecha_emision: string;
     fecha_esperada: string | null;
-    total_centavos: number;
+    total_centavos: number | null;
 };
 
 export type OrdenCompraResumen = {
@@ -97,9 +97,9 @@ export type OrdenCompraResumen = {
     fecha_esperada: string | null;
     notas: string | null;
     motivo_cancelacion: string | null;
-    subtotal_centavos: number;
-    impuestos_centavos: number;
-    total_centavos: number;
+    subtotal_centavos: number | null;
+    impuestos_centavos: number | null;
+    total_centavos: number | null;
 };
 
 export type LineaOrdenCompraDetalle = {
@@ -112,10 +112,10 @@ export type LineaOrdenCompraDetalle = {
     cantidad: string;
     cantidad_recibida: string;
     pendiente: string;
-    costo_unitario: string;
+    costo_unitario: string | null;
     tasa_impuesto: string;
-    subtotal_centavos: number;
-    impuestos_centavos: number;
+    subtotal_centavos: number | null;
+    impuestos_centavos: number | null;
 };
 
 export type RecepcionResumen = {
@@ -141,7 +141,7 @@ export type LineaRecepcionPendiente = {
     cantidad: string;
     cantidad_recibida: string;
     pendiente: string;
-    costo_unitario: string;
+    costo_unitario: string | null;
 };
 
 export type RecepcionFila = {

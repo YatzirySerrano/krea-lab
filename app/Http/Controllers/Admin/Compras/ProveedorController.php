@@ -9,6 +9,7 @@ use App\Models\ContactoProveedor;
 use App\Models\LineaRecepcionCompra;
 use App\Models\OrdenCompra;
 use App\Models\Proveedor;
+use App\Support\Permisos\VisibilidadPreciosCompra;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,8 @@ class ProveedorController extends Controller
         Gate::authorize('compras.proveedores.consultar');
 
         $usuario = $request->user();
+        $verPrecios = VisibilidadPreciosCompra::preciosOrden($usuario);
+        $verHistorial = VisibilidadPreciosCompra::historialCostos($usuario);
         $articuloHistorial = $request->validate(['articulo' => ['nullable', 'integer']])['articulo'] ?? null;
 
         $articulos = $proveedor->articulos()
@@ -100,14 +103,14 @@ class ProveedorController extends Controller
                 'sku' => $articulo->skuVisible(),
                 'unidad' => $articulo->unidadMedida->clave,
                 'sku_proveedor' => $articulo->getRelationValue('pivot')?->getAttribute('sku_proveedor'),
-                'costo_referencia' => $articulo->getRelationValue('pivot')?->getAttribute('costo_referencia'),
+                'costo_referencia' => $verPrecios ? $articulo->getRelationValue('pivot')?->getAttribute('costo_referencia') : null,
                 'dias_entrega' => $articulo->getRelationValue('pivot')?->getAttribute('dias_entrega'),
                 'es_preferido' => (bool) $articulo->getRelationValue('pivot')?->getAttribute('es_preferido'),
             ])
             ->sortBy('nombre')
             ->values();
 
-        $historial = LineaRecepcionCompra::query()
+        $historial = ! $verHistorial ? null : LineaRecepcionCompra::query()
             ->historialCostos($proveedor->id, is_numeric($articuloHistorial) ? (int) $articuloHistorial : null)
             ->paginate(25, pageName: 'pagina_historial')
             ->withQueryString()
@@ -147,8 +150,9 @@ class ProveedorController extends Controller
                     'estado' => $o->estado->value,
                     'estado_etiqueta' => $o->estado->etiqueta(),
                     'fecha_emision' => $o->fecha_emision->format('d/m/Y'),
-                    'total_centavos' => $o->total_centavos,
+                    'total_centavos' => $verPrecios ? $o->total_centavos : null,
                 ]) : null,
+            'verPrecios' => $verPrecios,
             'permisos' => [
                 'gestionar' => $usuario?->can('compras.proveedores.gestionar') ?? false,
                 'crearOrden' => $usuario?->can('compras.ordenes.gestionar') ?? false,

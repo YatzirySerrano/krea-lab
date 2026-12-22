@@ -268,3 +268,48 @@ test('the global reception list filters by provider and never exposes costs', fu
         ->get(route('admin.compras.recepciones.index'))
         ->assertForbidden();
 });
+
+test('purchase prices are hidden from staff without the purchase price permission', function () {
+    $orden = ordenEnviadaPorHttp($this);
+    $consulta = personalComprasCon(['compras.ordenes.consultar', 'compras.recepciones.registrar']);
+
+    $this->actingAs($consulta)->get(route('admin.compras.ordenes.index'))
+        ->assertInertia(fn (Assert $pagina) => $pagina->where('verPrecios', false)->where('ordenes.data.0.total_centavos', null));
+
+    $this->actingAs($consulta)->get(route('admin.compras.ordenes.show', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('orden.total_centavos', null)
+            ->where('orden.subtotal_centavos', null)
+            ->where('lineas.0.costo_unitario', null)
+            ->where('lineas.0.subtotal_centavos', null));
+
+    $this->actingAs($consulta)->get(route('admin.compras.recepciones.create', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina->where('lineas.0.costo_unitario', null));
+
+    $linea = $orden->lineas()->sole();
+    $datos = [
+        'clave_idempotencia' => (string) Str::uuid(),
+        'almacen_id' => $this->almacen->id,
+        'fecha' => '2026-12-03',
+    ];
+
+    $this->actingAs($consulta)->post(route('admin.compras.recepciones.store', $orden), $datos + [
+        'lineas' => [['linea_orden_compra_id' => $linea->id, 'cantidad' => '5', 'costo_unitario' => '0.01']],
+    ])->assertSessionHasErrors('lineas.0.costo_unitario');
+
+    $this->actingAs($consulta)->post(route('admin.compras.recepciones.store', $orden), $datos + [
+        'lineas' => [['linea_orden_compra_id' => $linea->id, 'cantidad' => '5']],
+    ])->assertSessionHasNoErrors();
+
+    $recepcion = RecepcionCompra::query()->sole();
+    expect($recepcion->lineas()->sole()->costo_unitario)->toBe($linea->costo_unitario);
+
+    $this->actingAs($consulta)->get(route('admin.compras.recepciones.show', $recepcion))
+        ->assertInertia(fn (Assert $pagina) => $pagina
+            ->where('recepcion.importe_centavos', null)
+            ->where('lineas.0.costo_unitario', null));
+
+    $this->actingAs(personalComprasCon(['compras.ordenes.consultar', 'compras.precios.consultar']))
+        ->get(route('admin.compras.ordenes.show', $orden))
+        ->assertInertia(fn (Assert $pagina) => $pagina->where('orden.total_centavos', $orden->total_centavos));
+});
