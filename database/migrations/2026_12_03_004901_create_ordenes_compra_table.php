@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('folio', 30)->unique();
             $table->foreignId('proveedor_id')->constrained('proveedores')->restrictOnDelete();
             $table->foreignId('almacen_id')->constrained('almacenes')->restrictOnDelete();
+            $table->foreignId('solicitud_compra_id')->nullable()->constrained('solicitudes_compra')->restrictOnDelete();
             $table->string('estado', 20)->default('borrador')->index();
             $table->date('fecha_emision');
             $table->date('fecha_esperada')->nullable();

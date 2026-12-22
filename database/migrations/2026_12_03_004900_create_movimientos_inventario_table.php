@@ -18,6 +18,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('articulo_inventario_id')->constrained('articulos_inventario')->restrictOnDelete();
             $table->foreignId('almacen_id')->constrained('almacenes')->restrictOnDelete();
+            $table->foreignId('ubicacion_almacen_id')->nullable()->constrained('ubicaciones_almacen')->restrictOnDelete();
+            $table->foreignId('lote_inventario_id')->nullable()->constrained('lotes_inventario')->restrictOnDelete();
             $table->string('tipo', 40)->index();
             $table->decimal('cantidad', 14, 4);
             $table->decimal('costo_unitario', 18, 6);

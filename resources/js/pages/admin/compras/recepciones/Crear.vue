@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import CampoFormulario from '@/components/admin/CampoFormulario.vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
@@ -13,6 +13,7 @@ import {
     nuevaClaveIdempotencia,
     sinCerosSobrantes,
 } from '@/components/inventario/formato';
+import { ubicacionesDe } from '@/components/inventario/ubicacionesYLotes';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +23,13 @@ import { index, show } from '@/routes/admin/compras/ordenes';
 import { create, store } from '@/routes/admin/compras/recepciones';
 import type { BreadcrumbItem, OpcionSelector } from '@/types';
 import type { LineaRecepcionPendiente } from '@/types/compras';
-import type { OpcionSelectorAlmacen } from '@/types/inventario';
+import type {
+    OpcionSelectorAlmacen,
+    UbicacionesPorAlmacen,
+} from '@/types/inventario';
+
+/** El servidor indica por línea si el artículo controla lotes. */
+type LineaPorRecibir = LineaRecepcionPendiente & { controla_lotes?: boolean };
 
 const props = defineProps<{
     orden: {
@@ -32,8 +39,9 @@ const props = defineProps<{
         almacen_id: number;
         estado_etiqueta: string;
     };
-    lineas: LineaRecepcionPendiente[];
+    lineas: LineaPorRecibir[];
     almacenes: OpcionSelectorAlmacen[];
+    ubicaciones: UbicacionesPorAlmacen;
     fechaHoy: string;
     /** Sin permiso de precios no se muestran ni capturan costos: se usa el de la orden. */
     verPrecios: boolean;
@@ -81,8 +89,30 @@ const formulario = useForm({
             linea.costo_unitario === null
                 ? ''
                 : centavosAPesos(linea.costo_unitario),
+        ubicacion_almacen_id: '',
+        lote_codigo: '',
+        lote_fecha_caducidad: '',
     })),
 });
+
+const opcionesUbicacion = computed<OpcionSelector[]>(() =>
+    ubicacionesDe(props.ubicaciones, formulario.almacen_id),
+);
+const hayLotes = computed(() =>
+    props.lineas.some((linea) => linea.controla_lotes === true),
+);
+const mostrarUbicacionLote = computed(
+    () => opcionesUbicacion.value.length > 0 || hayLotes.value,
+);
+
+watch(
+    () => formulario.almacen_id,
+    () => {
+        formulario.lineas.forEach((linea) => {
+            linea.ubicacion_almacen_id = '';
+        });
+    },
+);
 
 function errorDe(clave: string): string | undefined {
     return (formulario.errors as Record<string, string | undefined>)[clave];
@@ -107,19 +137,22 @@ function recibirTodo(): void {
 
 function guardar(): void {
     formulario
-        .transform((datos) =>
-            props.verPrecios
-                ? datos
-                : {
-                      ...datos,
-                      lineas: datos.lineas.map(
-                          ({ linea_orden_compra_id, cantidad }) => ({
-                              linea_orden_compra_id,
-                              cantidad,
-                          }),
-                      ),
-                  },
-        )
+        .transform((datos) => ({
+            ...datos,
+            lineas: datos.lineas.map(({ costo_unitario, ...linea }, indice) => {
+                const controlaLotes =
+                    props.lineas[indice]?.controla_lotes === true;
+
+                return {
+                    ...linea,
+                    ...(props.verPrecios ? { costo_unitario } : {}),
+                    lote_codigo: controlaLotes ? linea.lote_codigo : '',
+                    lote_fecha_caducidad: controlaLotes
+                        ? linea.lote_fecha_caducidad
+                        : '',
+                };
+            }),
+        }))
         .submit(store(props.orden.id), { preserveScroll: true });
 }
 
@@ -229,7 +262,11 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                 </div>
 
                 <InputError
-                    :message="formulario.errors.lineas ?? errorDe('estado')"
+                    :message="
+                        formulario.errors.lineas ??
+                        errorDe('estado') ??
+                        errorDe('lote')
+                    "
                     class="px-4 pt-3"
                 />
 
@@ -270,6 +307,12 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                     class="w-36 px-3 py-2 text-right font-medium"
                                 >
                                     Costo real
+                                </th>
+                                <th
+                                    v-if="mostrarUbicacionLote"
+                                    class="w-56 px-3 py-2 text-left font-medium"
+                                >
+                                    Ubicación / lote
                                 </th>
                             </tr>
                         </thead>
@@ -361,6 +404,79 @@ const claseInput = 'h-8 text-right tabular-nums md:text-compacto';
                                         "
                                         class="mt-1"
                                     />
+                                </td>
+                                <td
+                                    v-if="mostrarUbicacionLote"
+                                    class="px-3 py-2"
+                                >
+                                    <div class="flex flex-col gap-1.5">
+                                        <SelectorFiltro
+                                            v-if="opcionesUbicacion.length > 0"
+                                            v-model="
+                                                formulario.lineas[indice]
+                                                    .ubicacion_almacen_id
+                                            "
+                                            :opciones="opcionesUbicacion"
+                                            :etiqueta="`Ubicación para ${linea.descripcion}`"
+                                            texto-todos="Sin ubicación"
+                                        />
+                                        <InputError
+                                            :message="
+                                                errorDe(
+                                                    `lineas.${indice}.ubicacion_almacen_id`,
+                                                )
+                                            "
+                                        />
+                                        <template v-if="linea.controla_lotes">
+                                            <Input
+                                                v-model="
+                                                    formulario.lineas[indice]
+                                                        .lote_codigo
+                                                "
+                                                autocomplete="off"
+                                                maxlength="60"
+                                                placeholder="Lote (obligatorio)"
+                                                :aria-label="`Lote de ${linea.descripcion}`"
+                                                :aria-invalid="
+                                                    errorDe(
+                                                        `lineas.${indice}.lote_codigo`,
+                                                    )
+                                                        ? true
+                                                        : undefined
+                                                "
+                                                class="h-8 font-mono uppercase md:text-compacto"
+                                            />
+                                            <InputError
+                                                :message="
+                                                    errorDe(
+                                                        `lineas.${indice}.lote_codigo`,
+                                                    )
+                                                "
+                                            />
+                                            <label
+                                                class="flex items-center gap-1.5 text-xs text-muted-foreground"
+                                            >
+                                                Caducidad
+                                                <Input
+                                                    v-model="
+                                                        formulario.lineas[
+                                                            indice
+                                                        ].lote_fecha_caducidad
+                                                    "
+                                                    type="date"
+                                                    :aria-label="`Caducidad del lote de ${linea.descripcion}`"
+                                                    class="h-7 md:text-compacto"
+                                                />
+                                            </label>
+                                            <InputError
+                                                :message="
+                                                    errorDe(
+                                                        `lineas.${indice}.lote_fecha_caducidad`,
+                                                    )
+                                                "
+                                            />
+                                        </template>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>

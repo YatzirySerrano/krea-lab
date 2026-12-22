@@ -6,6 +6,7 @@ use App\Actions\Inventario\GestionarAlmacenes;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Inventario\GuardarAlmacenRequest;
 use App\Models\Almacen;
+use App\Models\Existencia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,7 +25,11 @@ class AlmacenController extends Controller
         Gate::authorize('inventario.almacenes.gestionar');
 
         $almacenes = Almacen::query()
-            ->withCount(['existencias as articulos_con_existencia' => fn ($q) => $q->where('cantidad', '!=', 0)])
+            ->withCount(['ubicaciones'])
+            ->addSelect(['articulos_con_existencia' => Existencia::query()
+                ->selectRaw('count(distinct articulo_inventario_id)')
+                ->whereColumn('existencias.almacen_id', 'almacenes.id')
+                ->where('cantidad', '!=', 0)])
             ->orderByDesc('es_predeterminado')
             ->orderByDesc('activo')
             ->orderBy('nombre')
@@ -37,6 +42,7 @@ class AlmacenController extends Controller
                 'es_predeterminado' => $almacen->es_predeterminado,
                 'activo' => $almacen->activo,
                 'articulos_con_existencia' => (int) $almacen->getAttribute('articulos_con_existencia'),
+                'ubicaciones' => (int) $almacen->getAttribute('ubicaciones_count'),
             ]);
 
         return Inertia::render('admin/inventario/almacenes/Index', [

@@ -64,6 +64,7 @@ const formulario = useForm({
     stock_minimo: props.material?.stock_minimo ?? '',
     stock_maximo: props.material?.stock_maximo ?? '',
     permite_negativo: props.material?.permite_negativo ?? false,
+    controla_lotes: props.material?.controla_lotes ?? false,
     activo: props.material?.activo ?? true,
 });
 
@@ -280,6 +281,27 @@ const claseInput = 'h-8 md:text-compacto';
                             </span>
                             <Switch v-model="formulario.permite_negativo" />
                         </label>
+                        <label
+                            class="flex items-center justify-between gap-3 text-compacto"
+                        >
+                            <span>
+                                Controlar por lotes
+                                <span
+                                    class="block text-xs text-muted-foreground"
+                                    >Cada entrada y salida exige un lote (con
+                                    caducidad opcional). Solo puede cambiarse
+                                    mientras el material no tenga
+                                    existencias.</span
+                                >
+                            </span>
+                            <Switch v-model="formulario.controla_lotes" />
+                        </label>
+                        <p
+                            v-if="formulario.errors.controla_lotes"
+                            class="text-xs text-danger-foreground"
+                        >
+                            {{ formulario.errors.controla_lotes }}
+                        </p>
                         <label
                             class="flex items-center justify-between gap-3 text-compacto"
                         >

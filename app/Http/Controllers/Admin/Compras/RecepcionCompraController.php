@@ -134,9 +134,11 @@ class RecepcionCompraController extends Controller
                 'cantidad_recibida' => $linea->cantidad_recibida,
                 'pendiente' => Decimal::restar(Decimal::normalizar($linea->cantidad), Decimal::normalizar($linea->cantidad_recibida)),
                 'costo_unitario' => $verPrecios ? $linea->costo_unitario : null,
+                'controla_lotes' => $linea->articulo->controla_lotes ?? false,
             ]),
             'verPrecios' => $verPrecios,
             'almacenes' => $consulta->almacenesActivos(),
+            'ubicaciones' => $consulta->ubicacionesPorAlmacen(),
             'fechaHoy' => CarbonImmutable::now(Formato::zonaHoraria())->toDateString(),
         ]);
     }

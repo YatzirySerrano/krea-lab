@@ -21,6 +21,7 @@ return new class extends Migration
             $table->decimal('stock_minimo', 14, 4)->nullable();
             $table->decimal('stock_maximo', 14, 4)->nullable();
             $table->boolean('permite_negativo')->default(false);
+            $table->boolean('controla_lotes')->default(false);
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });

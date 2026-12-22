@@ -58,6 +58,7 @@ class GuardarMaterialRequest extends FormRequest
             'stock_minimo' => ['nullable', ...$this->reglasCantidadNoNegativa()],
             'stock_maximo' => ['nullable', ...$this->reglasCantidadNoNegativa(), 'gte:stock_minimo'],
             'permite_negativo' => ['boolean'],
+            'controla_lotes' => ['boolean'],
             'activo' => ['boolean'],
         ];
     }

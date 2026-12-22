@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Aviso from '@/components/admin/Aviso.vue';
 import CampoFormulario from '@/components/admin/CampoFormulario.vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
 import { nuevaClaveIdempotencia } from '@/components/inventario/formato';
 import SelectorArticulo from '@/components/inventario/SelectorArticulo.vue';
+import {
+    ubicacionesDe,
+    useExistenciasArticulo,
+} from '@/components/inventario/ubicacionesYLotes';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,11 +23,13 @@ import type {
     ArticuloResumen,
     OpcionSelectorAlmacen,
     TipoAjuste,
+    UbicacionesPorAlmacen,
 } from '@/types/inventario';
 
 const props = defineProps<{
     tipos: TipoAjuste[];
     almacenes: OpcionSelectorAlmacen[];
+    ubicaciones: UbicacionesPorAlmacen;
     articulo: ArticuloResumen | null;
 }>();
 
@@ -47,10 +53,37 @@ const formulario = useForm({
     tipo: props.tipos[0]?.valor ?? '',
     articulo_inventario_id: props.articulo?.id ?? (null as number | null),
     almacen_id: almacenPredeterminado,
+    ubicacion_almacen_id: '',
+    lote_codigo: '',
+    lote_fecha_fabricacion: '',
+    lote_fecha_caducidad: '',
     cantidad: '',
     costo_unitario: '',
     motivo: '',
 });
+
+const opcionesUbicacion = computed<OpcionSelector[]>(() =>
+    ubicacionesDe(props.ubicaciones, formulario.almacen_id),
+);
+
+watch(
+    () => formulario.almacen_id,
+    () => {
+        formulario.ubicacion_almacen_id = '';
+    },
+);
+
+/** El servicio de inventario reporta los errores de lote con la clave `lote`. */
+const errorLote = computed(
+    () => (formulario.errors as Record<string, string | undefined>).lote,
+);
+
+const controlaLotes = computed(() => articulo.value?.controla_lotes ?? false);
+const { sugerenciasLote } = useExistenciasArticulo(
+    computed(() => (controlaLotes.value ? (articulo.value?.id ?? null) : null)),
+    computed(() => formulario.almacen_id),
+    computed(() => formulario.ubicacion_almacen_id),
+);
 
 const opcionesTipo = computed<OpcionSelector[]>(() =>
     props.tipos.map(({ valor, etiqueta }) => ({ valor, etiqueta })),
@@ -65,6 +98,9 @@ const tipoActual = computed(
 function alElegirArticulo(seleccionado: ArticuloResumen | null): void {
     articulo.value = seleccionado;
     formulario.articulo_inventario_id = seleccionado?.id ?? null;
+    formulario.lote_codigo = '';
+    formulario.lote_fecha_fabricacion = '';
+    formulario.lote_fecha_caducidad = '';
 }
 
 function guardar(): void {
@@ -74,6 +110,15 @@ function guardar(): void {
             costo_unitario: tipoActual.value?.requiere_costo
                 ? datos.costo_unitario
                 : '',
+            lote_codigo: controlaLotes.value ? datos.lote_codigo : '',
+            lote_fecha_fabricacion:
+                controlaLotes.value && tipoActual.value?.es_entrada
+                    ? datos.lote_fecha_fabricacion
+                    : '',
+            lote_fecha_caducidad:
+                controlaLotes.value && tipoActual.value?.es_entrada
+                    ? datos.lote_fecha_caducidad
+                    : '',
         }))
         .submit(store(), {
             preserveScroll: true,
@@ -136,6 +181,23 @@ function guardar(): void {
                     />
                 </CampoFormulario>
                 <CampoFormulario
+                    v-if="opcionesUbicacion.length > 0"
+                    v-slot="{ id }"
+                    etiqueta="Ubicación"
+                    :error="formulario.errors.ubicacion_almacen_id"
+                    ayuda="Zona, estante o contenedor dentro del almacén."
+                    opcional
+                    class="sm:col-span-2"
+                >
+                    <SelectorFiltro
+                        :id="id"
+                        v-model="formulario.ubicacion_almacen_id"
+                        :opciones="opcionesUbicacion"
+                        etiqueta="Ubicación"
+                        texto-todos="Sin ubicación específica"
+                    />
+                </CampoFormulario>
+                <CampoFormulario
                     v-slot="{ id, invalido, describedBy }"
                     etiqueta="Artículo"
                     :error="formulario.errors.articulo_inventario_id"
@@ -151,6 +213,78 @@ function guardar(): void {
                         @update:model-value="alElegirArticulo"
                     />
                 </CampoFormulario>
+                <template v-if="controlaLotes">
+                    <CampoFormulario
+                        v-slot="{ id, invalido, describedBy }"
+                        etiqueta="Lote"
+                        :error="formulario.errors.lote_codigo ?? errorLote"
+                        :ayuda="
+                            tipoActual?.es_entrada
+                                ? 'Si el lote no existe se registra con este ajuste.'
+                                : 'Debe ser un lote con existencia en el almacén.'
+                        "
+                        requerido
+                        :class="tipoActual?.es_entrada ? '' : 'sm:col-span-2'"
+                    >
+                        <Input
+                            :id="id"
+                            v-model="formulario.lote_codigo"
+                            autocomplete="off"
+                            maxlength="60"
+                            list="sugerencias-lote-ajuste"
+                            :aria-invalid="invalido || undefined"
+                            :aria-describedby="describedBy"
+                            class="h-8 font-mono uppercase md:text-compacto"
+                        />
+                        <datalist id="sugerencias-lote-ajuste">
+                            <option
+                                v-for="sugerencia in sugerenciasLote"
+                                :key="sugerencia.codigo"
+                                :value="sugerencia.codigo"
+                            >
+                                {{ sugerencia.descripcion }}
+                            </option>
+                        </datalist>
+                    </CampoFormulario>
+                    <template v-if="tipoActual?.es_entrada">
+                        <CampoFormulario
+                            v-slot="{ id, invalido, describedBy }"
+                            etiqueta="Caducidad del lote"
+                            :error="formulario.errors.lote_fecha_caducidad"
+                            opcional
+                        >
+                            <Input
+                                :id="id"
+                                v-model="formulario.lote_fecha_caducidad"
+                                type="date"
+                                :aria-invalid="invalido || undefined"
+                                :aria-describedby="describedBy"
+                                class="h-8 md:text-compacto"
+                            />
+                        </CampoFormulario>
+                        <CampoFormulario
+                            v-slot="{ id, invalido, describedBy }"
+                            etiqueta="Fabricación del lote"
+                            :error="formulario.errors.lote_fecha_fabricacion"
+                            opcional
+                        >
+                            <Input
+                                :id="id"
+                                v-model="formulario.lote_fecha_fabricacion"
+                                type="date"
+                                :aria-invalid="invalido || undefined"
+                                :aria-describedby="describedBy"
+                                class="h-8 md:text-compacto"
+                            />
+                        </CampoFormulario>
+                        <p
+                            class="self-end text-xs text-muted-foreground sm:pb-2"
+                        >
+                            Las fechas solo se guardan al registrar un lote
+                            nuevo.
+                        </p>
+                    </template>
+                </template>
                 <CampoFormulario
                     v-slot="{ id, invalido, describedBy }"
                     etiqueta="Cantidad"

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $folio
  * @property int $proveedor_id
  * @property int $almacen_id
+ * @property int|null $solicitud_compra_id
  * @property EstadoOrdenCompra $estado
  * @property Carbon $fecha_emision
  * @property Carbon|null $fecha_esperada
@@ -42,7 +44,7 @@ class OrdenCompra extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['folio', 'proveedor_id', 'almacen_id', 'estado', 'fecha_emision', 'fecha_esperada', 'notas', 'motivo_cancelacion', 'creada_por'];
+    protected $fillable = ['folio', 'proveedor_id', 'almacen_id', 'solicitud_compra_id', 'estado', 'fecha_emision', 'fecha_esperada', 'notas', 'motivo_cancelacion', 'creada_por'];
 
     /**
      * @return array<string, string>
@@ -73,6 +75,26 @@ class OrdenCompra extends Model
     public function almacen(): BelongsTo
     {
         return $this->belongsTo(Almacen::class, 'almacen_id');
+    }
+
+    /**
+     * Solicitud de compra de la que nació la orden (si la hay).
+     *
+     * @return BelongsTo<SolicitudCompra, $this>
+     */
+    public function solicitud(): BelongsTo
+    {
+        return $this->belongsTo(SolicitudCompra::class, 'solicitud_compra_id');
+    }
+
+    /**
+     * Cotización ganadora de la que se generó la orden (si la hay).
+     *
+     * @return HasOne<CotizacionProveedor, $this>
+     */
+    public function cotizacion(): HasOne
+    {
+        return $this->hasOne(CotizacionProveedor::class, 'orden_compra_id');
     }
 
     /**

@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import Aviso from '@/components/admin/Aviso.vue';
 import CampoFormulario from '@/components/admin/CampoFormulario.vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
 import { nuevaClaveIdempotencia } from '@/components/inventario/formato';
 import SelectorArticulo from '@/components/inventario/SelectorArticulo.vue';
+import {
+    ubicacionesDe,
+    useExistenciasArticulo,
+} from '@/components/inventario/ubicacionesYLotes';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,10 +22,12 @@ import type { OpcionSelector } from '@/types';
 import type {
     ArticuloResumen,
     OpcionSelectorAlmacen,
+    UbicacionesPorAlmacen,
 } from '@/types/inventario';
 
 const props = defineProps<{
     almacenes: OpcionSelectorAlmacen[];
+    ubicaciones: UbicacionesPorAlmacen;
     articulo: ArticuloResumen | null;
 }>();
 
@@ -43,6 +49,9 @@ const formulario = useForm({
         props.almacenes.find((almacen) => almacen.es_predeterminado)?.valor ??
         '',
     almacen_destino_id: '',
+    ubicacion_origen_id: '',
+    ubicacion_destino_id: '',
+    lote_codigo: '',
     cantidad: '',
     motivo: '',
 });
@@ -50,34 +59,78 @@ const formulario = useForm({
 const opcionesAlmacen = computed<OpcionSelector[]>(() =>
     props.almacenes.map(({ valor, etiqueta }) => ({ valor, etiqueta })),
 );
-const opcionesDestino = computed<OpcionSelector[]>(() =>
-    opcionesAlmacen.value.filter(
-        (opcion) => opcion.valor !== formulario.almacen_origen_id,
-    ),
+const ubicacionesOrigen = computed<OpcionSelector[]>(() =>
+    ubicacionesDe(props.ubicaciones, formulario.almacen_origen_id),
+);
+const ubicacionesDestino = computed<OpcionSelector[]>(() =>
+    ubicacionesDe(props.ubicaciones, formulario.almacen_destino_id),
+);
+const esReubicacion = computed(
+    () =>
+        formulario.almacen_origen_id !== '' &&
+        formulario.almacen_origen_id === formulario.almacen_destino_id,
+);
+/** Se requiere otro almacén, o bien un almacén con ubicaciones para mover entre ellas. */
+const puedeTransferir = computed(
+    () =>
+        props.almacenes.length >= 2 ||
+        props.almacenes.some(
+            (almacen) =>
+                ubicacionesDe(props.ubicaciones, almacen.valor).length > 0,
+        ),
+);
+
+watch(
+    () => formulario.almacen_origen_id,
+    () => {
+        formulario.ubicacion_origen_id = '';
+    },
+);
+watch(
+    () => formulario.almacen_destino_id,
+    () => {
+        formulario.ubicacion_destino_id = '';
+    },
+);
+
+const controlaLotes = computed(() => articulo.value?.controla_lotes ?? false);
+const { sugerenciasLote } = useExistenciasArticulo(
+    computed(() => (controlaLotes.value ? (articulo.value?.id ?? null) : null)),
+    computed(() => formulario.almacen_origen_id),
+    computed(() => formulario.ubicacion_origen_id),
+);
+const errorLote = computed(
+    () => (formulario.errors as Record<string, string | undefined>).lote,
 );
 
 function alElegirArticulo(seleccionado: ArticuloResumen | null): void {
     articulo.value = seleccionado;
     formulario.articulo_inventario_id = seleccionado?.id ?? null;
+    formulario.lote_codigo = '';
 }
 
 function guardar(): void {
-    formulario.submit(store(), {
-        preserveScroll: true,
-        onSuccess: () => {
-            formulario.clave_idempotencia = nuevaClaveIdempotencia();
-        },
-    });
+    formulario
+        .transform((datos) => ({
+            ...datos,
+            lote_codigo: controlaLotes.value ? datos.lote_codigo : '',
+        }))
+        .submit(store(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                formulario.clave_idempotencia = nuevaClaveIdempotencia();
+            },
+        });
 }
 </script>
 
 <template>
-    <Head title="Transferencia entre almacenes" />
+    <Head title="Transferencia de inventario" />
 
     <div class="flex flex-1 flex-col">
         <PageHeader
-            titulo="Transferencia entre almacenes"
-            descripcion="Registra la salida del almacén de origen y la entrada en el destino en una sola operación, al costo promedio vigente."
+            titulo="Transferencia de inventario"
+            descripcion="Registra la salida del origen y la entrada en el destino en una sola operación, al costo promedio vigente. Para reubicar dentro de un almacén, elige el mismo almacén y otra ubicación."
         />
 
         <form
@@ -85,8 +138,9 @@ function guardar(): void {
             novalidate
             @submit.prevent="guardar"
         >
-            <Aviso v-if="almacenes.length < 2" tono="advertencia">
-                Se necesitan al menos dos almacenes activos para transferir.
+            <Aviso v-if="!puedeTransferir" tono="advertencia">
+                Se necesitan dos almacenes activos, o un almacén con ubicaciones
+                internas, para transferir.
             </Aviso>
 
             <section
@@ -116,11 +170,52 @@ function guardar(): void {
                     <SelectorFiltro
                         :id="id"
                         v-model="formulario.almacen_destino_id"
-                        :opciones="opcionesDestino"
+                        :opciones="opcionesAlmacen"
                         etiqueta="Almacén destino"
                         texto-todos="Selecciona…"
                     />
                 </CampoFormulario>
+                <template
+                    v-if="
+                        ubicacionesOrigen.length > 0 ||
+                        ubicacionesDestino.length > 0
+                    "
+                >
+                    <CampoFormulario
+                        v-slot="{ id }"
+                        etiqueta="Ubicación de origen"
+                        :error="formulario.errors.ubicacion_origen_id"
+                        opcional
+                    >
+                        <SelectorFiltro
+                            :id="id"
+                            v-model="formulario.ubicacion_origen_id"
+                            :opciones="ubicacionesOrigen"
+                            etiqueta="Ubicación de origen"
+                            texto-todos="Sin ubicación específica"
+                        />
+                    </CampoFormulario>
+                    <CampoFormulario
+                        v-slot="{ id }"
+                        etiqueta="Ubicación destino"
+                        :error="formulario.errors.ubicacion_destino_id"
+                        :ayuda="
+                            esReubicacion
+                                ? 'Reubicación: debe ser distinta de la de origen.'
+                                : undefined
+                        "
+                        :opcional="!esReubicacion"
+                        :requerido="esReubicacion"
+                    >
+                        <SelectorFiltro
+                            :id="id"
+                            v-model="formulario.ubicacion_destino_id"
+                            :opciones="ubicacionesDestino"
+                            etiqueta="Ubicación destino"
+                            texto-todos="Sin ubicación específica"
+                        />
+                    </CampoFormulario>
+                </template>
                 <CampoFormulario
                     v-slot="{ id, invalido, describedBy }"
                     etiqueta="Artículo"
@@ -137,6 +232,34 @@ function guardar(): void {
                         :described-by="describedBy"
                         @update:model-value="alElegirArticulo"
                     />
+                </CampoFormulario>
+                <CampoFormulario
+                    v-if="controlaLotes"
+                    v-slot="{ id, invalido, describedBy }"
+                    etiqueta="Lote"
+                    :error="formulario.errors.lote_codigo ?? errorLote"
+                    ayuda="Sale y entra el mismo lote; debe tener existencia en el origen."
+                    requerido
+                >
+                    <Input
+                        :id="id"
+                        v-model="formulario.lote_codigo"
+                        autocomplete="off"
+                        maxlength="60"
+                        list="sugerencias-lote-transferencia"
+                        :aria-invalid="invalido || undefined"
+                        :aria-describedby="describedBy"
+                        class="h-8 font-mono uppercase md:text-compacto"
+                    />
+                    <datalist id="sugerencias-lote-transferencia">
+                        <option
+                            v-for="sugerencia in sugerenciasLote"
+                            :key="sugerencia.codigo"
+                            :value="sugerencia.codigo"
+                        >
+                            {{ sugerencia.descripcion }}
+                        </option>
+                    </datalist>
                 </CampoFormulario>
                 <CampoFormulario
                     v-slot="{ id, invalido, describedBy }"
@@ -182,7 +305,7 @@ function guardar(): void {
                 <Button
                     type="submit"
                     size="sm"
-                    :disabled="formulario.processing || almacenes.length < 2"
+                    :disabled="formulario.processing || !puedeTransferir"
                 >
                     <Spinner v-if="formulario.processing" />
                     Transferir

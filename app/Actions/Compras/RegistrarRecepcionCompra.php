@@ -2,6 +2,7 @@
 
 namespace App\Actions\Compras;
 
+use App\Actions\Inventario\GestionarLotes;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\TipoMovimientoInventario;
 use App\Models\Almacen;
@@ -9,6 +10,7 @@ use App\Models\LineaOrdenCompra;
 use App\Models\LineaRecepcionCompra;
 use App\Models\OrdenCompra;
 use App\Models\RecepcionCompra;
+use App\Models\UbicacionAlmacen;
 use App\Models\User;
 use App\Services\Folios\GeneradorFolios;
 use App\Services\Inventario\ServicioInventario;
@@ -25,10 +27,14 @@ class RegistrarRecepcionCompra
     public function __construct(
         private readonly ServicioInventario $inventario,
         private readonly GeneradorFolios $folios,
+        private readonly GestionarLotes $lotes,
     ) {}
 
     /**
-     * @param  list<array{linea_orden_compra_id: int, cantidad: string|int|float, costo_unitario?: string|int|float|null}>  $lineas
+     * Cada línea puede indicar la ubicación interna destino y, si el artículo controla lotes, el código del lote
+     * (obligatorio en ese caso; se registra si no existe con sus fechas).
+     *
+     * @param  list<array{linea_orden_compra_id: int, cantidad: string|int|float, costo_unitario?: string|int|float|null, ubicacion_almacen_id?: int|null, lote_codigo?: string|null, lote_fecha_fabricacion?: string|null, lote_fecha_caducidad?: string|null}>  $lineas
      */
     public function ejecutar(OrdenCompra $orden, array $lineas, Almacen $almacen, string $fecha, User $actor, ?string $notas = null): RecepcionCompra
     {
@@ -79,8 +85,18 @@ class RegistrarRecepcionCompra
                     'costo_unitario' => $costo,
                 ]);
 
+                $articulo = $lineaOrden->articulo()->firstOrFail();
+                $lote = $this->lotes->resolver(
+                    $articulo,
+                    $datos['lote_codigo'] ?? null,
+                    esEntrada: true,
+                    fechas: ['fecha_fabricacion' => $datos['lote_fecha_fabricacion'] ?? null, 'fecha_caducidad' => $datos['lote_fecha_caducidad'] ?? null],
+                    campo: "lineas.{$indice}.lote_codigo",
+                );
+                $ubicacionId = $datos['ubicacion_almacen_id'] ?? null;
+
                 $this->inventario->registrar(
-                    articulo: $lineaOrden->articulo()->firstOrFail(),
+                    articulo: $articulo,
                     almacen: $almacen,
                     tipo: TipoMovimientoInventario::EntradaCompra,
                     cantidad: $cantidad,
@@ -89,6 +105,8 @@ class RegistrarRecepcionCompra
                     motivo: "Recepción {$recepcion->folio} de {$orden->folio}",
                     claveIdempotencia: "recepcion_compra_linea:{$lineaRecepcion->id}",
                     usuario: $actor,
+                    ubicacion: $ubicacionId === null ? null : UbicacionAlmacen::query()->findOrFail($ubicacionId),
+                    lote: $lote,
                 );
 
                 $lineaOrden->forceFill(['cantidad_recibida' => Decimal::sumar(Decimal::normalizar($lineaOrden->cantidad_recibida), $cantidad)])->save();
