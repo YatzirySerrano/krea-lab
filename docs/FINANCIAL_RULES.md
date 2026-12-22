@@ -410,7 +410,7 @@ Precisiones tomadas al implementar; donde difieren del texto anterior, prevalece
    redondeado por línea), no `cantidad × precio_unitario` recalculado: evita diferencias de redondeo entre
    reporte y documento.
 2. **Movimientos financieros** son únicos por (origen, tipo): una transferencia genera exactamente dos
-   (`transferencia_salida` y `transferencia_entrada`).
+   (una `salida` en la cuenta de origen y una `entrada` en la de destino).
 3. **Reversas**: la fila espejo nace con estado `cancelado` y saldo 0, folio original con sufijo `-R`, fecha del
    momento de la cancelación (periodo abierto) y `revierte_a_id` al original.
 4. **Periodos** se crean de forma perezosa (`AsegurarPeriodoAbierto`) al registrar el primer hecho del mes.

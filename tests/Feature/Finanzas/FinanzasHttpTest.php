@@ -153,6 +153,10 @@ test('an internal transfer is neutral and can be reversed', function () {
     expect($indicadores->saldoCuenta($this->mundo->caja->refresh()))->toBe($this->mundo->caja->saldo_inicial_centavos)
         ->and($indicadores->saldoCuenta($this->mundo->banco->refresh()))->toBe($this->mundo->banco->saldo_inicial_centavos);
 
+    $this->get(route('admin.finanzas.cuentas.show', $this->mundo->caja))->assertInertia(fn (Assert $p) => $p
+        ->where('movimientos.data', fn ($movimientos) => collect($movimientos)->pluck('monto_centavos')->sort()->values()->all() === [-50000, 50000])
+        ->etc());
+
     $this->get(route('admin.finanzas.transferencias.index'))->assertInertia(fn (Assert $p) => $p
         ->component('admin/finanzas/Transferencias')
         ->has('transferencias.data', 2));

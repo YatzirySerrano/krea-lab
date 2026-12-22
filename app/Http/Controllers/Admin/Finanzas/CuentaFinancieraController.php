@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Finanzas;
 use App\Actions\Catalogo\Importe;
 use App\Actions\Finanzas\GestionarCatalogosFinancieros;
 use App\Enums\TipoCuentaFinanciera;
+use App\Enums\TipoMovimientoFinanciero;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Finanzas\GuardarCuentaRequest;
 use App\Models\CuentaFinanciera;
@@ -79,7 +80,7 @@ class CuentaFinancieraController extends Controller
                 'tipo_etiqueta' => $m->tipo->etiqueta(),
                 'categoria' => $m->categoria->nombre ?? '—',
                 'origen' => $m->origen_type,
-                'monto_centavos' => $m->monto_centavos,
+                'monto_centavos' => $m->tipo === TipoMovimientoFinanciero::Entrada ? $m->monto_centavos : -$m->monto_centavos,
                 'es_reversa' => $m->revierte_a_id !== null,
             ]);
 
