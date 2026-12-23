@@ -87,12 +87,25 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 ## Pruebas ejecutadas (2026-12-22)
 
-| Verificación                               | Resultado                                                                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Suite en SQLite                            | 783 pruebas: 773 en verde, 10 omitidas (concurrencia, solo MySQL)                                                         |
-| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 783/783 en verde, incluidas concurrencia de inventario, pagos, reembolsos, reservas, caja, cupones y liberación de OP     |
-| Navegador (`--group=browser`)              | 26/26 (marca, accesibilidad axe, foco, 390 px, movimiento reducido, CSP sin violaciones, compra en línea con y sin cupón) |
-| Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                                                               |
+| Verificación                               | Resultado                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| Suite en SQLite                            | 814 pruebas: 804 en verde, 10 omitidas (concurrencia, solo MySQL)                |
+| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 814/814 en verde                                                                 |
+| Navegador (`--group=browser`)              | 34/34 (incluye la portada en 1440/768/390 px, animaciones y movimiento reducido) |
+| Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                      |
+
+## Experiencia pública completa (bloque 4)
+
+- Causa de la portada vacía en local: la base `krea_lab` estaba desfasada (8 tablas y 18 columnas faltantes) y sin
+  contenido; el seeder de contenido solo creaba borradores y no había fotografías ni secciones de personalización,
+  envíos o galería. Se reconstruyó `krea_lab` con autorización del propietario (`migrate:fresh --seed`).
+- `php artisan krea:publicar-contenido-inicial [--dry-run]`: publica de forma idempotente la portada, servicios y
+  «Nosotros» sin tocar páginas editadas, publicadas ni configuración; legales, historia, preguntas frecuentes, contacto,
+  envíos y formas de pago siguen en borrador hasta que existan sus datos. 13 fotografías de procesos con licencia
+  Unsplash/Pexels (créditos en `database/seeders/medios/CREDITOS.md`), reemplazables desde el ERP.
+- Secciones nuevas `galeria`, `personalizacion`, `envios`; pie administrable; encabezado con las páginas publicadas.
+- Verificado en Chromium real contra la base local (1440, 768, 390 px): se corrigieron fotos bloqueadas por la CSP
+  (origen del almacenamiento), fotos borrosas (`sizes` sin recorte ni parallax) y un título cortado.
 
 ## Revisión independiente y correcciones (bloque 4)
 
