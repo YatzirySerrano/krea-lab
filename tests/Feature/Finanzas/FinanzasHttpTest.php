@@ -2,14 +2,18 @@
 
 use App\Actions\Comercial\EntregarPedido;
 use App\Actions\Finanzas\AsegurarPeriodoAbierto;
+use App\Actions\Finanzas\RegistrarCobroCliente;
 use App\Enums\EstadoPago;
 use App\Enums\EstadoPagoPedido;
 use App\Enums\EstadoPeriodoFinanciero;
+use App\Enums\EstadoProcesamientoEvento;
 use App\Enums\MetodoPago;
 use App\Enums\NaturalezaDocumento;
+use App\Enums\PasarelaPago;
 use App\Enums\TipoPago;
 use App\Models\CategoriaFinanciera;
 use App\Models\DocumentoSaldo;
+use App\Models\EventoPasarela;
 use App\Models\Pago;
 use App\Models\Rol;
 use App\Models\TransferenciaInterna;
@@ -273,4 +277,27 @@ test('collecting a sale receivable from the document screen updates the order an
     expect($this->mundo->documentoDe($segunda)->saldo_centavos)->toBe(0)
         ->and($pago->fresh()->saldo_no_aplicado_centavos)->toBe(0);
     $this->mundo->verificarInvariantes();
+});
+
+test('a period with unapplied payments or gateway events pending reconciliation cannot be closed', function () {
+    // Un anticipo de un pedido es un pasivo identificado: no bloquea. Un cobro sin pedido ni cliente sí.
+    $this->mundo->cobrar($this->mundo->pedido(), 30000, $this->mundo->caja, MetodoPago::Efectivo, 'anticipo');
+    $sinIdentificar = app(RegistrarCobroCliente::class)->ejecutar($this->mundo->banco, MetodoPago::Transferencia, 5000, CarbonImmutable::now(), 'deposito-sin-identificar', $this->mundo->usuario);
+    $evento = EventoPasarela::query()->forceCreate([
+        'pasarela' => PasarelaPago::Openpay, 'clave_idempotencia' => 'evento-error', 'tipo' => 'charge.refunded',
+        'fecha_evento' => CarbonImmutable::now(), 'estado_procesamiento' => EstadoProcesamientoEvento::Error, 'error' => 'Sin pago local',
+    ]);
+
+    $this->mundo->viajar('2027-01-05 18:00:00');
+    $periodo = app(AsegurarPeriodoAbierto::class)->resolver(CarbonImmutable::parse('2026-12-15 18:00:00'));
+
+    $this->actingAs($this->tesorero)->post(route('admin.finanzas.periodos.cerrar', $periodo))->assertSessionHasErrors('estado');
+    expect($periodo->refresh()->estado)->not->toBe(EstadoPeriodoFinanciero::Cerrado);
+
+    $sinIdentificar->forceFill(['saldo_no_aplicado_centavos' => 0])->saveQuietly();
+    $this->post(route('admin.finanzas.periodos.cerrar', $periodo))->assertSessionHasErrors('estado');
+
+    $evento->forceFill(['estado_procesamiento' => EstadoProcesamientoEvento::Procesado])->save();
+    $this->post(route('admin.finanzas.periodos.cerrar', $periodo))->assertSessionHasNoErrors();
+    expect($periodo->refresh()->estado)->toBe(EstadoPeriodoFinanciero::Cerrado);
 });
