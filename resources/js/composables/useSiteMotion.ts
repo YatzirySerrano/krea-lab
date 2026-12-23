@@ -106,6 +106,15 @@ function desplazamientoEncabezado(): number {
         return 0;
     }
 
+    // Altura real del encabezado fijo (incluye la franja de anuncios de StoreLayout).
+    const encabezado = document.querySelector<HTMLElement>(
+        '[data-encabezado-publico]',
+    );
+
+    if (encabezado) {
+        return encabezado.offsetHeight;
+    }
+
     const valor = getComputedStyle(document.documentElement)
         .getPropertyValue('--altura-encabezado')
         .trim();

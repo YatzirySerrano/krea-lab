@@ -323,23 +323,97 @@ setLayoutProps({
   fuera del viewport.
 - Animar solo `transform`/`opacity`/`clip-path`; los revelados usan las propiedades individuales `translate`/`scale` para
   no chocar con los `transform` de GSAP; el parallax va en una capa interna distinta de la que se revela.
+- **Three.js solo en escritorio** (`esEscritorio()`, ≥ 1024 px) **y con WebGL** (comprobación previa barata en
+  `HeroFabricacion`, antes de pedir el chunk). En móvil y tableta el hero usa `medioRespaldo` (o el fondo marino) y
+  `escenaFabricacion` no se descarga; con movimiento reducido o `efectos.escena3d = false`, tampoco.
+- **Shell del ERP asíncrono**: `AdminLayout` se carga con `defineAsyncComponent` (`app.ts`); `app.blade.php` lo precarga
+  (`modulepreload`) solo en `admin/*` y en `settings/*` del personal, sin cascada. Los componentes públicos importan la
+  ruta del panel desde `@/actions/.../PanelController`: el índice `@/routes/admin` arrastra las rutas de todos los
+  módulos (los índices de Wayfinder no son _tree-shakeable_).
+- **Imágenes**: `ImagenMedio`/`FotoEditorial` con `srcset` + `sizes` ajustados al ancho real de la retícula, `width`/`height`
+  del medio y `aspect-*` en el contenedor (sin CLS). `prioridad` (`loading="eager"` + `fetchpriority="high"`) solo en la
+  imagen principal: hero, primera imagen de la ficha, medio del encabezado del catálogo o las dos primeras tarjetas si no
+  hay medio; el resto `lazy`. Las miniaturas de la galería piden `sizes="64px"`.
+- **Fuentes**: WOFF2 alojadas con `font-display: swap`; se precargan solo Geist 400/500 y Outfit 600 (las del primer
+  pintado). Geist Mono y los demás pesos se cargan bajo demanda.
+- **Prefetch de Inertia** (`<Link prefetch>`, al pasar el puntero) en tarjetas de producto, migas, categorías,
+  colecciones y accesos a «Ver catálogo».
+- **Sin CLS en el encabezado**: la franja de anuncios tiene altura fija (`h-11`) y `StoreLayout` suma esa altura a
+  `--altura-encabezado` desde el servidor (SSR) cuando hay anuncios; nada se mide en el cliente.
 
-### Responsive y movimiento reducido
+#### Presupuestos (JS gzip, `npm run build`, medido el 2026-12-22)
 
-| Comportamiento | Escritorio con puntero fino            | Táctil / móvil                  | Movimiento reducido   |
-| -------------- | -------------------------------------- | ------------------------------- | --------------------- |
-| Lenis          | Sí (solo tienda)                       | Nativo                          | Nativo                |
-| Hero           | 3D animado, fijado 90 %, cámara scroll | 3D estático o `medioRespaldo`   | `medioRespaldo`       |
-| Manifiesto     | Scrub (y fijado si `fijar`)            | Estático                        | Estático              |
-| Proceso        | Fijado con ventana y zoom              | Manual + autoplay 6 s con pausa | Manual, sin autoplay  |
-| Marquee        | 38 s, velocidad modulada               | Igual                           | Estático              |
-| Parallax       | ±6 %, escala 1.14                      | ±3.5 %, escala 1.08             | No                    |
-| Magnetismo     | Sí                                     | No                              | No                    |
-| Encabezado     | Se oculta al bajar, vuelve al subir    | Igual; menú a pantalla completa | Igual, sin transición |
+Peso de JavaScript del primer pintado: `app.ts` + chunk de la página + sus importaciones estáticas (manifiesto de Vite).
+Sin CSS (un solo `app.css`: 151.8 kB, 24.9 kB gzip).
 
-Pruebas de humo: `tests/Browser/MarcaTest.php` (390 px sin desborde, escena 3D y proceso fijo en escritorio, todo visible con
-`reducedMotion: 'reduce'`, transición entre páginas sin residuos de ScrollTrigger). Usan la página técnica
-`pages/marca/Muestrario.vue`, que no tiene ruta en la aplicación.
+| Página                  | Antes | Ahora | Presupuesto |
+| ----------------------- | ----- | ----- | ----------- |
+| `tienda/Inicio`         | 226.4 | 143.6 | ≤ 160 kB    |
+| `tienda/catalogo/Index` | 221.6 | 139.0 | ≤ 160 kB    |
+| `tienda/productos/Show` | 222.0 | 139.1 | ≤ 160 kB    |
+| `cuenta/Inicio`         | 216.4 | 133.5 | ≤ 150 kB    |
+| `auth/Login`            | —     | 155.3 | ≤ 170 kB    |
+| `admin/Panel` (+ shell) | —     | 260.7 | ≤ 300 kB    |
+
+Chunks diferidos (no cuentan en el primer pintado): `escenaFabricacion` (three) 140.1 kB, solo escritorio con WebGL;
+`gsap` 27.6 kB + `ScrollTrigger` 17.6 kB + `lenis` 6.9 kB, solo tienda; `AdminLayout` 29.6 kB, solo ERP.
+Chunk de entrada `app` 32.4 kB (antes 178.1 kB: incluía el shell del ERP y las rutas de Wayfinder de todos los módulos).
+Medición reproducible: recorrer el manifiesto desde `resources/js/app.ts` y `resources/js/pages/<página>.vue` sumando
+`imports` (no `dynamicImports`) y comprimir cada archivo con gzip nivel 9.
+
+#### SSR
+
+`npm run build:ssr` genera `bootstrap/ssr/app.js`. Verificado en ejecución el 2026-12-22: el bundle se arrancó en un
+puerto temporal (el de `config/inertia.php`, 13714, no se tocó) y se enviaron objetos de página reales a `POST /render`:
+
+- Del servidor local (`php -S`, solo GET): inicio, catálogo, colecciones, búsqueda con y sin resultados, carrito,
+  login, registro, recuperación de contraseña y 404 de producto, página, colección y ruta inexistente.
+- Generados por la aplicación con datos de fábrica (hero, anuncios, producto, colección, página del CMS): inicio con
+  hero, ficha, página del CMS, colección, catálogo, portal (inicio, direcciones, cotizaciones, devoluciones, garantías),
+  403, panel y usuarios del ERP y perfil del personal (el shell asíncrono del ERP se renderiza en el servidor).
+- Sintéticos: 500 y 503 sin datos compartidos, pedidos y pagos del portal vacíos.
+
+Todos renderizaron sin errores ni accesos a `window`/`document`/`localStorage` en el registro del servidor SSR.
+`initializeTheme()`/`updateTheme()` salen si no hay `window`; `useSiteMotion`, `useGsap`, las directivas, el encabezado y
+`BarraAnuncios` solo tocan el DOM en `onMounted`, en manejadores de eventos o tras `esNavegador()`. Regla: toda API del
+navegador va en un ciclo de vida del cliente o un manejador, nunca en `setup` ni en el nivel del módulo.
+
+## Accesibilidad (WCAG 2.2 AA)
+
+Reglas de la tienda, el portal y las páginas de error (el ERP sigue `components/admin`):
+
+- **Salto al contenido**: primer elemento enfocable de `StoreLayout` y `AccountLayout`; lleva el foco a `#contenido`.
+- **Orden de foco** = orden visual. Una tarjeta de producto tiene un solo destino enfocable (el nombre); la imagen enlaza
+  con el puntero pero lleva `tabindex="-1"` y `aria-hidden`.
+- **Sin trampas de foco**: el menú móvil es un diálogo modal con trampa _intencional_ (Tab/Shift+Tab ciclan dentro),
+  Escape cierra y devuelve el foco al botón. La búsqueda del encabezado es un panel no modal (botón con
+  `aria-expanded`/`aria-controls`); al abrir enfoca el campo, Escape lo cierra y devuelve el foco; solo existe en el DOM
+  mientras está abierto. El carrito es una página (no un cajón), sin trampa.
+- **Anuncios** (`BarraAnuncios`): región `aria-label="Anuncios"`; sin rotación automática (2.2.2); con varios, botones
+  «Anuncio anterior/siguiente» de 44 px y texto en `aria-live="polite"`. Siempre sólida sobre marino profundo
+  (crema tenue 8.83:1), también con el encabezado transparente.
+- **Objetivos táctiles ≥ 44 px en móvil** (`min-h-11`/`size-11`/`h-11`): encabezado, menú, navegación del portal,
+  filtros del catálogo (cada opción es una fila de 44 px; 32–36 px desde `lg`), paginación, migas, selector de variante,
+  botones de error. Los enlaces dentro de un párrafo quedan exentos (2.5.8).
+- **Formularios**: cada control con `<label>`; los errores llevan `id` y el control `aria-invalid` + `aria-describedby`
+  solo cuando hay error (`AgregarAlCarrito`, `CampoFormulario` en el ERP). Resúmenes de error con `role="alert"`.
+- **Estados**: conteo del catálogo en `role="status"`; estados vacíos honestos con `EstadoVacioTienda` (título + qué falta
+    - acción si existe); esqueletos con `role="status"` y barras `aria-hidden` en cargas diferidas.
+- **Contraste**: solo combinaciones de la tabla de contraste; foco visible `ring-2` en `--ring` (claro) o verde agua
+  (sobre marino).
+- **Movimiento reducido**: todo visible de inmediato, sin Lenis, sin GSAP, sin escena 3D ni autoplay (ver tabla).
+- **Páginas de error** (`pages/errores/Estado.vue`, `App\Support\PaginasError` vía `Inertia::handleExceptionsUsing`):
+  403, 404, 419, 429, 500 y 503 (mantenimiento) con encabezado y pie públicos, `h1` propio, `noindex` y una salida
+  («Volver a intentar», «Iniciar sesión», «Ir al inicio», «Ver catálogo» en 404). 500 y 503 se sirven sin datos
+  compartidos (no tocan la base de datos); 500 muestra la referencia de correlación. Con `APP_DEBUG`, 500 conserva la
+  página de depuración. Las solicitudes JSON reciben JSON.
+
+Verificación automática: `tests/Browser/AccesibilidadTest.php` (grupo `browser`): axe-core sin violaciones críticas ni
+serias (incluye contraste) en inicio, catálogo, búsqueda vacía, ficha, colecciones, página del CMS, 404 y portal;
+salto al contenido; trampa y restauración de foco del menú móvil; búsqueda por teclado; anuncios sobre el hero y en
+páginas normales; movimiento reducido; objetivos de 44 px en el encabezado y la navegación del portal; 390 px sin
+desbordamiento horizontal en todas las páginas públicas y del portal. Pendiente de revisión humana: lector de
+pantalla real (VoiceOver/NVDA) y zoom al 200/400 %.
 
 ## Layouts públicos
 

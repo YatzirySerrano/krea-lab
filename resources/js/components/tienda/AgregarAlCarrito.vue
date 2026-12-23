@@ -55,6 +55,13 @@ const vendible = computed(
         props.variante.disponibilidad !== 'agotado' &&
         !requiereArchivo.value,
 );
+/** Error de validación de una opción de personalización (`personalizacion.<id>`). */
+function errorOpcion(id: number): string | undefined {
+    return (form.errors as Record<string, string | undefined>)[
+        `personalizacion.${id}`
+    ];
+}
+
 const errores = computed(() =>
     Object.entries(form.errors as Record<string, string>)
         .filter(([campo]) => campo !== 'cantidad')
@@ -102,6 +109,12 @@ function agregar(): void {
                     v-if="opcion.valores.length"
                     :id="`personalizacion-${opcion.id}`"
                     v-model="form.personalizacion[String(opcion.id)]"
+                    :aria-invalid="errorOpcion(opcion.id) ? 'true' : undefined"
+                    :aria-describedby="
+                        errorOpcion(opcion.id)
+                            ? `error-personalizacion-${opcion.id}`
+                            : undefined
+                    "
                     :required="opcion.esObligatoria"
                     class="h-11 rounded-md border bg-background px-3"
                 >
@@ -123,6 +136,12 @@ function agregar(): void {
                     v-else-if="opcion.tipo === 'texto_largo'"
                     :id="`personalizacion-${opcion.id}`"
                     v-model="form.personalizacion[String(opcion.id)]"
+                    :aria-invalid="errorOpcion(opcion.id) ? 'true' : undefined"
+                    :aria-describedby="
+                        errorOpcion(opcion.id)
+                            ? `error-personalizacion-${opcion.id}`
+                            : undefined
+                    "
                     :maxlength="opcion.maxCaracteres ?? undefined"
                     :required="opcion.esObligatoria"
                     rows="3"
@@ -132,6 +151,12 @@ function agregar(): void {
                     v-else-if="opcion.tipo === 'color'"
                     :id="`personalizacion-${opcion.id}`"
                     v-model="form.personalizacion[String(opcion.id)]"
+                    :aria-invalid="errorOpcion(opcion.id) ? 'true' : undefined"
+                    :aria-describedby="
+                        errorOpcion(opcion.id)
+                            ? `error-personalizacion-${opcion.id}`
+                            : undefined
+                    "
                     type="color"
                     class="h-11 w-20 rounded-md border bg-background px-1"
                 />
@@ -139,6 +164,12 @@ function agregar(): void {
                     v-else
                     :id="`personalizacion-${opcion.id}`"
                     v-model="form.personalizacion[String(opcion.id)]"
+                    :aria-invalid="errorOpcion(opcion.id) ? 'true' : undefined"
+                    :aria-describedby="
+                        errorOpcion(opcion.id)
+                            ? `error-personalizacion-${opcion.id}`
+                            : undefined
+                    "
                     :type="opcion.tipo === 'numero' ? 'number' : 'text'"
                     :inputmode="
                         opcion.tipo === 'numero' ? 'decimal' : undefined
@@ -148,18 +179,11 @@ function agregar(): void {
                     class="h-11 rounded-md border bg-background px-3"
                 />
                 <p
-                    v-if="
-                        form.errors[
-                            `personalizacion.${opcion.id}` as keyof typeof form.errors
-                        ]
-                    "
+                    v-if="errorOpcion(opcion.id)"
+                    :id="`error-personalizacion-${opcion.id}`"
                     class="text-xs text-destructive"
                 >
-                    {{
-                        form.errors[
-                            `personalizacion.${opcion.id}` as keyof typeof form.errors
-                        ]
-                    }}
+                    {{ errorOpcion(opcion.id) }}
                 </p>
             </div>
         </fieldset>
@@ -177,12 +201,14 @@ function agregar(): void {
                     inputmode="numeric"
                     class="h-11 w-20 rounded-md border bg-background px-3"
                     :aria-invalid="form.errors.cantidad ? 'true' : undefined"
-                    aria-describedby="error-cantidad"
+                    :aria-describedby="
+                        form.errors.cantidad ? 'error-cantidad' : undefined
+                    "
                 />
             </div>
             <button
                 type="submit"
-                class="inline-flex h-11 flex-1 items-center justify-center rounded-md bg-foreground px-5 text-sm font-medium text-background hover:opacity-90 disabled:opacity-60"
+                class="inline-flex h-11 flex-1 items-center justify-center rounded-md bg-foreground px-5 text-sm font-medium text-background outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
                 :disabled="form.processing"
             >
                 {{ form.processing ? 'Agregando…' : 'Agregar al carrito' }}
@@ -200,7 +226,9 @@ function agregar(): void {
         </ul>
         <p v-if="form.recentlySuccessful" class="text-sm" role="status">
             Listo.
-            <Link :href="carritoIndex()" class="underline underline-offset-4"
+            <Link
+                :href="carritoIndex()"
+                class="inline-flex min-h-11 items-center underline underline-offset-4 sm:min-h-0"
                 >Ver carrito</Link
             >
         </p>

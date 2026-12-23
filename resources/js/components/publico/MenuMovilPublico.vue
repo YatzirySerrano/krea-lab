@@ -6,7 +6,8 @@ import BrandMark from '@/components/BrandMark.vue';
 import { estaActivoPublico } from '@/lib/navegacionPublica';
 import type { ElementoNavegacionPublica } from '@/lib/navegacionPublica';
 import { home, login, register } from '@/routes';
-import { panel } from '@/routes/admin';
+// Acción del controlador (archivo propio): el índice `@/routes/admin` arrastraría todas las rutas del ERP.
+import panel from '@/actions/App/Http/Controllers/Admin/PanelController';
 import { inicio as inicioCuenta } from '@/routes/cuenta';
 
 /**
@@ -21,8 +22,8 @@ defineProps<{
 const abierto = defineModel<boolean>('abierto', { default: false });
 
 const page = usePage();
-const usuario = computed(() => page.props.auth.user);
-const accesoErp = computed(() => page.props.auth.accesoErp === true);
+const usuario = computed(() => page.props.auth?.user ?? null);
+const accesoErp = computed(() => page.props.auth?.accesoErp === true);
 
 const boton = ref<HTMLButtonElement | null>(null);
 const dialogo = ref<HTMLElement | null>(null);
@@ -119,7 +120,7 @@ const claseSecundaria =
                     @keydown="alTeclear"
                 >
                     <div
-                        class="contenedor-tienda flex h-(--altura-encabezado) shrink-0 items-center justify-between"
+                        class="contenedor-tienda flex h-18 shrink-0 items-center justify-between"
                     >
                         <Link
                             :href="home()"

@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, Search, ShoppingBag } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ChevronDown, Search, ShoppingBag, X } from '@lucide/vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import BrandMark from '@/components/BrandMark.vue';
+import BarraAnuncios from '@/components/publico/BarraAnuncios.vue';
 import MenuMovilPublico from '@/components/publico/MenuMovilPublico.vue';
 import {
     bloquearDesplazamiento,
@@ -15,14 +23,19 @@ import {
 } from '@/lib/navegacionPublica';
 import type { ElementoNavegacionPublica } from '@/lib/navegacionPublica';
 import { home, login, register } from '@/routes';
-import { panel } from '@/routes/admin';
+// Acción del controlador (archivo propio): el índice `@/routes/admin` arrastraría todas las rutas del ERP.
+import panel from '@/actions/App/Http/Controllers/Admin/PanelController';
 import { inicio as inicioCuenta } from '@/routes/cuenta';
+import type { DatosTienda } from '@/types/tienda';
 
 /**
  * Encabezado de la tienda y del portal: siempre sobre fondo marino (el logotipo
  * es crema). `transparente` lo deja sin fondo sobre un hero oscuro hasta ~24 px de
  * desplazamiento. `ocultable` lo esconde al bajar y lo muestra al subir (nunca con
  * foco dentro, menú abierto o en compra).
+ *
+ * `anuncios` (solo la tienda) agrega la franja de anuncios encima de la barra; el layout reserva su
+ * altura en `--altura-encabezado`. La búsqueda abre un panel (solo existe en el DOM mientras está abierto).
  */
 const props = withDefaults(
     defineProps<{
@@ -34,6 +47,7 @@ const props = withDefaults(
         busquedaUrl?: string | null;
         carritoUrl?: string | null;
         carritoCantidad?: number | null;
+        anuncios?: DatosTienda['anuncios'];
     }>(),
     {
         transparente: false,
@@ -43,12 +57,14 @@ const props = withDefaults(
         busquedaUrl: accesosPublicos.busqueda,
         carritoUrl: accesosPublicos.carrito,
         carritoCantidad: null,
+        anuncios: () => [],
     },
 );
 
 const page = usePage();
-const usuario = computed(() => page.props.auth.user);
-const accesoErp = computed(() => page.props.auth.accesoErp === true);
+// Las páginas de error pueden llegar sin props compartidas (p. ej. 404 fuera de una ruta).
+const usuario = computed(() => page.props.auth?.user ?? null);
+const accesoErp = computed(() => page.props.auth?.accesoErp === true);
 const urlActual = computed(() => page.url);
 
 const encabezado = ref<HTMLElement | null>(null);
@@ -58,9 +74,48 @@ const focoDentro = ref(false);
 const menuAbierto = ref(false);
 const desplegableAbierto = ref<number | null>(null);
 const botonesDesplegable = ref<HTMLButtonElement[]>([]);
+const busquedaAbierta = ref(false);
+const botonBusqueda = ref<HTMLButtonElement | null>(null);
+const campoBusqueda = ref<HTMLInputElement | null>(null);
+const textoBusqueda = ref('');
+
+function terminoEnUrl(url: string): string {
+    return new URL(url, 'http://local').searchParams.get('q') ?? '';
+}
+
+async function abrirBusqueda(): Promise<void> {
+    textoBusqueda.value = terminoEnUrl(urlActual.value);
+    busquedaAbierta.value = true;
+    await nextTick();
+    campoBusqueda.value?.focus();
+}
+
+function cerrarBusqueda(devolverFoco = false): void {
+    busquedaAbierta.value = false;
+
+    if (devolverFoco) {
+        botonBusqueda.value?.focus();
+    }
+}
+
+function enviarBusqueda(): void {
+    const q = textoBusqueda.value.trim();
+
+    if (!props.busquedaUrl || q === '') {
+        campoBusqueda.value?.focus();
+
+        return;
+    }
+
+    router.get(props.busquedaUrl, { q });
+}
 
 const solido = computed(
-    () => !props.transparente || desplazado.value || menuAbierto.value,
+    () =>
+        !props.transparente ||
+        desplazado.value ||
+        menuAbierto.value ||
+        busquedaAbierta.value,
 );
 
 const visibleForzado = computed(
@@ -69,6 +124,7 @@ const visibleForzado = computed(
         props.compra ||
         focoDentro.value ||
         menuAbierto.value ||
+        busquedaAbierta.value ||
         desplegableAbierto.value !== null,
 );
 
@@ -146,8 +202,14 @@ function enfocarPrimerHijo(indice: number): void {
 }
 
 function alTeclear(evento: KeyboardEvent): void {
-    if (evento.key === 'Escape' && desplegableAbierto.value !== null) {
+    if (evento.key !== 'Escape') {
+        return;
+    }
+
+    if (desplegableAbierto.value !== null) {
         cerrarDesplegable(true);
+    } else if (busquedaAbierta.value) {
+        cerrarBusqueda(true);
     }
 }
 
@@ -171,6 +233,7 @@ function alDesenfocar(evento: FocusEvent): void {
     if (!siguiente || !encabezado.value?.contains(siguiente)) {
         focoDentro.value = false;
         cerrarDesplegable();
+        cerrarBusqueda();
     }
 }
 
@@ -192,6 +255,7 @@ onMounted(() => {
     document.addEventListener('click', alClicFuera);
     quitarNavegacion = router.on('navigate', () => {
         cerrarDesplegable();
+        cerrarBusqueda();
         menuAbierto.value = false;
         oculto.value = false;
     });
@@ -231,8 +295,10 @@ const claseEnlace =
         @focusin="alEnfocar"
         @focusout="alDesenfocar"
     >
+        <BarraAnuncios v-if="anuncios.length" :anuncios="anuncios" />
+
         <div
-            class="contenedor-tienda flex h-(--altura-encabezado) items-center justify-between gap-6"
+            class="contenedor-tienda flex h-18 items-center justify-between gap-6"
         >
             <Link
                 :href="home()"
@@ -338,14 +404,26 @@ const claseEnlace =
             </nav>
 
             <div class="flex items-center gap-1 sm:gap-3">
-                <Link
+                <button
                     v-if="busquedaUrl"
-                    :href="busquedaUrl"
+                    ref="botonBusqueda"
+                    type="button"
                     class="inline-flex size-11 items-center justify-center rounded-sm text-crema-tenue outline-none hover:text-crema focus-visible:ring-2 focus-visible:ring-agua"
-                    aria-label="Buscar"
+                    :aria-label="busquedaAbierta ? 'Cerrar búsqueda' : 'Buscar'"
+                    :aria-expanded="busquedaAbierta"
+                    aria-controls="buscador-publico"
+                    data-boton-busqueda
+                    @click="
+                        busquedaAbierta ? cerrarBusqueda(true) : abrirBusqueda()
+                    "
                 >
-                    <Search class="size-5" aria-hidden="true" />
-                </Link>
+                    <X
+                        v-if="busquedaAbierta"
+                        class="size-5"
+                        aria-hidden="true"
+                    />
+                    <Search v-else class="size-5" aria-hidden="true" />
+                </button>
                 <Link
                     v-if="carritoUrl"
                     :href="carritoUrl"
@@ -400,6 +478,42 @@ const claseEnlace =
                     class="lg:hidden"
                 />
             </div>
+        </div>
+
+        <div
+            v-if="busquedaUrl && busquedaAbierta"
+            id="buscador-publico"
+            class="border-t border-crema/10 bg-marino-profundo"
+        >
+            <form
+                role="search"
+                method="get"
+                :action="busquedaUrl"
+                class="contenedor-tienda flex items-center gap-3 py-3"
+                @submit.prevent="enviarBusqueda"
+            >
+                <label for="busqueda-publica" class="sr-only"
+                    >Buscar productos</label
+                >
+                <input
+                    id="busqueda-publica"
+                    ref="campoBusqueda"
+                    v-model="textoBusqueda"
+                    name="q"
+                    type="search"
+                    maxlength="100"
+                    autocomplete="off"
+                    enterkeyhint="search"
+                    placeholder="Buscar productos"
+                    class="h-11 min-w-0 flex-1 rounded-md border border-crema/20 bg-transparent px-3 text-base text-crema outline-none placeholder:text-crema-tenue focus-visible:border-agua focus-visible:ring-2 focus-visible:ring-agua/40"
+                />
+                <button
+                    type="submit"
+                    class="inline-flex h-11 shrink-0 items-center rounded-md bg-turquesa px-4 text-sm font-medium text-marino outline-none hover:bg-agua focus-visible:ring-2 focus-visible:ring-crema"
+                >
+                    Buscar
+                </button>
+            </form>
         </div>
     </header>
 </template>

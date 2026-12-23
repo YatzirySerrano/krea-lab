@@ -125,9 +125,11 @@ const accesosCompras = computed(() => [
             <h2 id="compras-cuenta" class="text-sm font-medium">Compras</h2>
             <div
                 v-if="compras === null && !errorCompras"
-                class="h-16 animate-pulse rounded-md border bg-surface"
-                aria-hidden="true"
-            />
+                role="status"
+                class="h-16 animate-pulse rounded-md border bg-surface motion-reduce:animate-none"
+            >
+                <span class="sr-only">Cargando el resumen de compras…</span>
+            </div>
             <Link
                 v-else-if="compras?.ultimoPedido"
                 :href="compras.ultimoPedido.url"
@@ -146,6 +148,14 @@ const accesosCompras = computed(() => [
                     formatearCentavos(compras.ultimoPedido.totalCentavos)
                 }}</span>
             </Link>
+            <p
+                v-else-if="errorCompras"
+                role="status"
+                class="text-sm text-muted-foreground"
+            >
+                No pudimos cargar el resumen de compras. Recarga la página para
+                intentarlo de nuevo.
+            </p>
             <ul class="divide-y rounded-md border bg-surface">
                 <li v-for="acceso in accesosCompras" :key="acceso.href">
                     <Link

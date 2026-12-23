@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { useSiteMotion } from '@/composables/useSiteMotion';
 import { useTransicionesPagina } from '@/composables/useTransicionesPagina';
 import { accesosPublicos } from '@/lib/navegacionPublica';
+import type { DatosTienda } from '@/types/tienda';
 
 /**
  * Layout persistente de la tienda pública (`tienda/*`).
@@ -19,6 +20,10 @@ import { accesosPublicos } from '@/lib/navegacionPublica';
  * - `eslogan`: texto del pie (por omisión el eslogan de marca).
  *
  * Si la página no fija `carritoCantidad`, se usa la prop compartida `carritoEncabezado` (middleware `CompartirCarrito`).
+ *
+ * Los anuncios vigentes (prop compartida `tienda.anuncios`) se muestran en una franja dentro del encabezado fijo.
+ * Su altura se suma a `--altura-encabezado` en la raíz del layout para que el relleno superior, el hero
+ * transparente, los `sticky` y las anclas la descuenten sin medir en el cliente (sin CLS y compatible con SSR).
  */
 const props = withDefaults(
     defineProps<{
@@ -41,9 +46,21 @@ const props = withDefaults(
     },
 );
 
-const page = usePage<{ carritoEncabezado?: { url: string; piezas: number } }>();
+const page = usePage<{
+    carritoEncabezado?: { url: string; piezas: number };
+    tienda?: DatosTienda;
+}>();
 const cantidadCarrito = computed<number | null>(
     () => props.carritoCantidad ?? page.props.carritoEncabezado?.piezas ?? null,
+);
+
+const anuncios = computed(() => page.props.tienda?.anuncios ?? []);
+
+/** Barra del encabezado (4.5rem) + franja de anuncios (h-11 = 2.75rem) si hay anuncios. */
+const estiloRaiz = computed(() =>
+    anuncios.value.length > 0
+        ? { '--altura-encabezado': 'calc(4.5rem + 2.75rem)' }
+        : undefined,
 );
 
 const contenido = ref<HTMLElement | null>(null);
@@ -55,6 +72,7 @@ useTransicionesPagina(contenido);
 <template>
     <div
         class="flex min-h-svh flex-col bg-tienda text-tienda-texto"
+        :style="estiloRaiz"
         data-area="tienda"
     >
         <a
@@ -71,6 +89,7 @@ useTransicionesPagina(contenido);
             :busqueda-url="busquedaUrl"
             :carrito-url="carritoUrl"
             :carrito-cantidad="cantidadCarrito"
+            :anuncios="anuncios"
         />
 
         <main

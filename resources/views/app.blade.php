@@ -42,7 +42,17 @@
 
         @fonts
 
-        @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
+        {{-- El shell del ERP es un chunk asíncrono (resources/js/app.ts): se precarga solo donde se usa. --}}
+        @php
+            $usaShellErp = str_starts_with($page['component'], 'admin/')
+                || (str_starts_with($page['component'], 'settings/') && data_get($page, 'props.auth.accesoErp') === true);
+        @endphp
+        @vite(array_filter([
+            'resources/css/app.css',
+            'resources/js/app.ts',
+            "resources/js/pages/{$page['component']}.vue",
+            $usaShellErp ? 'resources/js/layouts/AdminLayout.vue' : null,
+        ]))
         <x-inertia::head>
             <title>{{ config('app.name', 'Laravel') }}</title>
         </x-inertia::head>

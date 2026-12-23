@@ -25,7 +25,8 @@ defineProps<{ migas: Miga[] }>();
                 <Link
                     v-else
                     :href="miga.url"
-                    class="hover:text-foreground hover:underline"
+                    prefetch
+                    class="inline-flex min-h-11 items-center rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-6"
                     >{{ miga.nombre }}</Link
                 >
             </li>
