@@ -201,10 +201,7 @@ const erroresPago = computed(() =>
                     (sin ningún cargo) y sus productos regresan para que veas el
                     precio actual antes de decidir.
                 </p>
-                <ul
-                    v-if="erroresPago.length"
-                    class="text-sm text-destructive"
-                >
+                <ul v-if="erroresPago.length" class="text-sm text-destructive">
                     <li v-for="mensaje in erroresPago" :key="mensaje">
                         {{ mensaje }}
                     </li>

@@ -138,7 +138,8 @@ function guardar(): void {
         monto_centavos: centavos(d.monto),
         motivo: d.motivo,
         descripcion: d.descripcion,
-        nota_credito_id: d.nota_credito_id === '' ? null : Number(d.nota_credito_id),
+        nota_credito_id:
+            d.nota_credito_id === '' ? null : Number(d.nota_credito_id),
         clave_idempotencia: d.clave_idempotencia,
     })).submit(reembolsar(seleccionado.value.id), {
         preserveScroll: true,

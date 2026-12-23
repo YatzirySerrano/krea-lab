@@ -178,7 +178,12 @@ function crearOrdenProduccion(linea: LineaPedidoDetalle): void {
 const columnasPromociones: ColumnaTabla[] = [
     { clave: 'promocion', titulo: 'Promoción' },
     { clave: 'cupon', titulo: 'Cupón' },
-    { clave: 'lineas', titulo: 'Líneas', alineacion: 'derecha', ocultarEnMovil: true },
+    {
+        clave: 'lineas',
+        titulo: 'Líneas',
+        alineacion: 'derecha',
+        ocultarEnMovil: true,
+    },
     { clave: 'estado', titulo: 'Uso' },
     { clave: 'descuento_centavos', titulo: 'Descuento', alineacion: 'derecha' },
 ];
