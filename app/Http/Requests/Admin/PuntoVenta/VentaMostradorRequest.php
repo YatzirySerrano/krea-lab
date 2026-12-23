@@ -52,7 +52,7 @@ class VentaMostradorRequest extends FormRequest
             'pagos.*.metodo' => ['required', Rule::in([MetodoPago::Efectivo->value, MetodoPago::Tarjeta->value, MetodoPago::Transferencia->value])],
             'pagos.*.monto' => $this->reglasPesos(false),
             'pagos.*.recibido' => $this->reglasPesos(false),
-            'pagos.*.referencia' => ['nullable', 'string', 'max:60', 'not_regex:/\d{13,}/'],
+            'pagos.*.referencia' => ['nullable', 'string', 'max:60', 'not_regex:/(\d[ .-]?){13,}/'],
             'clave_idempotencia' => $registrar ? $this->reglasClave() : ['nullable'],
         ];
     }

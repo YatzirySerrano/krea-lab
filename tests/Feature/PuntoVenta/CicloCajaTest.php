@@ -58,7 +58,7 @@ test('full cash cycle: opening, cash and mixed sales, withdrawal and close with 
     );
     expect(PagoSesionCaja::query()->where('venta_sesion_caja_id', $mixta->id)->orderBy('id')->pluck('monto_centavos', 'metodo')->all())
         ->toBe(['tarjeta' => 100000, 'efectivo' => 132000])
-        ->and(Pago::query()->where('tipo', TipoPago::CobroCliente)->where('cuenta_financiera_id', $this->f->banco->id)->sum('monto_centavos'))->toBe(100000);
+        ->and((int) Pago::query()->where('tipo', TipoPago::CobroCliente)->where('cuenta_financiera_id', $this->f->banco->id)->sum('monto_centavos'))->toBe(100000);
 
     $this->f->paso([], fn () => $this->sesiones->registrarMovimiento($sesion, TipoMovimientoCaja::Salida, 100000, $this->f->banco, 'Depósito a banco', $this->mundo->cajero, (string) Str::uuid()));
 
