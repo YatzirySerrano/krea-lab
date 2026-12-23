@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import BarraProgresoLectura from '@/components/marca/BarraProgresoLectura.vue';
 import EncabezadoPublico from '@/components/publico/EncabezadoPublico.vue';
 import PiePublico from '@/components/publico/PiePublico.vue';
@@ -16,6 +17,8 @@ import { accesosPublicos } from '@/lib/navegacionPublica';
  * - `compra`: carrito/checkout — sin Lenis, sin barra de lectura, encabezado fijo.
  * - `busquedaUrl` / `carritoUrl` / `carritoCantidad`: accesos del encabezado (null = ocultos).
  * - `eslogan`: texto del pie (por omisión el eslogan de marca).
+ *
+ * Si la página no fija `carritoCantidad`, se usa la prop compartida `carritoEncabezado` (middleware `CompartirCarrito`).
  */
 const props = withDefaults(
     defineProps<{
@@ -36,6 +39,11 @@ const props = withDefaults(
         carritoUrl: accesosPublicos.carrito,
         carritoCantidad: null,
     },
+);
+
+const page = usePage<{ carritoEncabezado?: { url: string; piezas: number } }>();
+const cantidadCarrito = computed<number | null>(
+    () => props.carritoCantidad ?? page.props.carritoEncabezado?.piezas ?? null,
 );
 
 const contenido = ref<HTMLElement | null>(null);
@@ -62,7 +70,7 @@ useTransicionesPagina(contenido);
             :compra="compra"
             :busqueda-url="busquedaUrl"
             :carrito-url="carritoUrl"
-            :carrito-cantidad="carritoCantidad"
+            :carrito-cantidad="cantidadCarrito"
         />
 
         <main

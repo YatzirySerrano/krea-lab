@@ -1,5 +1,6 @@
 import { home } from '@/routes';
 import { buscar, catalogo } from '@/routes/tienda';
+import { index as carrito } from '@/routes/tienda/carrito';
 import { index as colecciones } from '@/routes/tienda/colecciones';
 
 /**
@@ -33,7 +34,7 @@ export const navegacionPublica: ElementoNavegacionPublica[] = [
 
 export const accesosPublicos: AccesosPublicos = {
     busqueda: buscar().url,
-    carrito: null,
+    carrito: carrito().url,
 };
 
 /** Ruta (sin dominio ni consulta) para comparar con la URL actual. */

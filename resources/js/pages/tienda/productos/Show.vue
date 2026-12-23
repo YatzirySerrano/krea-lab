@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
+import AgregarAlCarrito from '@/components/tienda/AgregarAlCarrito.vue';
 import BarraTienda from '@/components/tienda/BarraTienda.vue';
 import ImagenMedio from '@/components/tienda/ImagenMedio.vue';
 import MetaSeo from '@/components/tienda/MetaSeo';
@@ -15,8 +16,8 @@ import type { PropsProducto, VarianteProductoPublica } from '@/types/tienda';
  * Detalle de producto. La variante se resuelve en el cliente a partir de los datos del servidor
  * (combinación de valores de atributos); precios y disponibilidad vienen calculados del servidor.
  *
- * Área de compra: preparada para el bloque de comercio (carrito), que recibirá `varianteSeleccionada.id`
- * y las respuestas de personalización. Hasta entonces no hay botones de compra.
+ * Área de compra: `AgregarAlCarrito` envía `varianteSeleccionada.id`, la cantidad y las respuestas de
+ * personalización; los productos sujetos a cotización solo muestran «Solicitar cotización».
  */
 const props = defineProps<PropsProducto>();
 
@@ -461,10 +462,6 @@ const dimensiones = computed(() => {
                         </ul>
                     </section>
 
-                    <!--
-                        Área de compra: la conectará el bloque de comercio (carrito/checkout) con
-                        `varianteSeleccionada.id` y las respuestas de personalización.
-                    -->
                     <div
                         id="area-compra"
                         :data-variante-id="
@@ -472,12 +469,11 @@ const dimensiones = computed(() => {
                         "
                         class="flex flex-col gap-3"
                     >
-                        <a
-                            v-if="cotizacionUrl"
-                            :href="cotizacionUrl"
-                            class="inline-flex h-11 items-center justify-center rounded-md bg-foreground px-5 text-sm font-medium text-background hover:opacity-90"
-                            >Solicitar cotización</a
-                        >
+                        <AgregarAlCarrito
+                            :variante="varianteSeleccionada"
+                            :opciones="producto.opcionesPersonalizacion"
+                            :cotizacion-url="cotizacionUrl"
+                        />
                     </div>
 
                     <div
