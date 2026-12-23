@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 /**
  * Punto único de escritura de la bitácora de auditoría.
  *
- * Sanea valores sensibles antes de persistirlos y adjunta usuario, IP, origen e identificador de correlación.
+ * Sanea valores sensibles (con `ClasificadorDatosAuditoria`) antes de persistirlos y adjunta usuario, IP, origen e identificador de correlación.
  */
 class RegistradorAuditoria
 {
@@ -21,17 +21,10 @@ class RegistradorAuditoria
 
     public const string VALOR_OCULTO = '[OCULTO]';
 
-    /**
-     * Fragmentos de clave cuyos valores nunca se registran.
-     *
-     * @var list<string>
-     */
-    private const array CLAVES_SENSIBLES = [
-        'password', 'contrasena', 'token', 'secret', 'secreto', 'llave_privada', 'private_key',
-        'two_factor', 'recovery_code', 'cvv', 'cvc', 'numero_tarjeta', 'card_number', 'api_key',
-    ];
-
-    public function __construct(private readonly Request $request) {}
+    public function __construct(
+        private readonly Request $request,
+        private readonly ClasificadorDatosAuditoria $clasificador,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $valoresAnteriores
@@ -59,9 +52,9 @@ class RegistradorAuditoria
             'entidad_tipo' => $entidad ? $entidad->getMorphClass() : null,
             'entidad_id' => $entidad ? (string) $entidad->getKey() : null,
             'descripcion' => $descripcion !== null ? Str::limit($descripcion, 250) : null,
-            'valores_anteriores' => $valoresAnteriores === [] ? null : $this->sanear($valoresAnteriores),
-            'valores_nuevos' => $valoresNuevos === [] ? null : $this->sanear($valoresNuevos),
-            'contexto' => $contexto === [] ? null : $this->sanear($contexto),
+            'valores_anteriores' => $valoresAnteriores === [] ? null : $this->sanear($valoresAnteriores, $modulo),
+            'valores_nuevos' => $valoresNuevos === [] ? null : $this->sanear($valoresNuevos, $modulo),
+            'contexto' => $contexto === [] ? null : $this->sanear($contexto, $modulo),
             'motivo' => $motivo,
             'direccion_ip' => $this->esSolicitudWeb() ? $this->request->ip() : null,
             'agente_usuario' => $this->esSolicitudWeb() ? Str::limit((string) $this->request->userAgent(), 490) : null,
@@ -71,24 +64,14 @@ class RegistradorAuditoria
     }
 
     /**
-     * @param  array<string, mixed>  $valores
-     * @return array<string, mixed>
+     * Aplica el clasificador único: secretos, datos personales y sueldos nunca se guardan.
+     *
+     * @param  array<array-key, mixed>  $valores
+     * @return array<array-key, mixed>
      */
-    public function sanear(array $valores): array
+    public function sanear(array $valores, string $modulo = '*'): array
     {
-        $saneados = [];
-
-        foreach ($valores as $clave => $valor) {
-            if ($this->esClaveSensible((string) $clave)) {
-                $saneados[$clave] = self::VALOR_OCULTO;
-
-                continue;
-            }
-
-            $saneados[$clave] = is_array($valor) ? $this->sanear($valor) : $valor;
-        }
-
-        return $saneados;
+        return $this->clasificador->paraGuardar($valores, $modulo);
     }
 
     public function idCorrelacion(): string
@@ -101,19 +84,6 @@ class RegistradorAuditoria
         }
 
         return $id;
-    }
-
-    private function esClaveSensible(string $clave): bool
-    {
-        $clave = Str::lower($clave);
-
-        foreach (self::CLAVES_SENSIBLES as $fragmento) {
-            if (str_contains($clave, $fragmento)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function esSolicitudWeb(): bool
