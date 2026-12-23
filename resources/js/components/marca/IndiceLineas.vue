@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import FotoEditorial from '@/components/marca/FotoEditorial.vue';
 import TituloRevelado from '@/components/marca/TituloRevelado.vue';
 import EnvolturaSeccion from '@/components/marca/secciones/EnvolturaSeccion.vue';
@@ -25,6 +25,32 @@ const lineaActiva = computed(
     () => props.seccion.datos.lineas[activo.value] ?? null,
 );
 const revelar = computed(() => props.seccion.efectos.revelado);
+
+/**
+ * Foto mostrada: la de la línea activa; si esa línea no tiene medio, se conserva la
+ * última que sí tenía (la columna nunca queda vacía mientras exista alguna foto).
+ */
+const fotoVisible = ref(0);
+const hayFotos = computed(() =>
+    props.seccion.datos.lineas.some((linea) => linea.medio !== null),
+);
+
+watch(
+    activo,
+    (indice) => {
+        const lineas = props.seccion.datos.lineas;
+
+        if (lineas[indice]?.medio) {
+            fotoVisible.value = indice;
+        } else if (!lineas[fotoVisible.value]?.medio) {
+            fotoVisible.value = Math.max(
+                0,
+                lineas.findIndex((linea) => linea.medio !== null),
+            );
+        }
+    },
+    { immediate: true },
+);
 
 let observador: IntersectionObserver | null = null;
 
@@ -118,13 +144,16 @@ const claseTitulo =
                         class="sticky top-[calc(var(--altura-encabezado)+2rem)] flex flex-col gap-5"
                         aria-hidden="true"
                     >
-                        <div class="relative aspect-[4/5] overflow-hidden">
+                        <div
+                            v-if="hayFotos"
+                            class="relative aspect-[4/5] overflow-hidden"
+                        >
                             <div
                                 v-for="(linea, indice) in seccion.datos.lineas"
                                 :key="linea.id"
                                 class="absolute inset-0 transition-[opacity,scale] duration-700 ease-marca"
                                 :class="
-                                    activo === indice
+                                    fotoVisible === indice
                                         ? 'scale-100 opacity-100'
                                         : 'scale-[1.04] opacity-0'
                                 "
@@ -137,7 +166,6 @@ const claseTitulo =
                                     :revelar="false"
                                     :mostrar-credito="false"
                                 />
-                                <div v-else class="size-full bg-sup-texto/5" />
                             </div>
                         </div>
                         <p

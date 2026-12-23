@@ -52,7 +52,7 @@ useGsap(raiz, ({ gsap, raiz: elemento, escritorio }) => {
     <EnvolturaSeccion :seccion="seccion">
         <div
             ref="raiz"
-            class="contenedor-tienda grid min-h-[80svh] items-center gap-10 py-20 lg:grid-cols-12 lg:gap-6 lg:py-28"
+            class="contenedor-tienda grid items-center gap-10 py-24 lg:min-h-[80svh] lg:grid-cols-12 lg:gap-6 lg:py-28"
         >
             <p
                 ref="texto"
