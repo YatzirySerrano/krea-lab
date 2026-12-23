@@ -247,7 +247,10 @@ export type DatosTienda = {
      */
     pie: {
         descripcion: string | null;
-        columnas: { titulo: string; enlaces: { texto: string; url: string }[] }[];
+        columnas: {
+            titulo: string;
+            enlaces: { texto: string; url: string }[];
+        }[];
         correo: string | null;
         telefono: string | null;
         horario: string | null;
