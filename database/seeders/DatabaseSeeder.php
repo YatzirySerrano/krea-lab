@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             ComercialSeeder::class,
             FinanzasSeeder::class,
             MaquinariaSeeder::class,
+            ProduccionSeeder::class,
             PersonalSeeder::class,
             ContenidoSeeder::class,
         ]);

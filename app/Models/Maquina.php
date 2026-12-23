@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $ubicacion
  * @property EstadoMaquina $estado
  * @property int|null $usuario_id
+ * @property int|null $empleado_id
  * @property string $horometro_inicial_horas
  * @property string $horometro_horas
  * @property string|null $potencia_watts
@@ -65,7 +66,7 @@ class Maquina extends Model
     protected $fillable = [
         'codigo', 'nombre', 'tipo_maquina_id', 'marca', 'modelo', 'numero_serie', 'fecha_adquisicion',
         'costo_adquisicion_centavos', 'valor_residual_centavos', 'vida_util_horas', 'garantia_hasta',
-        'almacen_id', 'ubicacion', 'usuario_id', 'horometro_inicial_horas', 'potencia_watts',
+        'almacen_id', 'ubicacion', 'usuario_id', 'empleado_id', 'horometro_inicial_horas', 'potencia_watts',
         'factor_uso_potencia', 'costo_operativo_centavos_por_hora', 'notas', 'creado_por',
     ];
 
@@ -128,6 +129,16 @@ class Maquina extends Model
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'usuario_id');
+    }
+
+    /**
+     * Empleado responsable de la máquina en el taller.
+     *
+     * @return BelongsTo<Empleado, $this>
+     */
+    public function empleadoResponsable(): BelongsTo
+    {
+        return $this->belongsTo(Empleado::class, 'empleado_id');
     }
 
     /**

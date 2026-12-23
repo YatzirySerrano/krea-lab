@@ -2,6 +2,7 @@
 
 namespace App\Actions\Compras;
 
+use App\Actions\Finanzas\RegistrarDocumentoCompra;
 use App\Actions\Inventario\GestionarLotes;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\TipoMovimientoInventario;
@@ -21,6 +22,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Registra una recepción total o parcial: crea la recepción, sus líneas y los movimientos de entrada
  * (costo real de adquisición, idempotentes por línea de recepción) y actualiza el estado de la orden.
+ * En la misma transacción genera la cuenta por pagar de lo recibido con `RegistrarDocumentoCompra`
+ * (FINANCIAL_RULES §2.2: inventario y CxP nacen juntos; idempotente por recepción).
  */
 class RegistrarRecepcionCompra
 {
@@ -28,6 +31,7 @@ class RegistrarRecepcionCompra
         private readonly ServicioInventario $inventario,
         private readonly GeneradorFolios $folios,
         private readonly GestionarLotes $lotes,
+        private readonly RegistrarDocumentoCompra $documentos,
     ) {}
 
     /**
@@ -120,6 +124,7 @@ class RegistrarRecepcionCompra
                 fn (LineaOrdenCompra $l): bool => Decimal::comparar(Decimal::normalizar($l->cantidad_recibida), Decimal::normalizar($l->cantidad)) >= 0,
             );
             $orden->update(['estado' => $completa ? EstadoOrdenCompra::Recibida : EstadoOrdenCompra::RecibidaParcial]);
+            $this->documentos->ejecutar($recepcion, $actor);
 
             return $recepcion;
         });

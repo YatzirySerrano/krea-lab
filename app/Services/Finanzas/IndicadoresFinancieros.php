@@ -17,6 +17,7 @@ use App\Enums\TipoResultado;
 use App\Models\CategoriaFinanciera;
 use App\Models\CuentaFinanciera;
 use App\Models\DocumentoSaldo;
+use App\Models\OrdenProduccion;
 use App\Models\PeriodoFinanciero;
 use App\Models\Presupuesto;
 use App\Models\TransferenciaInterna;
@@ -101,12 +102,44 @@ class IndicadoresFinancieros
     }
 
     /**
-     * Depreciación gerencial por horas de uso (§2.2). Depende de `registros_uso_maquina` (módulo de maquinaria),
-     * aún inexistente: devuelve 0 hasta que ese módulo exponga su cálculo.
+     * Depreciación gerencial por horas de uso (§2.2): por máquina, minutos de `registros_uso_maquina` vigentes
+     * (no anulados) / 60 × (costo_adquisicion − valor_residual) / vida_util_horas.
+     *
+     * El uso cuenta en el periodo de su `inicio`. Para que Σ periodos = total sin deriva de redondeo y nunca se
+     * supere lo depreciable, se calcula acumulada: dep(rango) = min(D, round(acumulado al fin)) − min(D, round(acumulado
+     * al inicio)), con D = costo − residual y redondeo half-up a centavo por máquina. Máquinas sin costo o sin vida
+     * útil no deprecian (no se inventa un valor). No crea documento, pago ni movimiento financiero.
      */
     public function depreciacion(RangoComercial $rango): int
     {
-        return 0;
+        $maquinas = DB::table('maquinas')
+            ->whereNotNull('costo_adquisicion_centavos')
+            ->where('vida_util_horas', '>', 0)
+            ->get(['id', 'costo_adquisicion_centavos', 'valor_residual_centavos', 'vida_util_horas']);
+
+        $minutosHasta = fn (CarbonInterface $corte): array => DB::table('registros_uso_maquina')
+            ->whereNull('anulado_en')
+            ->where('inicio', '<', $corte)
+            ->groupBy('maquina_id')
+            ->selectRaw('maquina_id, SUM(minutos) AS minutos')
+            ->pluck('minutos', 'maquina_id')
+            ->all();
+
+        $antes = $minutosHasta($rango->desde);
+        $hasta = $minutosHasta($rango->hasta);
+        $total = 0;
+
+        foreach ($maquinas as $maquina) {
+            $depreciable = max(0, (int) $maquina->costo_adquisicion_centavos - (int) ($maquina->valor_residual_centavos ?? 0));
+            $tasaPorMinuto = Decimal::dividir((string) $depreciable, Decimal::multiplicar((string) $maquina->vida_util_horas, '60', 8), 12);
+            $acumulada = fn (array $minutos): int => min($depreciable, Decimal::redondearEntero(Decimal::multiplicar(
+                Decimal::normalizar((string) ($minutos[$maquina->id] ?? '0')), $tasaPorMinuto, 8,
+            )));
+
+            $total += $acumulada($hasta) - $acumulada($antes);
+        }
+
+        return $total;
     }
 
     public function gastosOperativos(RangoComercial $rango): int
@@ -254,12 +287,32 @@ class IndicadoresFinancieros
     }
 
     /**
-     * Valor del inventario al corte: Σ costo con signo de los movimientos de inventario. La producción en proceso
-     * se sumará cuando exista `consumos_orden_produccion` (bloque de producción).
+     * Valor del inventario al corte: Σ costo con signo de los movimientos de inventario + producción en proceso.
      */
     public function inventario(?CarbonInterface $corte = null): int
     {
-        return (int) DB::table('movimientos_inventario')->where('created_at', '<', $corte ?? $this->ahora())->sum('costo_total_centavos');
+        $corte ??= $this->ahora();
+
+        return (int) DB::table('movimientos_inventario')->where('created_at', '<', $corte)->sum('costo_total_centavos')
+            + $this->produccionEnProceso($corte);
+    }
+
+    /**
+     * Producción en proceso al corte (§9, PRODUCTION.md §10.2-4): material que salió del almacén hacia OP que a esa
+     * fecha no estaban finalizadas = − Σ costo de los movimientos de inventario originados por esas OP (consumos,
+     * ajustes y reintegros) hasta el corte. Equivale a Σ `consumos_orden_produccion.costo_total_centavos` de las OP
+     * no finales, pero reconstruido desde los movimientos para que un corte histórico no cambie.
+     */
+    public function produccionEnProceso(?CarbonInterface $corte = null): int
+    {
+        $corte ??= $this->ahora();
+
+        return -(int) DB::table('movimientos_inventario')
+            ->join('ordenes_produccion', 'ordenes_produccion.id', '=', 'movimientos_inventario.origen_id')
+            ->where('movimientos_inventario.origen_type', (new OrdenProduccion)->getMorphClass())
+            ->where('movimientos_inventario.created_at', '<', $corte)
+            ->where(fn (Builder $q) => $q->whereNull('ordenes_produccion.finalizada_en')->orWhere('ordenes_produccion.finalizada_en', '>=', $corte))
+            ->sum('movimientos_inventario.costo_total_centavos');
     }
 
     public function saldoCuenta(CuentaFinanciera $cuenta, ?CarbonInterface $corte = null): int
@@ -380,6 +433,7 @@ class IndicadoresFinancieros
             'cuentas_por_pagar' => $this->cuentasPorPagar($corte),
             'prestamos' => $this->prestamos($corte),
             'inventario' => $this->inventario($corte),
+            'produccion_en_proceso' => $this->produccionEnProceso($corte),
         ];
     }
 

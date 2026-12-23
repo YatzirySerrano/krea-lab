@@ -2,16 +2,20 @@
 
 namespace App\Actions\Maquinaria;
 
+use App\Actions\Finanzas\RegistrarGasto;
+use App\Actions\Produccion\PausarOrdenesPorMaquina;
 use App\Enums\EstadoAlertaMantenimiento;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoMaquina;
 use App\Enums\TipoMantenimiento;
 use App\Models\AlertaMantenimiento;
+use App\Models\CategoriaFinanciera;
 use App\Models\MantenimientoMaquina;
 use App\Models\Maquina;
 use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +26,9 @@ use Illuminate\Validation\ValidationException;
  * - Una incidencia que deja la máquina fuera de servicio la pasa a `fuera_de_servicio` al reportarse.
  * - Completar o cancelar restaura el estado anterior si ya no quedan mantenimientos en proceso.
  * - Completar un preventivo con plan reinicia la base del plan y atiende sus alertas abiertas.
+ * - Iniciar un mantenimiento o dejar la máquina fuera de servicio pausa sus OP en proceso (PRODUCTION.md §4).
+ * - El costo de servicio es informativo; el gasto real es un documento por pagar (`registrarCuentaPorPagar`,
+ *   con `RegistrarGasto`, idempotente por mantenimiento) ligado en `documento_saldo_id`.
  */
 class GestionarMantenimientos
 {
@@ -29,6 +36,8 @@ class GestionarMantenimientos
         private readonly CambiarEstadoMaquina $estados,
         private readonly EvaluarAlertasMantenimiento $alertas,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly PausarOrdenesPorMaquina $pausarOrdenes,
+        private readonly RegistrarGasto $gastos,
     ) {}
 
     /**
@@ -83,6 +92,7 @@ class GestionarMantenimientos
             if (($datos['deja_fuera_servicio'] ?? false) && $maquina->estado === EstadoMaquina::Operativa) {
                 $mantenimiento->estado_maquina_anterior = $maquina->estado;
                 $this->estados->ejecutar($maquina, EstadoMaquina::FueraDeServicio, "Incidencia: {$datos['titulo']}", $usuario, true);
+                $this->pausarOrdenes->ejecutar($maquina, "incidencia «{$datos['titulo']}»", $usuario);
             }
 
             $mantenimiento->save();
@@ -104,6 +114,7 @@ class GestionarMantenimientos
             $bloqueado->save();
 
             $this->estados->ejecutar($maquina, EstadoMaquina::EnMantenimiento, "Inicio de mantenimiento: {$bloqueado->titulo}", $usuario, true);
+            $this->pausarOrdenes->ejecutar($maquina, "mantenimiento «{$bloqueado->titulo}»", $usuario);
 
             return $this->sincronizar($mantenimiento, $bloqueado);
         });
@@ -111,10 +122,11 @@ class GestionarMantenimientos
 
     /**
      * @param  array{costo_refacciones_centavos?: int|null, costo_servicio_centavos?: int|null, proveedor_servicio?: string|null, refacciones_usadas?: string|null, notas?: string|null, horometro_horas?: string|null}  $datos
+     * @param  array{categoria: CategoriaFinanciera, impuesto_centavos: int, fecha_vencimiento?: string|null}|null  $cuentaPorPagar  Si se indica y hay costo de servicio, genera el documento por pagar en la misma transacción.
      */
-    public function completar(MantenimientoMaquina $mantenimiento, array $datos, User $usuario): MantenimientoMaquina
+    public function completar(MantenimientoMaquina $mantenimiento, array $datos, User $usuario, ?array $cuentaPorPagar = null): MantenimientoMaquina
     {
-        $resultado = DB::transaction(function () use ($mantenimiento, $datos, $usuario): MantenimientoMaquina {
+        $resultado = DB::transaction(function () use ($mantenimiento, $datos, $usuario, $cuentaPorPagar): MantenimientoMaquina {
             $bloqueado = $this->bloquear($mantenimiento, EstadoMantenimiento::Completado);
             $maquina = $bloqueado->maquina;
 
@@ -143,12 +155,61 @@ class GestionarMantenimientos
 
             $this->restaurarMaquina($bloqueado, $usuario, "Mantenimiento completado: {$bloqueado->titulo}");
 
+            if ($cuentaPorPagar !== null && $bloqueado->costo_servicio_centavos > 0) {
+                $this->registrarCuentaPorPagar($bloqueado, $cuentaPorPagar['categoria'], $cuentaPorPagar['impuesto_centavos'], $usuario, $cuentaPorPagar['fecha_vencimiento'] ?? null);
+                $bloqueado->refresh();
+            }
+
             return $this->sincronizar($mantenimiento, $bloqueado);
         });
 
         $this->alertas->paraMaquina($resultado->maquina->refresh());
 
         return $resultado;
+    }
+
+    /**
+     * Documento por pagar del costo de servicio de un mantenimiento completado (FINANCIAL_RULES §2.2): base =
+     * `costo_servicio_centavos`, impuesto capturado, fecha = fin del mantenimiento. Idempotente
+     * (`mantenimiento_maquina:{id}`); el costo de refacciones sigue siendo informativo.
+     *
+     * @throws ValidationException
+     */
+    public function registrarCuentaPorPagar(MantenimientoMaquina $mantenimiento, CategoriaFinanciera $categoria, int $impuestoCentavos, User $usuario, ?string $fechaVencimiento = null): MantenimientoMaquina
+    {
+        return DB::transaction(function () use ($mantenimiento, $categoria, $impuestoCentavos, $usuario, $fechaVencimiento): MantenimientoMaquina {
+            /** @var MantenimientoMaquina $bloqueado */
+            $bloqueado = MantenimientoMaquina::query()->with('maquina')->lockForUpdate()->findOrFail($mantenimiento->id);
+
+            if ($bloqueado->estado !== EstadoMantenimiento::Completado) {
+                throw ValidationException::withMessages(['mantenimiento' => 'Solo un mantenimiento completado genera cuenta por pagar.']);
+            }
+
+            if ($bloqueado->documento_saldo_id !== null) {
+                return $this->sincronizar($mantenimiento, $bloqueado);
+            }
+
+            if ($bloqueado->costo_servicio_centavos <= 0) {
+                throw ValidationException::withMessages(['costo_servicio_centavos' => 'El mantenimiento no tiene costo de servicio.']);
+            }
+
+            $proveedor = $bloqueado->proveedor_servicio !== null ? " ({$bloqueado->proveedor_servicio})" : '';
+            $documento = $this->gastos->ejecutar(
+                categoria: $categoria,
+                concepto: "Mantenimiento {$bloqueado->maquina->codigo}: {$bloqueado->titulo}{$proveedor}",
+                fecha: $bloqueado->fin ?? CarbonImmutable::now(),
+                subtotalCentavos: $bloqueado->costo_servicio_centavos,
+                impuestoCentavos: $impuestoCentavos,
+                usuario: $usuario,
+                fechaVencimiento: $fechaVencimiento !== null ? CarbonImmutable::parse($fechaVencimiento) : null,
+                origen: $bloqueado,
+                claveIdempotencia: "mantenimiento_maquina:{$bloqueado->id}",
+            );
+
+            $bloqueado->forceFill(['documento_saldo_id' => $documento->id])->save();
+
+            return $this->sincronizar($mantenimiento, $bloqueado);
+        });
     }
 
     public function cancelar(MantenimientoMaquina $mantenimiento, string $motivo, User $usuario): MantenimientoMaquina
