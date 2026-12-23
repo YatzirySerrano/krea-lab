@@ -9,6 +9,7 @@ use App\Models\CategoriaProducto;
 use App\Models\Coleccion;
 use App\Models\Producto;
 use App\Models\ValorAtributo;
+use App\Services\Inventario\ServicioInventario;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as ConsultaBase;
@@ -32,7 +33,10 @@ class CatalogoPublico
     /** @var Collection<int, CategoriaProducto>|null */
     private ?Collection $categoriasVisibles = null;
 
-    public function __construct(private readonly PresentadorProductos $presentador) {}
+    public function __construct(
+        private readonly PresentadorProductos $presentador,
+        private readonly ServicioInventario $inventario,
+    ) {}
 
     /**
      * @param  Filtros  $filtros
@@ -156,20 +160,16 @@ class CatalogoPublico
     }
 
     /**
-     * Productos con al menos una variante activa cuyas existencias disponibles (todos los almacenes activos) sean > 0.
+     * Productos con al menos una variante activa cuyo disponible para reservar sea > 0, con la misma fórmula que la
+     * ficha, el carrito y la reserva (`ServicioInventario::consultaDisponibleParaReserva`).
      */
     private function subconsultaConExistencias(): ConsultaBase
     {
         return DB::table('variantes_producto as v')
-            ->join('articulos_inventario as ai', 'ai.id', '=', 'v.articulo_inventario_id')
-            ->join('existencias as e', 'e.articulo_inventario_id', '=', 'v.articulo_inventario_id')
-            ->join('almacenes as a', 'a.id', '=', 'e.almacen_id')
+            ->joinSub($this->inventario->consultaDisponibleParaReserva(), 'd', 'd.articulo_inventario_id', '=', 'v.articulo_inventario_id')
             ->where('v.activo', true)
             ->whereNull('v.deleted_at')
-            ->where('ai.activo', true)
-            ->where('a.activo', true)
-            ->groupBy('v.producto_id', 'v.articulo_inventario_id')
-            ->havingRaw('SUM(e.cantidad - e.cantidad_reservada) > 0')
+            ->where('d.disponible', '>', 0)
             ->select('v.producto_id');
     }
 
