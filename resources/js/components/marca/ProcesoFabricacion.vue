@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
                             >
                                 <p
                                     :key="escena.id"
-                                    class="font-display text-[clamp(2.75rem,1.6rem+4.4vw,5.5rem)] leading-none font-bold tracking-[-0.035em]"
+                                    class="font-display text-[clamp(2.5rem,1.2rem+3.4vw,4.75rem)] leading-none font-bold tracking-[-0.035em] [overflow-wrap:anywhere]"
                                 >
                                     {{ escena.palabra }}
                                 </p>

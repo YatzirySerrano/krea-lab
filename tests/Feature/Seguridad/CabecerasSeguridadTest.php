@@ -103,3 +103,12 @@ test('branded error pages declare their content type so nosniff does not turn th
         ->and($respuesta->headers->get('Content-Type'))->toStartWith('text/html')
         ->and($respuesta->headers->get('X-Content-Type-Options'))->toBe('nosniff');
 });
+
+test('the content security policy allows images and videos from the public storage origin', function () {
+    config(['filesystems.disks.public.url' => 'http://localhost:8000/storage', 'app.url' => 'http://localhost:8000']);
+
+    $politica = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+    expect($politica)->toMatch('#img-src [^;]*http://localhost:8000#')
+        ->and($politica)->toMatch('#media-src [^;]*http://localhost:8000#');
+});

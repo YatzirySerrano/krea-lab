@@ -56,6 +56,51 @@ const relacionAspecto = computed(() => {
     return '4/3';
 });
 
+/**
+ * `sizes` real: si la foto llena (cover) un marco más alto que ella, o crece con el parallax, se muestra más grande que
+ * el ancho del marco; sin esta corrección el navegador elige una variante pequeña y la foto se ve borrosa.
+ */
+/** Proporción medida del marco cuando `relacion="auto"` (su tamaño lo decide el layout). */
+const relacionMedida = ref<string | null>(null);
+
+const sizesEfectivos = computed(() => {
+    let factor = props.parallax ? 1.14 : 1;
+    const [a, b] = (
+        props.relacion === 'auto'
+            ? (relacionMedida.value ?? '')
+            : (props.relacion ?? '')
+    )
+        .split('/')
+        .map(Number);
+
+    if (
+        props.ajuste === 'cover' &&
+        a &&
+        b &&
+        props.medio.ancho &&
+        props.medio.alto
+    ) {
+        factor *= Math.max(1, props.medio.ancho / props.medio.alto / (a / b));
+    }
+
+    if (factor <= 1.01) {
+        return props.sizes;
+    }
+
+    const f = factor.toFixed(2);
+
+    return props.sizes
+        .split(',')
+        .map((entrada) => {
+            const partes = entrada.trim().match(/^(\(.*\)\s+)?(.+)$/);
+
+            return partes
+                ? `${partes[1] ?? ''}calc(${partes[2]} * ${f})`
+                : entrada;
+        })
+        .join(', ');
+});
+
 const posicion = computed(
     () => `${props.medio.focal.x}% ${props.medio.focal.y}%`,
 );
@@ -93,6 +138,14 @@ function alCargar(): void {
 
 onMounted(() => {
     reducido.value = prefiereMovimientoReducido();
+
+    if (props.relacion === 'auto' && figura.value) {
+        const { width, height } = figura.value.getBoundingClientRect();
+
+        if (width > 0 && height > 0) {
+            relacionMedida.value = `${Math.round(width)}/${Math.round(height)}`;
+        }
+    }
 
     const imagen = figura.value?.querySelector('img');
 
@@ -159,7 +212,7 @@ onBeforeUnmount(() => {
                     :style="{ objectPosition: posicion }"
                     :src="medio.url"
                     :srcset="medio.srcset ?? undefined"
-                    :sizes="medio.srcset ? sizes : undefined"
+                    :sizes="medio.srcset ? sizesEfectivos : undefined"
                     :width="medio.ancho ?? undefined"
                     :height="medio.alto ?? undefined"
                     :alt="medio.alt"

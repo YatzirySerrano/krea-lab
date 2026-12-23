@@ -61,6 +61,28 @@ class CabecerasSeguridad
     /**
      * @return non-empty-string
      */
+    /**
+     * Origen de los archivos públicos (`Storage::disk('public')->url()` usa `APP_URL`): si el sitio se abre por otro
+     * host equivalente (p. ej. 127.0.0.1 frente a localhost) o los medios se sirven desde otro dominio, `'self'` no
+     * basta y las fotografías del CMS quedarían bloqueadas.
+     *
+     * @return list<string>
+     */
+    private function origenesAlmacenamiento(): array
+    {
+        $origenes = [];
+
+        foreach ([config('filesystems.disks.public.url'), config('app.url')] as $url) {
+            $partes = is_string($url) ? parse_url($url) : false;
+
+            if (is_array($partes) && isset($partes['scheme'], $partes['host'])) {
+                $origenes[] = $partes['scheme'].'://'.$partes['host'].(isset($partes['port']) ? ':'.$partes['port'] : '');
+            }
+        }
+
+        return array_values(array_unique($origenes));
+    }
+
     public function politicaContenido(string $nonce, bool $cargaOpenpay = false, bool $paginaDeError = false): string
     {
         $openpay = config('seguridad.csp.openpay');
@@ -82,7 +104,8 @@ class CabecerasSeguridad
             'style-src' => $estilos,
             // Vue, reka-ui y Three.js fijan estilos de elementos; los atributos `style` no ejecutan código.
             'style-src-attr' => ["'unsafe-inline'"],
-            'img-src' => ["'self'", 'data:', 'blob:', ...config('seguridad.csp.origenes_imagenes')],
+            'img-src' => ["'self'", 'data:', 'blob:', ...$this->origenesAlmacenamiento(), ...config('seguridad.csp.origenes_imagenes')],
+            'media-src' => ["'self'", 'blob:', ...$this->origenesAlmacenamiento(), ...config('seguridad.csp.origenes_imagenes')],
             'font-src' => ["'self'", 'data:', ...$vite],
             'connect-src' => ["'self'", ...$vite, ...array_map(fn (string $origen): string => Str::replaceFirst('http', 'ws', $origen), $vite), ...($cargaOpenpay ? [...$openpay['connect'], ...$extraOpenpay] : [])],
             'frame-src' => $cargaOpenpay ? ["'self'", ...$openpay['frame'], ...$extraOpenpay] : ["'self'"],
