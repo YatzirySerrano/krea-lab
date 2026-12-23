@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             CatalogosTecnicosSeeder::class,
             ComercialSeeder::class,
             FinanzasSeeder::class,
+            PuntoVentaSeeder::class,
             MaquinariaSeeder::class,
             PersonalSeeder::class,
             ContenidoSeeder::class,
