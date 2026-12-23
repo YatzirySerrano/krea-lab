@@ -31,6 +31,13 @@ test('a customer entering the ERP gets the branded 403 page', function () {
         ->assertInertia(fn (Assert $page) => $page->component('errores/Estado')->where('estado', 403));
 });
 
+test('inertia visits get the branded page even when they look like ajax requests', function () {
+    $this->get('/esta-direccion-no-existe', ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => '*/*'])
+        ->assertNotFound()
+        ->assertHeader('X-Inertia', 'true')
+        ->assertJsonPath('component', 'errores/Estado');
+});
+
 test('json requests keep the plain json error response', function () {
     $this->getJson('/esta-direccion-no-existe')
         ->assertNotFound()

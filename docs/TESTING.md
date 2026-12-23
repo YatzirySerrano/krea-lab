@@ -46,20 +46,27 @@ Instalación en una máquina nueva: `composer install && npm install && npx play
 - Grupos `browser` y `capturas` excluidos de `php artisan test --compact` (la corrida normal no necesita navegador).
 - Las capturas de fallos quedan en `tests/Browser/Screenshots/` (ignorada por git).
 
-| Qué                                    | Comando                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Pruebas de humo (≈2 s)                 | `vendor/bin/pest tests/Browser --group=browser`                                              |
-| Capturas para revisión externa (≈45 s) | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas`                            |
-| Capturas de una sola página            | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas --filter='usuario detalle'` |
+| Qué                                     | Comando                                                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Pruebas de humo (≈2 s)                  | `vendor/bin/pest tests/Browser --group=browser`                                              |
+| Capturas para revisión externa (≈6 min) | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas`                            |
+| Capturas de una sola página             | `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas --filter='usuario detalle'` |
 
 `tests/Browser/HumoTest.php`: login sin errores de JS/consola; un administrador abre panel, roles, auditoría y
 configuración de empresa sin errores; un cliente recibe 403 en `/admin`; la casilla de módulo del formulario de roles
 marca y desmarca todos sus permisos.
 
 `tests/Browser/CapturasTest.php` guarda `storage/capturas/<YYYY-MM-DD>/<pagina>__<ancho>x<alto>__<tema>.png`
-(390×844, 768×1024, 1440×900, 1920×1080; temas claro/oscuro vía cookie `appearance` + esquema de color del
-navegador) y regenera `INDICE.md` en esa carpeta. La lista de páginas es el dataset `paginas` al final del archivo.
+(390×844, 768×1024, 1440×900; claro y oscuro en el ERP vía cookie `appearance` + esquema de color del navegador;
+tienda, portal y autenticación en claro) y regenera `INDICE.md` en esa carpeta (con columnas Área y Desborde).
+Páginas: dataset `paginas` (escenarios con datos: tienda, portal, errores 403/404/503 y pantallas del ERP con datos) y
+`paginas_erp` (todas las rutas `admin.*` GET sin parámetros, con superadministración). Cada captura verifica sin errores de
+JavaScript ni de consola; un desbordamiento horizontal falla en tienda/portal y se anota en el índice en el ERP.
 `storage/capturas` está ignorada por git. **Las capturas las revisa una persona**: los agentes no interpretan imágenes.
+
+`tests/Browser/AccesibilidadTest.php`: axe-core (impacto crítico y serio), teclado, menú móvil, búsqueda, anuncios,
+movimiento reducido, objetivos de 44 px y 390 px sin desbordamiento en tienda y portal (ver `DESIGN_SYSTEM.md`,
+«Accesibilidad»). Escenarios compartidos en `tests/Browser/AyudasNavegador.php`.
 
 ## Pendiente
 
@@ -86,7 +93,7 @@ DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --comp
 ## Capturas para revisión externa
 
 `vendor/bin/pest tests/Browser/CapturasTest.php --group=capturas` genera `storage/capturas/<fecha>/` (no versionado):
-29 páginas × 4 resoluciones (390×844, 768×1024, 1440×900, 1920×1080) × 2 temas = 232 PNG e `INDICE.md`.
+3 resoluciones (390×844, 768×1024, 1440×900); ERP en claro y oscuro, tienda y portal en claro; `INDICE.md` con el total.
 Cada captura verifica antes que la página cargue sin errores de JavaScript. Los datos de las capturas son de prueba
 (fábricas) y no representan información comercial. El entorno de los agentes no interpreta imágenes: la evaluación
 visual es externa.

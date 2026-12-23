@@ -1,12 +1,22 @@
 import { createInertiaApp } from '@inertiajs/vue3';
+import { defineAsyncComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import { registrarDirectivasMarca } from '@/directives';
-import AdminLayout from '@/layouts/AdminLayout.vue';
 import AccountLayout from '@/layouts/AccountLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import StoreLayout from '@/layouts/StoreLayout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+
+/**
+ * Rendimiento: el shell del ERP (barra lateral, navegación y rutas de todos los módulos) es un chunk aparte
+ * para que la tienda y el portal no lo descarguen. `app.blade.php` lo precarga en páginas `admin/*` y
+ * `settings/*` del personal, así que no hay cascada de peticiones. La misma instancia se reutiliza en
+ * cada visita (layout persistente). SSR espera el componente asíncrono antes de renderizar.
+ */
+const AdminLayout = defineAsyncComponent(
+    () => import('@/layouts/AdminLayout.vue'),
+);
 
 const appName = import.meta.env.VITE_APP_NAME || 'KREA LAB';
 
