@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\Feature\Finanzas\MundoFinanciero;
 
 if (! function_exists('usuarioReportesCon')) {
@@ -354,6 +355,29 @@ test('a queued export notifies its owner with a signed, temporary link that nobo
     $this->actingAs($duenio)->get($enlace)->assertForbidden();
     $this->artisan('krea:depurar-exportaciones')->assertSuccessful();
     expect(Storage::disk('local')->allFiles('exportaciones'))->toBe([]);
+});
+
+test('a queued file with cost columns is not handed over once the owner loses the cost permission', function () {
+    exportarSiempreEnCola();
+    Notification::fake();
+    $duenio = usuarioReportesCon(['reportes.inventario.consultar', 'reportes.exportar', 'inventario.costos.consultar']);
+
+    $this->actingAs($duenio)->get(route('admin.reportes.exportar', ['reporte' => 'inventario-kardex', 'formato' => 'csv', 'desde' => '2025-01-01', 'hasta' => '2026-12-15']))
+        ->assertRedirect();
+
+    $enlace = '';
+    Notification::assertSentTo($duenio, ExportacionLista::class, function (ExportacionLista $n) use (&$enlace): bool {
+        $enlace = $n->enlace;
+
+        return in_array('costo_total_centavos', $n->ficha['columnas'], true);
+    });
+
+    $this->get($enlace)->assertOk();
+
+    $duenio->roles()->sole()->revokePermissionTo('inventario.costos.consultar');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $this->actingAs($duenio->fresh())->get($enlace)->assertForbidden();
 });
 
 test('every catalog report renders, totals and exports for a user with every permission', function (string $clave) {

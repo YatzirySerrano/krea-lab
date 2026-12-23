@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\GenerarExportacion;
 use App\Models\User;
 use App\Services\Reportes\CatalogoReportes;
+use App\Services\Reportes\Columna;
 use App\Services\Reportes\EjecutorReporte;
 use App\Services\Reportes\FiltrosReporte;
 use App\Support\Exportacion\ArchivosExportacion;
@@ -105,6 +106,17 @@ class ExportacionController extends Controller
 
         $definicion = $this->catalogo->buscar((string) $ficha['reporte']);
         abort_unless($definicion !== null && $definicion->puedeConsultar($usuario), 403);
+
+        // El archivo se generó con las columnas visibles entonces (costos, márgenes, sueldos…): si ya no las puede ver,
+        // no se entrega. Fichas anteriores sin la lista se comparan contra todas las columnas del reporte.
+        $incluidas = is_array($ficha['columnas'] ?? null)
+            ? $ficha['columnas']
+            : array_map(fn (Columna $columna): string => $columna->clave, $definicion->columnas());
+        abort_if(
+            array_diff($incluidas, $this->exportador->clavesColumnas($definicion, $usuario)) !== [],
+            403,
+            'Tus permisos cambiaron desde que se generó este archivo: genera de nuevo la exportación.',
+        );
 
         return response()->download(
             $this->archivos->rutaAbsoluta($ficha),
