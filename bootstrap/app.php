@@ -3,9 +3,11 @@
 use App\Http\Middleware\AccesoErp;
 use App\Http\Middleware\AsegurarUsuarioActivo;
 use App\Http\Middleware\AsignarIdentificadorCorrelacion;
+use App\Http\Middleware\CabecerasSeguridad;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ImpedirIndexacionPrivada;
+use App\Http\Middleware\LimitarAbuso;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->prepend(AsignarIdentificadorCorrelacion::class);
 
+        // CSP con nonce y cabeceras de seguridad en toda respuesta (docs/SECURITY.md §3).
+        $middleware->append(CabecerasSeguridad::class);
+
         // Openpay autentica el webhook con HTTP Basic (docs/OPENPAY.md §9.3); no puede enviar el token CSRF.
         $middleware->validateCsrfTokens(except: ['webhooks/openpay']);
 
@@ -39,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             ImpedirIndexacionPrivada::class,
+            LimitarAbuso::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

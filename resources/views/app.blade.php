@@ -3,9 +3,11 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        {{-- Nonce de la CSP (docs/SECURITY.md §3) para estilos que inyecta Inertia y la precarga de Vite. --}}
+        <meta property="csp-nonce" nonce="{{ Vite::cspNonce() }}">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             (function() {
                 // Marca que JavaScript está activo: solo entonces existen los estados ocultos de v-reveal.
                 document.documentElement.classList.add('js');
@@ -23,7 +25,7 @@
         </script>
 
         {{-- Fondo inicial antes de cargar app.css. Debe coincidir con --background de resources/css/app.css. --}}
-        <style>
+        <style nonce="{{ Vite::cspNonce() }}">
             html {
                 background-color: #fefaf6;
             }

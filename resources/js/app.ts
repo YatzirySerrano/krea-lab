@@ -10,7 +10,15 @@ import { initializeFlashToast } from '@/lib/flashToast';
 
 const appName = import.meta.env.VITE_APP_NAME || 'KREA LAB';
 
+// Nonce de la CSP (docs/SECURITY.md §3): Inertia lo aplica a los estilos que inyecta (barra de progreso).
+const cspNonce =
+    typeof document === 'undefined'
+        ? undefined
+        : document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')
+              ?.nonce || undefined;
+
 void createInertiaApp({
+    nonce: cspNonce,
     title: (title) => (title ? `${title} · ${appName}` : appName),
     layout: (name, page) => {
         switch (true) {
