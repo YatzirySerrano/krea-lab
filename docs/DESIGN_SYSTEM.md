@@ -428,7 +428,12 @@ pantalla real (VoiceOver/NVDA) y zoom al 200/400 %.
 | `busquedaUrl` / `carritoUrl` | `null` (`navegacionPublica.ts`) | Muestran los accesos solo si hay destino                                              |
 | `carritoCantidad`            | `null`                          | Contador del carrito                                                                  |
 
-Encabezado (`EncabezadoPublico`): 72 px (`--altura-encabezado`), siempre sobre marino profundo (el logotipo es crema),
+Franja de anuncios (`BarraAnuncios`, anuncios del CMS en la prop compartida `tienda`): 44 px dentro del encabezado fijo,
+siempre sólida (también sobre hero transparente), sin rotación automática; con varios anuncios, botones anterior/siguiente
+con `aria-live`. `StoreLayout` suma su altura a `--altura-encabezado` desde el servidor (sin medir en el cliente: sin CLS).
+Búsqueda: la lupa abre un panel (foco al campo, Escape cierra y devuelve el foco; solo existe en el DOM mientras está abierto).
+
+Encabezado (`EncabezadoPublico`): 72 px de barra (+44 px de anuncios cuando los hay), siempre sobre marino profundo (el logotipo es crema),
 indicador de sección activa (línea verde agua), desplegables por clic/hover/teclado (flecha abajo, Escape), «Saltar al
 contenido», menú móvil a pantalla completa (`MenuMovilPublico`: diálogo modal, trampa de foco, Escape, restaura el foco y
 detiene Lenis). Navegación en `lib/navegacionPublica.ts` (`ElementoNavegacionPublica` con `hijos` opcionales); hoy solo

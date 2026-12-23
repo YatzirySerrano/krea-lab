@@ -1,6 +1,6 @@
 # Estado de implementación
 
-Última actualización: 2026-12-22 (bloque 4, ola 2 integrada; ola 3 en curso). Leyenda: **Implementado y probado** · **Implementado, sin revisión
+Última actualización: 2026-12-22 (bloque 4, olas 2 y 3 integradas). Leyenda: **Implementado y probado** · **Implementado, sin revisión
 visual** · **Pendiente** · **Pendiente de credenciales** · **Diseñado (solo documento)**.
 
 Ninguna interfaz ha sido evaluada visualmente por una persona todavía: todo lo marcado "probado" está probado a nivel
@@ -8,17 +8,17 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 ## Resumen por fase
 
-| Fase                                                    | Estado                                                                                                                                                                                                                                          |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 — Arquitectura                                        | Terminada                                                                                                                                                                                                                                       |
-| 1 — Fundamentos                                         | Terminada (funcional). Pendiente: revisión visual externa                                                                                                                                                                                       |
-| 2 — Catálogo e inventario                               | Terminada (funcional), faltantes cerrados. Pendiente: revisión visual; límites de subida de PHP local                                                                                                                                           |
-| 3 — Tienda pública, CMS y SEO                           | Implementada: catálogo, colecciones, búsqueda, ficha, CMS, SEO, carrito y checkout. Falta contenido real del propietario y revisión visual                                                                                                      |
-| 4 — Comercio y pagos                                    | Implementado: pedidos, entregas, ventas, notas de crédito, carrito, reservas, checkout, envíos, Openpay (simulador; sandbox pendiente de credenciales), punto de venta con cajas, promociones y cupones, devoluciones, garantías y cotizaciones |
-| 5 — Producción                                          | Implementado: recetas versionadas, tarifas, costo estándar, órdenes de producción con consumos, tiempos, varianzas y control de calidad, maquinaria y mantenimiento                                                                             |
-| 6 — Finanzas                                            | Implementado: libro financiero, documentos de saldo, pagos, periodos, presupuestos, tablero y reportes; CxP desde recepciones y mantenimientos; depreciación; todos los escenarios documentados probados                                        |
-| 7 — Personal                                            | Implementado (sin autoservicio del empleado ni nómina)                                                                                                                                                                                          |
-| 8–9 — Reportes avanzados, exportaciones, endurecimiento | Pendientes                                                                                                                                                                                                                                      |
+| Fase                                                    | Estado                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 — Arquitectura                                        | Terminada                                                                                                                                                                                                                                                                                                                                      |
+| 1 — Fundamentos                                         | Terminada (funcional). Pendiente: revisión visual externa                                                                                                                                                                                                                                                                                      |
+| 2 — Catálogo e inventario                               | Terminada (funcional), faltantes cerrados. Pendiente: revisión visual; límites de subida de PHP local                                                                                                                                                                                                                                          |
+| 3 — Tienda pública, CMS y SEO                           | Implementada: catálogo, colecciones, búsqueda, ficha, CMS, SEO, carrito y checkout. Falta contenido real del propietario y revisión visual                                                                                                                                                                                                     |
+| 4 — Comercio y pagos                                    | Implementado: pedidos, entregas, ventas, notas de crédito, carrito, reservas, checkout, envíos, Openpay (simulador; sandbox pendiente de credenciales), punto de venta con cajas, promociones y cupones, devoluciones, garantías y cotizaciones                                                                                                |
+| 5 — Producción                                          | Implementado: recetas versionadas, tarifas, costo estándar, órdenes de producción con consumos, tiempos, varianzas y control de calidad, maquinaria y mantenimiento                                                                                                                                                                            |
+| 6 — Finanzas                                            | Implementado: libro financiero, documentos de saldo, pagos, periodos, presupuestos, tablero y reportes; CxP desde recepciones y mantenimientos; depreciación; todos los escenarios documentados probados                                                                                                                                       |
+| 7 — Personal                                            | Implementado (sin autoservicio del empleado ni nómina)                                                                                                                                                                                                                                                                                         |
+| 8–9 — Reportes avanzados, exportaciones, endurecimiento | Implementado: 20 reportes con filtros y totales que cuadran con el tablero, tablero de inicio por permiso, CSV/XLSX/impresión con columnas sensibles omitidas, exportaciones en cola; clasificador de datos sensibles, prueba de fugas, CSP con nonce, límites de abuso, `krea:verificar-entorno`, guía VPS. Pendiente: revisión visual humana |
 
 ## Fase 1
 
@@ -66,10 +66,11 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 - Openpay sandbox: checklist de `OPENPAY.md` §9.4 pendiente de credenciales (todo probado con el simulador y `Http::fake`).
 - Autoservicio del empleado en el portal; nómina (fuera de alcance).
-- Ola 3 en curso: reportes y exportaciones, promociones en la tienda en línea, paquetes en la venta, código de barras,
-  experiencia pública y accesibilidad, seguridad/CSP y guía de despliegue.
-- Barra de anuncios de la tienda dentro del layout (hoy se omite en páginas que abren con hero).
-- SSR: compila (`npm run build:ssr`), no se ha probado en ejecución.
+- Dominios de Openpay para la CSP: verificar en sandbox con `CSP_SOLO_REPORTE` (SECURITY.md §3).
+- RFC de clientes persona física visible con `comercial.clientes.consultar`: decisión del propietario si exige permiso adicional.
+- Si la promoción vence entre checkout y pago, el pedido queda en borrador y el cliente rehace el carrito.
+- El ERP de pedidos no muestra el desglose de promociones (solo el descuento por línea y los eventos).
+- Revisión visual humana de las capturas (`tests/Browser/CapturasTest.php`, grupo `capturas`), lector de pantalla real y zoom 200/400 %.
 - Límites locales de PHP (`upload_max_filesize=2M`, `post_max_size=8M`) impiden subir imágenes de 8 MB o videos de 50 MB
   localmente; ajustar `php.ini` del entorno (no se modificó la configuración global de la máquina).
 
@@ -83,12 +84,22 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 ## Pruebas ejecutadas (2026-12-22)
 
-| Verificación                               | Resultado                                                                                                                  |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Suite en SQLite                            | 630 pruebas: 624 en verde, 6 omitidas (concurrencia, solo MySQL)                                                           |
-| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 629/629 en verde (antes de la integración pedido↔producción), incluidas concurrencia de inventario, pagos, reservas y caja |
-| Navegador (`--group=browser`)              | 13/13 (marca, móvil 390 px, movimiento reducido, compra en línea con pago simulado)                                        |
-| Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                                                                |
+| Verificación                               | Resultado                                                                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Suite en SQLite                            | 739 pruebas: 731 en verde, 8 omitidas (concurrencia, solo MySQL)                                                          |
+| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 739/739 en verde, incluidas concurrencia de inventario, pagos, reservas, caja y cupones                                   |
+| Navegador (`--group=browser`)              | 26/26 (marca, accesibilidad axe, foco, 390 px, movimiento reducido, CSP sin violaciones, compra en línea con y sin cupón) |
+| Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                                                               |
+
+## Agentes utilizados (bloque 4, ola 3)
+
+| Agente                            | Trabajo                                                                                                                                                                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Líder                             | Contrato de propiedad, integración, devoluciones/notas de crédito de paquetes por componente, notificación de exportaciones, Content-Type antes de `nosniff`, documentación                                 |
+| Reportes, tablero y exportaciones | `app/Services/Reportes`, `app/Support/Exportacion`, 20 reportes, tablero, CSV/XLSX/impresión, cola                                                                                                          |
+| Integración comercial             | Cupones y promociones en línea (uso reservado→aplicado→revertido), paquetes en la venta, reembolsos ligados al intento, código de barras; corrigió carrera de cupón de un uso (`sharedLock`)                |
+| Experiencia pública               | Anuncios en el layout, páginas de error con la marca, accesibilidad (axe, foco, 390 px), división de código (−83 kB gzip en la tienda), SSR verificado, capturas                                            |
+| Seguridad y operación             | Clasificador de auditoría, prueba de fugas en props, CSP con nonce, límites, último superadministrador transaccional, `krea:verificar-entorno`, SECURITY.md y DEPLOYMENT.md, respaldo/restauración probados |
 
 ## Agentes utilizados (bloque 4, ola 2)
 

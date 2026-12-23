@@ -34,6 +34,12 @@ class CabecerasSeguridad
             $respuesta = Inertia::location($request->fullUrl());
         }
 
+        // Con `nosniff` el navegador no adivina el tipo: una respuesta sin Content-Type (p. ej. la página de error de
+        // Inertia antes de `prepare()`) se mostraría como texto plano.
+        if (! $respuesta->headers->has('Content-Type')) {
+            $respuesta->prepare($request);
+        }
+
         $respuesta->headers->set('X-Content-Type-Options', 'nosniff');
         $respuesta->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $respuesta->headers->set('X-Frame-Options', 'SAMEORIGIN');

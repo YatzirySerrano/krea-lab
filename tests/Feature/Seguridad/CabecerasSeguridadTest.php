@@ -95,3 +95,11 @@ test('report-only mode sends the policy without enforcing it', function () {
         ->assertHeaderMissing('Content-Security-Policy')
         ->assertHeader('Content-Security-Policy-Report-Only');
 });
+
+test('branded error pages declare their content type so nosniff does not turn them into plain text', function () {
+    $respuesta = $this->get('/direccion-inexistente');
+
+    expect($respuesta->status())->toBe(404)
+        ->and($respuesta->headers->get('Content-Type'))->toStartWith('text/html')
+        ->and($respuesta->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+});

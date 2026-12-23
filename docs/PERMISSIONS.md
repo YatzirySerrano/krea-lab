@@ -16,7 +16,7 @@ Implementado con Spatie Laravel Permission 8.5 (modelos propios `App\Models\Rol`
 
 ## Permisos vigentes
 
-Generado desde `CatalogoPermisos` (154 permisos, 2026-12-22, tras la ola 2). Cada módulo declara los suyos en
+Generado desde `CatalogoPermisos` (161 permisos, 2026-12-22, tras la ola 3). Cada módulo declara los suyos en
 `app/Support/Permisos/Modulos/<Modulo>.php`; tras cambiarlos ejecutar `php artisan krea:sincronizar-permisos`.
 
 Visibilidad de datos sensibles:
@@ -171,6 +171,13 @@ Visibilidad de datos sensibles:
 | `contenido.preguntas.gestionar`               | Gestionar preguntas frecuentes                                                                             |          |
 | `contenido.banners.gestionar`                 | Gestionar anuncios de la tienda                                                                            |          |
 | `contenido.seo.gestionar`                     | Editar SEO de páginas y la configuración SEO global                                                        |          |
+| `reportes.ventas.consultar`                   | Consultar reportes de ventas y cobros por canal, producto, categoría, cliente, vendedor y método de pago   |          |
+| `reportes.compras.consultar`                  | Consultar el reporte de compras por proveedor (importes solo con permiso de precios de compra)             |          |
+| `reportes.inventario.consultar`               | Consultar reportes de existencias, kardex, rotación y lotes (valoración solo con permiso de costos)        |          |
+| `reportes.produccion.consultar`               | Consultar reportes de órdenes de producción y uso de máquinas (varianzas solo con permiso de costos)       |          |
+| `reportes.posventa.consultar`                 | Consultar reportes de devoluciones y garantías                                                             |          |
+| `reportes.personal.consultar`                 | Consultar reportes de asistencia y ausencias (sueldos solo con permiso de compensaciones)                  |          |
+| `reportes.exportar`                           | Exportar e imprimir los reportes que puede consultar (CSV, Excel y PDF)                                    | Sí       |
 | `configuracion.empresa.consultar`             | Consultar los datos de la empresa                                                                          |          |
 | `configuracion.empresa.editar`                | Editar los datos de la empresa                                                                             | Sí       |
 | `configuracion.catalogos.gestionar`           | Gestionar unidades de medida, impuestos y categorías de materiales                                         |          |
