@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\Seguridad\EliminarCuentaCliente;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Models\User;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,15 +46,17 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Delete the user's profile: the customer is anonymized and unlinked, the commercial history is kept
+     * (`EliminarCuentaCliente`).
      */
-    public function destroy(ProfileDeleteRequest $request): RedirectResponse
+    public function destroy(ProfileDeleteRequest $request, EliminarCuentaCliente $eliminar): RedirectResponse
     {
+        /** @var User $user */
         $user = $request->user();
 
         Auth::logout();
 
-        $user->delete();
+        $eliminar->ejecutar($user);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

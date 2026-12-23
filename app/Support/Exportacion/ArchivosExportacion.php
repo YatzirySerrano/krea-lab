@@ -58,12 +58,14 @@ class ArchivosExportacion
 
     /**
      * @param  array<string, mixed>  $ficha
+     * @param  list<string>|null  $columnas  Claves de las columnas incluidas en el archivo (al quedar lista).
      * @return array<string, mixed>
      */
-    public function marcar(array $ficha, string $estado, ?int $filas = null): array
+    public function marcar(array $ficha, string $estado, ?int $filas = null, ?array $columnas = null): array
     {
         $ficha['estado'] = $estado;
         $ficha['filas'] = $filas;
+        $ficha['columnas'] = $columnas;
         $ficha['generada_en'] = $estado === self::LISTA ? CarbonImmutable::now()->toIso8601String() : null;
 
         if ($estado === self::LISTA) {

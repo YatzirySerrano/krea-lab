@@ -7,6 +7,7 @@ use App\Enums\EstadoDocumentoSaldo;
 use App\Enums\NaturalezaDocumento;
 use App\Models\AplicacionPago;
 use App\Models\DocumentoSaldo;
+use App\Models\RecepcionCompra;
 use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
 use Carbon\CarbonImmutable;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
  * `cancelado` con saldo 0. Los indicadores suman ambos, de modo que el periodo original conserva su cifra y la
  * corrección cae en el periodo actual.
  *
- * Los documentos por cobrar de ventas no se cancelan: se corrigen con notas de crédito (§5.2).
+ * Los documentos por cobrar de ventas no se cancelan: se corrigen con notas de crédito (§5.2). Tampoco la CxP de una
+ * recepción de compra (`esDeRecepcionCompra`).
  */
 class CancelarDocumentoSaldo
 {
@@ -27,6 +29,15 @@ class CancelarDocumentoSaldo
         private readonly AsegurarPeriodoAbierto $periodos,
         private readonly RegistradorAuditoria $auditoria,
     ) {}
+
+    /**
+     * La CxP de una recepción de compra nace junto con la entrada de inventario (FINANCIAL_RULES §2.2): cancelarla
+     * sola dejaría el inventario como activo sin pasivo. Se corrige con una devolución al proveedor.
+     */
+    public static function esDeRecepcionCompra(DocumentoSaldo $documento): bool
+    {
+        return $documento->origen_type === (new RecepcionCompra)->getMorphClass();
+    }
 
     /**
      * @throws ValidationException
@@ -45,6 +56,10 @@ class CancelarDocumentoSaldo
 
             if (! $admitido || $documento->revierte_a_id !== null) {
                 throw ValidationException::withMessages(['estado' => 'Este documento no se cancela directamente.']);
+            }
+
+            if (self::esDeRecepcionCompra($documento)) {
+                throw ValidationException::withMessages(['estado' => 'La cuenta por pagar de una recepción de compra no se cancela: el inventario recibido seguiría registrado. Corrígela con una devolución al proveedor.']);
             }
 
             if ($documento->estado === EstadoDocumentoSaldo::Cancelado) {

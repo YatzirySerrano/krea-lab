@@ -27,6 +27,7 @@ class GestionarEmpleados
         private readonly GeneradorFolios $folios,
         private readonly RegistradorAuditoria $auditoria,
         private readonly GestionarUsuarios $usuarios,
+        private readonly VinculoUsuarioEmpleado $vinculo,
     ) {}
 
     /**
@@ -34,6 +35,8 @@ class GestionarEmpleados
      */
     public function crear(array $datos, User $actor): Empleado
     {
+        $this->vinculo->asegurarCambio(null, self::usuarioIdDe($datos), $actor);
+
         return DB::transaction(function () use ($datos, $actor): Empleado {
             $numero = $datos['numero_empleado'] ?? null;
 
@@ -41,6 +44,7 @@ class GestionarEmpleados
             $empleado->fill([...$datos, 'numero_empleado' => is_string($numero) && $numero !== '' ? $numero : $this->siguienteNumeroLibre()]);
             $empleado->creado_por = $actor->id;
             $empleado->save();
+            $this->vinculo->registrar($empleado, null, $actor);
 
             return $empleado;
         });
@@ -48,9 +52,16 @@ class GestionarEmpleados
 
     /**
      * @param  array<string, mixed>  $datos
+     *
+     * @throws ValidationException
      */
-    public function actualizar(Empleado $empleado, array $datos): Empleado
+    public function actualizar(Empleado $empleado, array $datos, User $actor): Empleado
     {
+        if (array_key_exists('usuario_id', $datos)) {
+            $datos['usuario_id'] = self::usuarioIdDe($datos);
+            $this->vinculo->asegurarCambio($empleado, $datos['usuario_id'], $actor);
+        }
+
         if (array_key_exists('jefe_id', $datos) && $datos['jefe_id'] !== null) {
             $this->validarJefe($empleado, (int) $datos['jefe_id']);
         }
@@ -59,9 +70,24 @@ class GestionarEmpleados
             unset($datos['numero_empleado']);
         }
 
-        $empleado->update($datos);
+        $anterior = $empleado->usuario_id;
+
+        DB::transaction(function () use ($empleado, $datos, $anterior, $actor): void {
+            $empleado->update($datos);
+            $this->vinculo->registrar($empleado, $anterior, $actor);
+        });
 
         return $empleado;
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private static function usuarioIdDe(array $datos): ?int
+    {
+        $valor = $datos['usuario_id'] ?? null;
+
+        return is_numeric($valor) ? (int) $valor : null;
     }
 
     public function darBaja(Empleado $empleado, string $fechaBaja, string $motivo, User $actor, bool $desactivarUsuario = false): void

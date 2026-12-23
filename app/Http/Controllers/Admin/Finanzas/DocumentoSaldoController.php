@@ -17,6 +17,7 @@ use App\Models\AplicacionPago;
 use App\Models\DocumentoSaldo;
 use App\Models\Proveedor;
 use App\Models\User;
+use App\Models\Venta;
 use App\Services\Finanzas\IndicadoresFinancieros;
 use App\Services\Finanzas\RangoComercial;
 use App\Support\Formato;
@@ -100,8 +101,10 @@ class DocumentoSaldoController extends Controller
         $datos = $request->datosPago();
         $clave = 'manual:'.$datos['clave'];
 
+        $pedido = $documento->origen instanceof Venta ? $documento->origen->pedido : null;
+
         $pago = $documento->naturaleza === NaturalezaDocumento::PorCobrar
-            ? $cobrar->ejecutar($datos['cuenta'], $datos['metodo'], $datos['monto'], $datos['fecha'], $clave, $usuario, documento: $documento, referencia: $datos['referencia'], notas: $datos['notas'])
+            ? $cobrar->ejecutar($datos['cuenta'], $datos['metodo'], $datos['monto'], $datos['fecha'], $clave, $usuario, pedido: $pedido, documento: $documento, referencia: $datos['referencia'], notas: $datos['notas'])
             : $pagar->ejecutar($documento, $datos['cuenta'], $datos['metodo'], $datos['monto'], $datos['fecha'], $clave, $usuario, $datos['referencia']);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Pago {$pago->folio} registrado."]);

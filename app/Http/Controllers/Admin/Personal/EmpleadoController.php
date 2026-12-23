@@ -281,7 +281,9 @@ class EmpleadoController extends Controller
 
     public function update(GuardarEmpleadoRequest $request, Empleado $empleado): RedirectResponse
     {
-        $this->empleados->actualizar($empleado, $request->datos());
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->empleados->actualizar($empleado, $request->datos(), $actor);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Empleado actualizado.']);
 

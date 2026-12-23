@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Actions\Seguridad\PrevenirEscalacionPrivilegios;
 use App\Models\User;
 
 class UsuarioPolicy
@@ -21,9 +22,14 @@ class UsuarioPolicy
         return $actor->can('seguridad.usuarios.crear');
     }
 
+    /**
+     * Editar datos (incluido el correo) exige además que el objetivo no tenga permisos que el actor no posee.
+     */
     public function update(User $actor, User $usuario): bool
     {
-        return $actor->can('seguridad.usuarios.editar') && $this->puedeGestionar($actor, $usuario);
+        return $actor->can('seguridad.usuarios.editar')
+            && $this->puedeGestionar($actor, $usuario)
+            && app(PrevenirEscalacionPrivilegios::class)->puedeAdministrar($actor, $usuario);
     }
 
     public function asignarRoles(User $actor, User $usuario): bool

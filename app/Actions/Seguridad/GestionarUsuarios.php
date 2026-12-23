@@ -3,10 +3,12 @@
 namespace App\Actions\Seguridad;
 
 use App\Models\User;
+use App\Notifications\CorreoCuentaCambiado;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Support\Listas;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -62,19 +64,54 @@ class GestionarUsuarios
     /**
      * Actualiza nombre y correo. No toca roles ni estado.
      *
+     * Nadie edita a quien tiene permisos que el editor no posee (ni a un superadministrador sin serlo), para que un
+     * cambio de correo no sirva para tomar una cuenta con más privilegios vía «olvidé mi contraseña». Un correo nuevo
+     * queda sin verificar: se envía la verificación al nuevo y un aviso al anterior.
+     *
      * @param  array{name: string, email: string}  $datos
+     *
+     * @throws ValidationException
      */
-    public function actualizarDatos(User $usuario, array $datos): User
+    public function actualizarDatos(User $usuario, array $datos, ?User $actor = null): User
     {
-        $correo = Str::lower($datos['email']);
+        if ($actor !== null) {
+            $this->escalacion->asegurarPuedeAdministrar($actor, $usuario, 'email');
+        }
 
-        if ($correo !== $usuario->email) {
+        $correo = Str::lower($datos['email']);
+        $anterior = $usuario->email;
+        $cambioCorreo = $correo !== $anterior;
+
+        if ($cambioCorreo) {
             $usuario->forceFill(['email_verified_at' => null]);
         }
 
         $usuario->fill(['name' => $datos['name'], 'email' => $correo])->save();
 
+        if ($cambioCorreo) {
+            $this->auditoria->registrar(
+                accion: 'cambiar_correo',
+                modulo: 'seguridad',
+                entidad: $usuario,
+                descripcion: "Cambio de correo de la cuenta #{$usuario->id}; se exige verificar el nuevo",
+                usuario: $actor,
+            );
+
+            Notification::route('mail', $anterior)->notify(new CorreoCuentaCambiado(self::enmascarar($correo)));
+            $usuario->sendEmailVerificationNotification();
+        }
+
         return $usuario;
+    }
+
+    /**
+     * `ana.gomez@example.com` → `an•••@example.com`.
+     */
+    private static function enmascarar(string $correo): string
+    {
+        [$local, $dominio] = array_pad(explode('@', $correo, 2), 2, '');
+
+        return mb_substr($local, 0, 2).'•••@'.$dominio;
     }
 
     /**

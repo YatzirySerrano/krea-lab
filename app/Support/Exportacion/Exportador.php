@@ -48,6 +48,17 @@ class Exportador
     }
 
     /**
+     * Claves de las columnas que el usuario puede ver hoy (las que lleva el archivo). La descarga en cola las compara
+     * con las guardadas al generar para no entregar costos o sueldos a quien perdió el permiso.
+     *
+     * @return list<string>
+     */
+    public function clavesColumnas(Reporte $reporte, User $usuario): array
+    {
+        return array_map(fn (Columna $columna): string => $columna->clave, $this->ejecutor->columnas($reporte, $usuario));
+    }
+
+    /**
      * Escribe el archivo en `$ruta` y devuelve cuántas filas de datos escribió (sin encabezado ni total).
      */
     public function generar(Reporte $reporte, FiltrosReporte $filtros, User $usuario, string $formato, string $ruta): int

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Actions\Personal\VinculoUsuarioEmpleado;
 use App\Enums\EstadoSolicitudAusencia;
 use App\Models\SolicitudAusencia;
 use App\Models\User;
@@ -48,6 +49,6 @@ class SolicitudAusenciaPolicy
     {
         return $actor->can('personal.ausencias.aprobar')
             && $solicitud->estado === EstadoSolicitudAusencia::Solicitada
-            && $solicitud->empleado->usuario_id !== $actor->id;
+            && ! app(VinculoUsuarioEmpleado::class)->fueVinculado($solicitud->empleado, $actor);
     }
 }

@@ -359,7 +359,7 @@ const claseSeccion = 'rounded-md border bg-surface';
                         <dt class="text-xs text-muted-foreground">Archivo</dt>
                         <dd>
                             <a
-                                v-if="cotizacion.archivo"
+                                v-if="cotizacion.archivo && verPrecios"
                                 :href="rutaArchivo.url(cotizacion.id)"
                                 class="inline-flex items-center gap-1.5 hover:underline"
                             >
@@ -375,6 +375,10 @@ const claseSeccion = 'rounded-md border bg-surface';
                                     }})</span
                                 >
                             </a>
+                            <span v-else-if="cotizacion.archivo"
+                                >Adjunto disponible solo con permiso para ver
+                                precios de compra</span
+                            >
                             <span v-else>Sin archivo</span>
                         </dd>
                     </div>

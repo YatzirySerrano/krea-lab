@@ -270,11 +270,14 @@ class CotizacionProveedorController extends Controller
     }
 
     /**
-     * Descarga autorizada del archivo de la cotización (disco privado; nunca una URL pública).
+     * Descarga autorizada del archivo de la cotización (disco privado; nunca una URL pública). Exige además poder ver
+     * precios de compra.
      */
-    public function archivo(CotizacionProveedor $cotizacion): StreamedResponse
+    public function archivo(Request $request, CotizacionProveedor $cotizacion): StreamedResponse
     {
         Gate::authorize('compras.cotizaciones.consultar');
+        // El documento del proveedor trae sus precios: misma regla que las cifras de la cotización.
+        abort_unless(VisibilidadPreciosCompra::preciosOrden($request->user()), 403);
 
         $disco = Storage::disk(GestionarCotizacionesProveedor::DISCO);
         abort_if($cotizacion->archivo_ruta === null || ! $disco->exists($cotizacion->archivo_ruta), 404);

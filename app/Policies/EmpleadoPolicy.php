@@ -2,13 +2,15 @@
 
 namespace App\Policies;
 
+use App\Actions\Personal\VinculoUsuarioEmpleado;
 use App\Models\Empleado;
 use App\Models\User;
 
 /**
  * Autorización sobre empleados y sus recursos dependientes (expediente, contratos, sueldos, incidencias…).
  *
- * Nadie gestiona su propio sueldo: evita conflicto de interés aunque tenga el permiso.
+ * Nadie gestiona su propio sueldo: evita conflicto de interés aunque tenga el permiso. Se compara contra el vínculo
+ * actual y el historial (`VinculoUsuarioEmpleado::fueVinculado`) para que desligar la cuenta no lo eluda.
  */
 class EmpleadoPolicy
 {
@@ -56,7 +58,7 @@ class EmpleadoPolicy
     {
         return $actor->can('personal.compensaciones.gestionar')
             && $empleado->estaActivo()
-            && $empleado->usuario_id !== $actor->id;
+            && ! app(VinculoUsuarioEmpleado::class)->fueVinculado($empleado, $actor);
     }
 
     public function verDocumentos(User $actor, Empleado $empleado): bool

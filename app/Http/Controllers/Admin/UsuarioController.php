@@ -134,7 +134,9 @@ class UsuarioController extends Controller
     {
         /** @var array{name: string, email: string} $datos */
         $datos = $request->safe()->only(['name', 'email']);
-        $this->usuarios->actualizarDatos($usuario, $datos);
+        /** @var User $actor */
+        $actor = $request->user();
+        $this->usuarios->actualizarDatos($usuario, $datos, $actor);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Datos del usuario actualizados.']);
 

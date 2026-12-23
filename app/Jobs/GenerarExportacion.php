@@ -53,7 +53,7 @@ class GenerarExportacion implements ShouldQueue
         }
 
         $filas = $exportador->generar($reporte, FiltrosReporte::validar($reporte, $this->filtros), $usuario, $this->formato, $archivos->rutaAbsoluta($ficha));
-        $ficha = $archivos->marcar($ficha, ArchivosExportacion::LISTA, $filas);
+        $ficha = $archivos->marcar($ficha, ArchivosExportacion::LISTA, $filas, $exportador->clavesColumnas($reporte, $usuario));
 
         $usuario->notify(new ExportacionLista($ficha, $archivos->enlaceDescarga($ficha)));
     }

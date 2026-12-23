@@ -2,8 +2,11 @@
 
 use App\Models\Rol;
 use App\Models\User;
+use App\Notifications\CorreoCuentaCambiado;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Support\Permisos\CatalogoPermisos;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 
 beforeEach(function () {
     $this->gestorRoles = Rol::query()->create(['name' => 'gestor_roles', 'guard_name' => 'web', 'etiqueta' => 'Gestor de roles']);
@@ -129,4 +132,28 @@ test('direct urls to every admin route reject customers', function () {
     foreach ($rutas as [$metodo, $url]) {
         $this->actingAs($cliente)->{$metodo}($url)->assertForbidden();
     }
+});
+
+test('a user editor cannot change the email of an account with permissions they do not hold', function () {
+    Notification::fake();
+    Rol::query()->create(['name' => 'editor_usuarios', 'guard_name' => 'web', 'etiqueta' => 'Editor'])
+        ->syncPermissions([CatalogoPermisos::ACCESO_ERP, 'seguridad.usuarios.consultar', 'seguridad.usuarios.editar']);
+    $editor = User::factory()->conRol('editor_usuarios')->create();
+    $administrador = User::factory()->conRol('administrador')->create();
+
+    $this->actingAs($editor)
+        ->put(route('admin.usuarios.update', $administrador), ['name' => $administrador->name, 'email' => 'atacante@example.com'])
+        ->assertForbidden();
+    expect($administrador->fresh()->email)->not->toBe('atacante@example.com');
+
+    // A una cuenta con un subconjunto de sus permisos sí la edita: el correo nuevo queda sin verificar y se avisa al anterior.
+    $par = User::factory()->conRol('editor_usuarios')->create(['email' => 'par@example.com']);
+    $this->actingAs($editor)
+        ->put(route('admin.usuarios.update', $par), ['name' => $par->name, 'email' => 'nuevo@example.com'])
+        ->assertSessionHasNoErrors();
+
+    expect($par->fresh()->email)->toBe('nuevo@example.com')
+        ->and($par->fresh()->email_verified_at)->toBeNull();
+    Notification::assertSentOnDemand(CorreoCuentaCambiado::class, fn ($notificacion, array $canales, object $destino): bool => $destino->routes['mail'] === 'par@example.com');
+    Notification::assertSentTo($par->fresh(), VerifyEmail::class);
 });

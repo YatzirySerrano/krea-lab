@@ -3,6 +3,7 @@
 namespace App\Services\Reportes\Ventas;
 
 use App\Enums\CanalPedido;
+use App\Enums\TipoMovimientoInventario;
 use App\Services\Finanzas\IndicadoresFinancieros;
 use App\Services\Reportes\Filtro;
 use App\Services\Reportes\FiltrosReporte;
@@ -69,13 +70,25 @@ abstract class ReporteVentas extends Reporte
     }
 
     /**
-     * Costo real de cada línea: −costo de su salida de inventario `venta:{id}:linea:{linea}` (igual que el detalle
-     * de la venta). Las líneas sin inventario (servicios, envío) no tienen costo registrado.
+     * Costo real de cada línea: −costo de sus salidas de inventario por venta (igual que el detalle de la venta y que
+     * `IndicadoresFinancieros::costoVentas`). Una línea normal descarga `venta:{id}:linea:{linea}`; un paquete
+     * descarga sus componentes `venta:{id}:linea:{linea}:componente:{componente}`, que se agregan por el prefijo de la
+     * línea. Las líneas sin inventario (servicios, envío) no tienen costo registrado (`salida.id` nulo).
      */
     protected function unirCosto(Builder $lineas): Builder
     {
-        return $lineas->leftJoin('movimientos_inventario AS salida', function ($join): void {
-            $join->on('salida.clave_idempotencia', '=', DB::raw(self::concatenar("'venta:'", 'ventas.id', "':linea:'", 'lineas_venta.id')));
+        $clave = 'movimientos_inventario.clave_idempotencia';
+        $posicion = "INSTR({$clave}, ':componente:')";
+        $claveLinea = "CASE WHEN {$posicion} > 0 THEN SUBSTR({$clave}, 1, {$posicion} - 1) ELSE {$clave} END";
+
+        $salidas = DB::table('movimientos_inventario')
+            ->where('movimientos_inventario.tipo', TipoMovimientoInventario::SalidaVenta->value)
+            ->where($clave, 'like', 'venta:%:linea:%')
+            ->selectRaw("{$claveLinea} AS clave_linea, MIN(movimientos_inventario.id) AS id, SUM(movimientos_inventario.costo_total_centavos) AS costo_total_centavos")
+            ->groupByRaw($claveLinea);
+
+        return $lineas->leftJoinSub($salidas, 'salida', function ($join): void {
+            $join->on('salida.clave_linea', '=', DB::raw(self::concatenar("'venta:'", 'ventas.id', "':linea:'", 'lineas_venta.id')));
         });
     }
 
