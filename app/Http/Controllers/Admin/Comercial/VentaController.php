@@ -167,19 +167,25 @@ class VentaController extends Controller
     }
 
     /**
-     * Costo real de cada línea: −costo de su salida de inventario `venta:{id}:linea:{linea}`.
+     * Costo real de cada línea: −costo de su salida de inventario `venta:{id}:linea:{linea}` (o la suma de las de
+     * sus componentes `…:componente:{id}` cuando la línea es un paquete).
      *
      * @return array<int, int>
      */
     private function costosReales(Venta $venta): array
     {
-        $claves = $venta->lineas->mapWithKeys(fn (LineaVenta $l): array => ["venta:{$venta->id}:linea:{$l->id}" => $l->id]);
-
-        return MovimientoInventario::query()
+        $costos = [];
+        $movimientos = MovimientoInventario::query()
             ->where('tipo', TipoMovimientoInventario::SalidaVenta)
-            ->whereIn('clave_idempotencia', $claves->keys())
-            ->get(['clave_idempotencia', 'costo_total_centavos'])
-            ->mapWithKeys(fn (MovimientoInventario $m): array => [(int) $claves[$m->clave_idempotencia] => -$m->costo_total_centavos])
-            ->all();
+            ->where('clave_idempotencia', 'like', "venta:{$venta->id}:linea:%")
+            ->get(['clave_idempotencia', 'costo_total_centavos']);
+
+        foreach ($movimientos as $movimiento) {
+            if (preg_match('/^venta:\d+:linea:(\d+)(?::componente:\d+)?$/', (string) $movimiento->clave_idempotencia, $coincidencia) === 1) {
+                $costos[(int) $coincidencia[1]] = ($costos[(int) $coincidencia[1]] ?? 0) - $movimiento->costo_total_centavos;
+            }
+        }
+
+        return $costos;
     }
 }

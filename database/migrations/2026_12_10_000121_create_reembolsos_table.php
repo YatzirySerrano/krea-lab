@@ -9,6 +9,7 @@ return new class extends Migration
 {
     /**
      * Reembolsos de un pago de entrada; Σ reembolsos ≤ monto del pago (FINANCIAL_RULES §5.3). Sustituye a `reembolsos_pago` de OPENPAY.md.
+     * Conciliación con Openpay (OPENPAY.md §9.2): `intento_pago_id` del cobro y `id_reembolso_pasarela` (único).
      */
     public function up(): void
     {
@@ -28,7 +29,7 @@ return new class extends Migration
         });
 
         EsquemaFinanciero::bloquearEliminacion('reembolsos');
-        EsquemaFinanciero::protegerColumnas('reembolsos', ['pago_origen_id', 'nota_credito_id', 'monto_centavos']);
+        EsquemaFinanciero::protegerColumnas('reembolsos', ['pago_origen_id', 'nota_credito_id', 'intento_pago_id', 'monto_centavos']);
         EsquemaFinanciero::check('reembolsos', 'reembolsos_monto_positivo', 'monto_centavos > 0', ['monto_centavos']);
     }
 

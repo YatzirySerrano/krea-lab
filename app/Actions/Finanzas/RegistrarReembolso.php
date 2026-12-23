@@ -14,6 +14,7 @@ use App\Enums\TipoPago;
 use App\Models\CategoriaFinanciera;
 use App\Models\CuentaFinanciera;
 use App\Models\DocumentoSaldo;
+use App\Models\IntentoPago;
 use App\Models\NotaCredito;
 use App\Models\Pago;
 use App\Models\Pedido;
@@ -34,7 +35,9 @@ use Illuminate\Validation\ValidationException;
  * - Con nota de crédito (después de reconocer): el pago de salida se aplica al documento negativo de la nota hasta
  *   su saldo; la reducción de ventas ya la hizo la nota.
  * - Cobros por pasarela: un solo reembolso por cargo hasta verificar parciales en sandbox (docs/OPENPAY.md §6.1).
- * - Idempotente por `clave_idempotencia` del pago de salida e `id_reembolso_pasarela`.
+ * - Idempotente por `clave_idempotencia` del pago de salida e `id_reembolso_pasarela` (único).
+ * - Conciliación con la pasarela: guarda `intento_pago_id` (el indicado, que debe ser el del cobro, o el del cobro) e
+ *   `id_reembolso_pasarela`; este último solo se admite en cobros hechos por la pasarela.
  *
  * La autorización (`finanzas.reembolsos.autorizar`) la verifica quien invoca (controlador, job de conciliación).
  */
@@ -63,6 +66,7 @@ class RegistrarReembolso
         ?string $idReembolsoPasarela = null,
         ?string $descripcion = null,
         ?CarbonInterface $fecha = null,
+        ?IntentoPago $intentoPago = null,
     ): Reembolso {
         $previo = $this->previo($claveIdempotencia, $idReembolsoPasarela);
 
@@ -74,7 +78,9 @@ class RegistrarReembolso
             throw ValidationException::withMessages(['monto' => 'El monto del reembolso debe ser mayor que cero.']);
         }
 
-        return DB::transaction(function () use ($pagoOrigen, $montoCentavos, $motivo, $autorizadoPor, $claveIdempotencia, $notaCredito, $cuenta, $metodo, $idReembolsoPasarela, $descripcion, $fecha): Reembolso {
+        $idReembolsoPasarela = $idReembolsoPasarela !== null && trim($idReembolsoPasarela) !== '' ? trim($idReembolsoPasarela) : null;
+
+        return DB::transaction(function () use ($pagoOrigen, $montoCentavos, $motivo, $autorizadoPor, $claveIdempotencia, $notaCredito, $cuenta, $metodo, $idReembolsoPasarela, $descripcion, $fecha, $intentoPago): Reembolso {
             $fecha ??= CarbonImmutable::now();
             $pedido = $pagoOrigen->pedido_id !== null
                 ? Pedido::query()->whereKey($pagoOrigen->pedido_id)->lockForUpdate()->first()
@@ -83,6 +89,7 @@ class RegistrarReembolso
             /** @var Pago $origen */
             $origen = Pago::query()->whereKey($pagoOrigen->id)->lockForUpdate()->firstOrFail();
             $this->validarOrigen($origen, $montoCentavos);
+            $this->validarPasarela($origen, $intentoPago, $idReembolsoPasarela);
 
             $documento = $notaCredito !== null ? $this->documentoDeNota($notaCredito, $origen) : null;
 
@@ -116,7 +123,7 @@ class RegistrarReembolso
                 'pago_origen_id' => $origen->id,
                 'pago_salida_id' => $pagoSalida->id,
                 'nota_credito_id' => $notaCredito?->id,
-                'intento_pago_id' => $origen->intento_pago_id,
+                'intento_pago_id' => $intentoPago->id ?? $origen->intento_pago_id,
                 'monto_centavos' => $montoCentavos,
                 'motivo' => $motivo,
                 'descripcion' => $descripcion,
@@ -129,7 +136,7 @@ class RegistrarReembolso
                 accion: 'reembolsar',
                 modulo: 'finanzas',
                 entidad: $reembolso,
-                valoresNuevos: ['pago_origen' => $origen->folio, 'monto_centavos' => $montoCentavos, 'motivo' => $motivo->value, 'nota_credito_id' => $notaCredito?->id],
+                valoresNuevos: ['pago_origen' => $origen->folio, 'monto_centavos' => $montoCentavos, 'motivo' => $motivo->value, 'nota_credito_id' => $notaCredito?->id, 'intento_pago_id' => $intentoPago->id ?? $origen->intento_pago_id, 'id_reembolso_pasarela' => $idReembolsoPasarela],
                 descripcion: "Reembolso de {$origen->folio}",
                 motivo: $descripcion,
                 usuario: $autorizadoPor,
@@ -169,6 +176,23 @@ class RegistrarReembolso
 
         if ((int) $previos->sum('monto_centavos') + $monto > $origen->monto_centavos) {
             throw ValidationException::withMessages(['monto' => 'La suma de reembolsos excede el monto del cobro.']);
+        }
+    }
+
+    /**
+     * El intento indicado debe ser el del cobro (el cobro por pasarela lo liga en `pagos.intento_pago_id`), y un id de
+     * reembolso de la pasarela solo tiene sentido para un cobro hecho por la pasarela.
+     *
+     * @throws ValidationException
+     */
+    private function validarPasarela(Pago $origen, ?IntentoPago $intento, ?string $idReembolsoPasarela): void
+    {
+        if ($intento !== null && $origen->intento_pago_id !== $intento->id) {
+            throw ValidationException::withMessages(['intento_pago_id' => 'El intento de pago no corresponde al cobro que se reembolsa.']);
+        }
+
+        if ($idReembolsoPasarela !== null && $origen->intento_pago_id === null) {
+            throw ValidationException::withMessages(['id_reembolso_pasarela' => 'Solo los cobros por la pasarela llevan id de reembolso de la pasarela.']);
         }
     }
 
