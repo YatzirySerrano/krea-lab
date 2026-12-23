@@ -1,25 +1,33 @@
 <?php
 
 use App\Actions\Comercial\GestionarPedidos;
+use App\Actions\Finanzas\RegistrarCobroCliente;
+use App\Actions\Tienda\ConciliarIntentosPendientes;
+use App\Actions\Tienda\PromocionesPedidoTienda;
 use App\Enums\AlcancePromocion;
 use App\Enums\EstadoIntentoPago;
 use App\Enums\EstadoPedido;
+use App\Enums\EstadoReservaInventario;
 use App\Enums\EstadoUsoPromocion;
+use App\Enums\MetodoPago;
 use App\Enums\TipoObjetivoPromocion;
 use App\Models\AplicacionPromocion;
 use App\Models\Carrito;
 use App\Models\CategoriaProducto;
+use App\Models\CuentaFinanciera;
 use App\Models\Cupon;
 use App\Models\IntentoPago;
 use App\Models\LineaPedido;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\Promocion;
+use App\Models\ReservaInventario;
 use App\Models\User;
 use App\Models\UsoCupon;
 use App\Models\VarianteProducto;
 use App\Services\Pagos\SimuladorPasarela;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/AyudasCompra.php';
@@ -246,4 +254,111 @@ test('a category promotion also applies to products of its subcategories and onl
     expect($lineas[0]->descuento_linea_centavos)->toBe(2000)
         ->and($lineas[1]->descuento_linea_centavos)->toBe(0)
         ->and($pedido->total_centavos)->toBe(28000);
+});
+
+test('an online store order is not confirmed in the erp without a payment and confirming it with one applies its coupon and fixes its stock', function () {
+    cuponDe(5000, ['limite_usos' => 1]);
+    alCarrito(comprador(), varianteEnVenta(20000, '5'), 1, 'BIENVENIDA');
+    $pedido = finalizarCompra();
+    $admin = User::factory()->conRol('administrador')->create();
+
+    $this->actingAs($admin)->post(route('admin.comercial.pedidos.confirmar', $pedido))
+        ->assertSessionHasErrors(['estado' => 'Los pedidos de la tienda en línea se confirman al recibir su pago: registra el cobro antes de confirmarlo.']);
+    expect($pedido->refresh()->estado)->toBe(EstadoPedido::Borrador);
+
+    app(RegistrarCobroCliente::class)->ejecutar(CuentaFinanciera::factory()->create(), MetodoPago::Transferencia, $pedido->total_centavos, now(), 'cobro-manual', $admin, $pedido);
+    $this->post(route('admin.comercial.pedidos.confirmar', $pedido))->assertSessionHasNoErrors();
+
+    expect($pedido->refresh()->estado)->toBe(EstadoPedido::Confirmado)
+        ->and(UsoCupon::query()->sole()->estado)->toBe(EstadoUsoPromocion::Aplicado)
+        ->and(AplicacionPromocion::query()->sole()->estado)->toBe(EstadoUsoPromocion::Aplicado)
+        ->and(ReservaInventario::query()->where('pedido_id', $pedido->id)->pluck('estado')->unique()->all())->toBe([EstadoReservaInventario::Confirmada]);
+
+    // Vencido el plazo de reserva, nada del pedido confirmado se libera.
+    $this->travel(31)->minutes();
+    $this->artisan('krea:liberar-reservas')->assertSuccessful();
+
+    expect(UsoCupon::query()->sole()->estado)->toBe(EstadoUsoPromocion::Aplicado)
+        ->and(ReservaInventario::query()->where('pedido_id', $pedido->id)->pluck('estado')->unique()->all())->toBe([EstadoReservaInventario::Confirmada]);
+});
+
+test('reserved uses of an order already confirmed are applied instead of staying reserved forever', function () {
+    cuponDe(5000);
+    alCarrito(comprador(), varianteEnVenta(20000, '5'), 1, 'BIENVENIDA');
+    $pedido = finalizarCompra();
+    // Pedido confirmado antes de esta regla, con sus usos aún reservados.
+    $pedido->forceFill(['estado' => EstadoPedido::Confirmado, 'confirmado_en' => now()])->save();
+
+    $this->travel(31)->minutes();
+    expect(app(ConciliarIntentosPendientes::class)->liberarPromocionesVencidas())->toBe(2)
+        ->and(UsoCupon::query()->sole()->estado)->toBe(EstadoUsoPromocion::Aplicado)
+        ->and(AplicacionPromocion::query()->sole()->estado)->toBe(EstadoUsoPromocion::Aplicado);
+});
+
+test('the lines of an online store order cannot be edited from the erp', function () {
+    cuponDe(5000);
+    alCarrito(comprador(), $variante = varianteEnVenta(20000, '5'), 1, 'BIENVENIDA');
+    $pedido = finalizarCompra();
+    $admin = User::factory()->conRol('administrador')->create();
+
+    $this->actingAs($admin)->get(route('admin.comercial.pedidos.edit', $pedido))->assertForbidden();
+    $this->put(route('admin.comercial.pedidos.update', $pedido), [
+        'cliente_id' => $pedido->cliente_id, 'lineas' => [['variante_producto_id' => $variante->id, 'cantidad' => '2']],
+    ])->assertForbidden();
+
+    expect(fn () => app(GestionarPedidos::class)->actualizar($pedido, $pedido->cliente, [['variante' => $variante, 'cantidad' => '2']], 0, $admin))
+        ->toThrow(ValidationException::class, 'no se editan desde el ERP')
+        ->and(LineaPedido::query()->where('pedido_id', $pedido->id)->sole()->cantidad)->toEqual('1.0000');
+});
+
+test('when the promotion ended the customer goes back to the cart, the order is cancelled and its stock and uses are released', function () {
+    Promocion::factory()->create(['termina_en' => now()->addMinutes(10)]);
+    $usuario = comprador();
+    alCarrito($usuario, $variante = varianteEnVenta(20000, '5'));
+    $pedido = finalizarCompra();
+
+    // Con la promoción vigente no se ofrece ni se permite.
+    $this->get(route('tienda.pagos.show', $pedido->id))->assertInertia(fn (Assert $page) => $page->where('promocionesNoVigentes', []));
+    $this->post(route('tienda.pagos.carrito', $pedido->id))->assertSessionHasErrors('pedido');
+
+    $this->travel(11)->minutes();
+    pagarConTarjeta($pedido)->assertSessionHasErrors(['pedido' => 'La promoción «'.Promocion::query()->sole()->nombre.'» de este pedido ya no está vigente, por lo que no puede pagarse con ese precio. '.PromocionesPedidoTienda::SUGERENCIA_CARRITO]);
+    $this->get(route('tienda.pagos.show', $pedido->id))->assertInertia(fn (Assert $page) => $page->where('promocionesNoVigentes', [Promocion::query()->sole()->nombre]));
+
+    $this->post(route('tienda.pagos.carrito', $pedido->id))->assertRedirect(route('tienda.carrito.index'));
+
+    $carrito = Carrito::query()->where('usuario_id', $usuario->id)->where('estado', 'activo')->sole();
+
+    expect($pedido->refresh()->estado)->toBe(EstadoPedido::Cancelado)
+        ->and(ReservaInventario::query()->where('pedido_id', $pedido->id)->pluck('estado')->unique()->all())->toBe([EstadoReservaInventario::Liberada])
+        ->and(AplicacionPromocion::query()->sole()->estado)->toBe(EstadoUsoPromocion::Revertido)
+        ->and($carrito->lineas()->sole()->only(['variante_producto_id', 'cantidad']))->toBe(['variante_producto_id' => $variante->id, 'cantidad' => 1]);
+
+    // El carrito ya muestra el precio sin la promoción vencida.
+    $this->get(route('tienda.carrito.index'))->assertInertia(fn (Assert $page) => $page->where('carrito.totalCentavos', 20000));
+});
+
+test('another customer cannot send someone else order back to the cart', function () {
+    Promocion::factory()->create(['termina_en' => now()->addMinutes(10)]);
+    alCarrito(comprador(), varianteEnVenta(20000, '5'));
+    $pedido = finalizarCompra();
+    $this->travel(11)->minutes();
+
+    $this->actingAs(comprador())->post(route('tienda.pagos.carrito', $pedido->id))->assertNotFound();
+    expect($pedido->refresh()->estado)->toBe(EstadoPedido::Borrador);
+});
+
+test('the erp order detail shows the promotions and coupon applied', function () {
+    cuponDe(5000);
+    alCarrito(comprador(), varianteEnVenta(20000, '5'), 2, 'BIENVENIDA');
+    $pedido = finalizarCompra();
+
+    $this->actingAs(User::factory()->conRol('administrador')->create())
+        ->get(route('admin.comercial.pedidos.show', $pedido))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('promociones', 1)
+            ->where('promociones.0.cupon', 'BIENVENIDA')
+            ->where('promociones.0.descuento_centavos', 5000)
+            ->where('promociones.0.estado', 'reservado')
+            ->where('permisos.editar', false));
 });

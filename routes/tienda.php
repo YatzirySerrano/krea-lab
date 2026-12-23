@@ -70,6 +70,7 @@ Route::middleware([CompartirDatosTienda::class, CompartirCarrito::class])->group
 
             Route::get('pedidos/{pedido}/pago', [PagoController::class, 'show'])->whereNumber('pedido')->name('pagos.show');
             Route::post('pedidos/{pedido}/pago', [PagoController::class, 'store'])->whereNumber('pedido')->middleware('throttle:10,1')->name('pagos.store');
+            Route::post('pedidos/{pedido}/pago/carrito', [PagoController::class, 'volverAlCarrito'])->whereNumber('pedido')->middleware('throttle:10,1')->name('pagos.carrito');
             Route::get('pedidos/{pedido}/pago/regreso', [PagoController::class, 'regreso'])->whereNumber('pedido')->name('pagos.regreso');
             Route::get('pedidos/{pedido}/pago/{intento}', [PagoController::class, 'resultado'])->whereNumber(['pedido', 'intento'])->name('pagos.resultado');
 

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Actions\Comercial\GestionarPedidos;
 use App\Enums\EstadoEntregaPedido;
 use App\Enums\EstadoFabricacionPedido;
 use App\Enums\EstadoPedido;
@@ -30,7 +31,7 @@ class PedidoPolicy
 
     public function update(User $actor, Pedido $pedido): bool
     {
-        return $pedido->estado === EstadoPedido::Borrador && $actor->can('comercial.pedidos.editar');
+        return $pedido->estado === EstadoPedido::Borrador && ! GestionarPedidos::esDeCheckout($pedido) && $actor->can('comercial.pedidos.editar');
     }
 
     public function confirmar(User $actor, Pedido $pedido): bool

@@ -3,23 +3,32 @@
 namespace App\Actions\Comercial;
 
 use App\Actions\Tienda\PromocionesPedidoTienda;
+use App\Actions\Tienda\ReservarExistenciasPedido;
 use App\Enums\CanalPedido;
 use App\Enums\ConceptoLinea;
+use App\Enums\DireccionPago;
 use App\Enums\EstadoEntregaPedido;
 use App\Enums\EstadoFabricacionPedido;
 use App\Enums\EstadoOrdenProduccion;
+use App\Enums\EstadoPago;
 use App\Enums\EstadoPagoPedido;
 use App\Enums\EstadoPedido;
+use App\Enums\TipoPago;
 use App\Enums\TipoProducto;
+use App\Models\AplicacionPromocion;
 use App\Models\Cliente;
 use App\Models\DireccionCliente;
 use App\Models\Impuesto;
 use App\Models\LineaPedido;
 use App\Models\OrdenProduccion;
+use App\Models\Pago;
 use App\Models\Pedido;
+use App\Models\ReservaInventario;
 use App\Models\User;
+use App\Models\UsoCupon;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Folios\GeneradorFolios;
+use App\Services\Inventario\ServicioInventario;
 use App\Support\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +40,13 @@ use Illuminate\Validation\ValidationException;
  *
  * Los descuentos requieren `comercial.pedidos.autorizar_descuentos`; esta Action lo verifica porque también la
  * usarán el carrito, el punto de venta y las cotizaciones.
+ *
+ * Pedidos del checkout de la tienda en línea (`esDeCheckout`):
+ * - Sus líneas no se editan desde el ERP (precio con promociones evaluadas en el servidor, existencias apartadas y
+ *   usos de promoción ligados a cada línea): se cancela y se crea otro. Tampoco se editan las líneas de un pedido
+ *   con reservas de existencias o promociones aplicadas.
+ * - Solo se confirman con un cobro registrado (el de la pasarela o uno manual). Al confirmarse, en la misma
+ *   transacción, sus usos de promociones y cupones pasan a `aplicado` y sus reservas a `confirmada`.
  *
  * @phpstan-import-type LineaEntrada from CalcularImportesPedido
  * @phpstan-import-type ResultadoImportes from CalcularImportesPedido
@@ -45,7 +61,17 @@ class GestionarPedidos
         private readonly GeneradorFolios $folios,
         private readonly RegistradorAuditoria $auditoria,
         private readonly PromocionesPedidoTienda $promociones,
+        private readonly ReservarExistenciasPedido $reservas,
+        private readonly ServicioInventario $inventario,
     ) {}
+
+    /**
+     * Pedido creado por el checkout de la tienda en línea (aceptó términos al comprar).
+     */
+    public static function esDeCheckout(Pedido $pedido): bool
+    {
+        return $pedido->canal === CanalPedido::TiendaEnLinea && $pedido->terminos_aceptados_en !== null;
+    }
 
     /**
      * Crea un pedido en borrador con importes calculados en el servidor. Con `descuentosDePromocion = true` los
@@ -105,6 +131,13 @@ class GestionarPedidos
                 throw ValidationException::withMessages(['estado' => 'Solo se editan pedidos en borrador.']);
             }
 
+            if (self::esDeCheckout($pedido)
+                || ReservaInventario::query()->where('pedido_id', $pedido->id)->exists()
+                || AplicacionPromocion::query()->where('pedido_id', $pedido->id)->exists()
+                || UsoCupon::query()->where('pedido_id', $pedido->id)->exists()) {
+                throw ValidationException::withMessages(['lineas' => 'Las líneas de un pedido de la tienda en línea (o con existencias apartadas o promociones aplicadas) no se editan desde el ERP: cancélalo y registra uno nuevo.']);
+            }
+
             $pedido->lineas()->delete();
             $pedido->forceFill([
                 'cliente_id' => $cliente->id,
@@ -134,6 +167,12 @@ class GestionarPedidos
                 throw ValidationException::withMessages(['lineas' => 'El pedido no tiene líneas.']);
             }
 
+            $deCheckout = self::esDeCheckout($pedido);
+
+            if ($deCheckout && ! $this->tieneCobroRegistrado($pedido)) {
+                throw ValidationException::withMessages(['estado' => 'Los pedidos de la tienda en línea se confirman al recibir su pago: registra el cobro antes de confirmarlo.']);
+            }
+
             $requiereFabricacion = $pedido->lineas()
                 ->whereHas('variante.producto', fn ($q) => $q->whereIn('tipo', [TipoProducto::BajoPedido, TipoProducto::Personalizable]))
                 ->exists();
@@ -146,6 +185,17 @@ class GestionarPedidos
 
             $this->eventos->ejecutar($pedido, 'estado', 'Pedido confirmado', $usuario, 'general', EstadoPedido::Borrador->value, EstadoPedido::Confirmado->value);
             $this->auditoria->registrar('confirmar', 'comercial', $pedido, ['estado' => 'borrador'], ['estado' => 'confirmado'], "Pedido {$pedido->folio} confirmado", usuario: $usuario);
+
+            if ($deCheckout) {
+                $this->promociones->confirmar($pedido);
+
+                try {
+                    $this->reservas->ejecutar($pedido, null);
+                    $this->inventario->confirmarReservas($pedido);
+                } catch (ValidationException) {
+                    $this->eventos->ejecutar($pedido, 'inventario', 'Pedido confirmado sin existencias apartadas (la reserva había vencido y ya no hay disponible): revisar surtido.');
+                }
+            }
 
             return $pedido;
         });
@@ -223,6 +273,16 @@ class GestionarPedidos
 
             return $pedido;
         });
+    }
+
+    private function tieneCobroRegistrado(Pedido $pedido): bool
+    {
+        return Pago::query()
+            ->where('pedido_id', $pedido->id)
+            ->where('tipo', TipoPago::CobroCliente)
+            ->where('direccion', DireccionPago::Entrada)
+            ->where('estado', EstadoPago::Registrado)
+            ->exists();
     }
 
     /**

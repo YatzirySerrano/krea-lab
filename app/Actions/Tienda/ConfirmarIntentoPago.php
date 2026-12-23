@@ -232,11 +232,18 @@ class ConfirmarIntentoPago
 
         $comprador = $pedido->cliente->usuario ?? User::query()->find($pedido->creado_por);
 
+        if ($pedido->estado === EstadoPedido::Borrador && $comprador !== null && GestionarPedidos::esDeCheckout($pedido)) {
+            // Confirma el pedido y, en la misma transacción, aplica sus promociones y fija sus reservas.
+            $this->pedidos->confirmar($pedido, $comprador);
+
+            return;
+        }
+
         if ($pedido->estado === EstadoPedido::Borrador && $comprador !== null) {
             $this->pedidos->confirmar($pedido, $comprador);
         }
 
-        // En la misma transacción que confirma el pedido: los usos de promociones y cupones pasan a `aplicado`.
+        // Pedido ya confirmado (o sin checkout): los usos de promociones y cupones pasan a `aplicado`.
         $this->promociones->confirmar($pedido);
 
         try {
