@@ -99,7 +99,7 @@ class CancelarVentaMostrador
                 foreach ($cobros as $cobro) {
                     $reembolso = $this->reembolsos->ejecutar(
                         $cobro->pago, $cobro->monto_centavos, MotivoReembolso::Cancelacion, $usuario, "{$clave}:pago:{$cobro->pago_id}",
-                        notaCredito: $nota, cuenta: $cobro->pago->cuenta, metodo: $cobro->metodo, descripcion: $motivo,
+                        notaCredito: $nota, cuenta: $cobro->pago->cuenta, metodo: $cobro->metodo, descripcion: $motivo, sesionCaja: $sesion,
                     );
 
                     PagoSesionCaja::query()->forceCreate([

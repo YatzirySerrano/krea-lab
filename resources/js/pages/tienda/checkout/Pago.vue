@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, setLayoutProps, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
 import AvisoModoSimulado from '@/components/tienda/AvisoModoSimulado.vue';
 import ReferenciaPago from '@/components/tienda/ReferenciaPago.vue';
 import { iniciarOpenpay, tokenizarTarjeta } from '@/lib/openpay';
-import { store } from '@/routes/tienda/pagos';
+import { carrito as volverAlCarrito, store } from '@/routes/tienda/pagos';
 import type {
     ConfiguracionTarjeta,
     EstadoEtiquetado,
@@ -21,6 +21,7 @@ const props = defineProps<{
     pedido: PedidoDetalleCliente;
     metodos: EstadoEtiquetado[];
     referenciaPendiente: IntentoPagoCliente | null;
+    promocionesNoVigentes: string[];
     simulado: boolean;
     tarjeta: ConfiguracionTarjeta;
 }>();
@@ -44,6 +45,20 @@ const tokenSimulado = ref(
     props.tarjeta.simulada ? (props.tarjeta.tokens[0]?.valor ?? '') : '',
 );
 const errorTarjeta = ref<string | null>(null);
+const regresando = ref(false);
+
+function regresarAlCarrito(): void {
+    regresando.value = true;
+    router.post(
+        volverAlCarrito.url(props.pedido.id),
+        {},
+        {
+            onFinish: () => {
+                regresando.value = false;
+            },
+        },
+    );
+}
 const preparando = ref(false);
 const listoOpenpay = ref(false);
 
@@ -169,6 +184,38 @@ const erroresPago = computed(() =>
                     class="text-sm underline underline-offset-4"
                     >Ver estado del pago</Link
                 >
+            </section>
+
+            <section
+                v-else-if="promocionesNoVigentes.length > 0"
+                class="flex flex-col gap-3 rounded-md border border-destructive/40 p-4"
+                role="alert"
+            >
+                <h2 class="text-lg font-medium">
+                    La promoción de este pedido ya no está disponible
+                </h2>
+                <p class="text-sm">
+                    {{ promocionesNoVigentes.join(', ') }} ya no se puede
+                    aplicar, así que no podemos cobrarte el precio con
+                    descuento. Si vuelves a tu carrito, cancelamos este pedido
+                    (sin ningún cargo) y sus productos regresan para que veas el
+                    precio actual antes de decidir.
+                </p>
+                <ul v-if="erroresPago.length" class="text-sm text-destructive">
+                    <li v-for="mensaje in erroresPago" :key="mensaje">
+                        {{ mensaje }}
+                    </li>
+                </ul>
+                <div>
+                    <button
+                        type="button"
+                        class="inline-flex h-11 items-center justify-center rounded-md bg-foreground px-5 text-sm font-medium text-background hover:opacity-90 disabled:opacity-60"
+                        :disabled="regresando"
+                        @click="regresarAlCarrito"
+                    >
+                        Volver al carrito
+                    </button>
+                </div>
             </section>
 
             <p

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Tienda;
 
 use App\Actions\Tienda\ConfirmarIntentoPago;
 use App\Actions\Tienda\IniciarPagoPedido;
+use App\Actions\Tienda\PromocionesPedidoTienda;
+use App\Actions\Tienda\ReabrirCarritoDePedido;
 use App\Enums\CanalPedido;
 use App\Enums\EstadoIntentoPago;
 use App\Enums\EstadoPedido;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ConfiguracionPasarela;
 use App\Models\IntentoPago;
 use App\Models\Pedido;
+use App\Models\User;
 use App\Providers\PagosServiceProvider;
 use App\Services\Pagos\DiscrepanciaPagoPasarela;
 use App\Services\Pagos\ErrorPasarela;
@@ -38,6 +41,7 @@ class PagoController extends Controller
     public function __construct(
         private readonly PresentadorPedidoCliente $presentador,
         private readonly PasarelaPagos $pasarela,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     public function show(Request $request, int $pedido): Response|RedirectResponse
@@ -67,6 +71,7 @@ class PagoController extends Controller
             'pedido' => $this->presentador->detalle($pedido),
             'metodos' => array_map(fn (MetodoIntentoPago $metodo): array => ['valor' => $metodo->value, 'etiqueta' => $metodo->etiqueta()], $metodos),
             'referenciaPendiente' => $pendiente !== null ? $this->presentador->intento($pendiente, $pedido) : null,
+            'promocionesNoVigentes' => $pendiente === null ? $this->promociones->promocionesQueImpidenPagar($pedido) : [],
             'simulado' => $simulado,
             'tarjeta' => $simulado ? [
                 'simulada' => true,
@@ -116,6 +121,21 @@ class PagoController extends Controller
         }
 
         return to_route('tienda.pagos.resultado', ['pedido' => $pedido->id, 'intento' => $intento->id]);
+    }
+
+    /**
+     * La promoción del pedido ya no permite pagarlo: se cancela el pedido (liberando reservas y usos) y sus productos
+     * regresan al carrito, donde el precio se recalcula sin esa promoción.
+     */
+    public function volverAlCarrito(Request $request, int $pedido, ReabrirCarritoDePedido $reabrir): RedirectResponse
+    {
+        $pedido = $this->pedidoPropio($request, $pedido);
+        /** @var User $usuario */
+        $usuario = $request->user();
+        $reabrir->ejecutar($pedido, $usuario);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Cancelamos el pedido {$pedido->folio} y sus productos están de nuevo en tu carrito, con el precio actualizado."]);
+
+        return to_route('tienda.carrito.index');
     }
 
     /**

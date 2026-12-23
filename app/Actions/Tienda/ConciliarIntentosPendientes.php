@@ -24,9 +24,11 @@ use Illuminate\Validation\ValidationException;
  *   con fecha exacta; si después llega el pago se aplica igual, porque `expirado → completado` está permitido).
  * - `liberarReservasVencidas()`: antes de liberar, concilia los intentos del pedido; si sigue sin pago, las reservas
  *   activas pasan a `expirada`. También libera reservas que quedaron de pedidos ya completados o cancelados.
- *   Los usos `reservado` de promociones y cupones se liberan con la misma regla: pedido cancelado, o sin pago
- *   confirmado y sin nada vigente (reserva de existencias activa, intento pendiente no vencido, o pedido / último
- *   intento más recientes que `minutos_reserva`).
+ *   Las reservas de un pedido ya confirmado no se expiran.
+ * - Los usos `reservado` de promociones y cupones se resuelven en todos los estados del pedido: cancelado → se
+ *   liberan; confirmado o completado → se aplican; borrador sin pago confirmado y sin nada vigente (reserva de
+ *   existencias activa, intento pendiente no vencido, o pedido / último intento más recientes que `minutos_reserva`)
+ *   → se liberan.
  */
 class ConciliarIntentosPendientes
 {
@@ -93,7 +95,8 @@ class ConciliarIntentosPendientes
             $this->conciliar($pedidoId);
             $pedido = Pedido::query()->find($pedidoId);
 
-            if ($pedido === null || $pedido->intentosPago()->where('estado', EstadoIntentoPago::Completado)->exists()) {
+            // Un pedido confirmado (con su pago o confirmado en el ERP con cobro) conserva sus reservas.
+            if ($pedido === null || $pedido->estado !== EstadoPedido::Borrador || $pedido->intentosPago()->where('estado', EstadoIntentoPago::Completado)->exists()) {
                 continue;
             }
 
@@ -116,7 +119,7 @@ class ConciliarIntentosPendientes
     }
 
     /**
-     * @return int Filas de usos de promoción y cupón liberadas.
+     * @return int Filas de usos de promoción y cupón liberadas o aplicadas.
      */
     public function liberarPromocionesVencidas(): int
     {
@@ -136,7 +139,14 @@ class ConciliarIntentosPendientes
                 continue;
             }
 
-            if ($pedido->estado !== EstadoPedido::Borrador || $pedido->created_at?->gt($limite)) {
+            // Pedido ya en firme (confirmado o completado): sus usos se aplican, nunca quedan apartados para siempre.
+            if ($pedido->estado !== EstadoPedido::Borrador) {
+                $liberadas += $this->promociones->confirmar($pedido);
+
+                continue;
+            }
+
+            if ($pedido->created_at?->gt($limite)) {
                 continue;
             }
 

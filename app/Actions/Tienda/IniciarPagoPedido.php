@@ -2,6 +2,7 @@
 
 namespace App\Actions\Tienda;
 
+use App\Actions\Comercial\RegistrarEventoPedido;
 use App\Enums\CanalPedido;
 use App\Enums\EstadoCargoPasarela;
 use App\Enums\EstadoIntentoPago;
@@ -12,7 +13,9 @@ use App\Enums\PasarelaPago;
 use App\Models\ConfiguracionPasarela;
 use App\Models\IntentoPago;
 use App\Models\Pedido;
+use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Pagos\DatosClientePasarela;
+use App\Services\Pagos\DiscrepanciaPagoPasarela;
 use App\Services\Pagos\ErrorPasarela;
 use App\Services\Pagos\PasarelaPagos;
 use App\Services\Pagos\ResultadoCargo;
@@ -32,7 +35,13 @@ use Illuminate\Validation\ValidationException;
  *   reintenta a ciegas: busca el cargo por `order_id` y, si existe, lo adopta.
  * - Un cargo con tarjeta aprobado no se da por pagado con la respuesta de creación: se confirma con
  *   `ConfirmarIntentoPago` (consulta el cargo). 3D Secure devuelve la URL de autenticación del banco.
- * - Una referencia de tienda/SPEI vigente impide crear otra (evita cobros dobles); se vuelve a mostrar.
+ * - Todo se valida con el pedido bloqueado (`lockForUpdate`), así que dos envíos simultáneos no abren dos intentos:
+ *   - una referencia de tienda/SPEI vigente se reutiliza (se vuelve a mostrar), nunca se crea otra;
+ *   - un intento creado hace menos de `MINUTOS_EN_CURSO` (cargo en creación o tarjeta esperando 3D Secure) rechaza
+ *     el nuevo pago con un mensaje claro;
+ *   - un intento de tarjeta más antiguo que siga vivo (`pendiente`/`requiere_autenticacion`) se consulta antes en la
+ *     pasarela y, si sigue sin pago, se marca `expirado` explícitamente (auditoría y evento del pedido) antes de abrir
+ *     otro. Si después llegara a completarse, `ConfirmarIntentoPago` lo registra como cobro duplicado visible en el ERP.
  * - Revalida las promociones del pedido (vigencia y, si su reserva venció, límites con bloqueo) antes de crear el
  *   cargo: nunca se cobra un descuento que ya no se puede respetar.
  */
@@ -41,11 +50,16 @@ class IniciarPagoPedido
     /** Monto máximo por cargo en tienda: $29,999.99 MXN (docs/OPENPAY.md §4.1). */
     public const int MAXIMO_TIENDA_CENTAVOS = 2_999_999;
 
+    /** Un intento más reciente que esto se considera en curso: no se abre otro. */
+    public const int MINUTOS_EN_CURSO = 2;
+
     public function __construct(
         private readonly PasarelaPagos $pasarela,
         private readonly ReservarExistenciasPedido $reservas,
         private readonly ConfirmarIntentoPago $confirmar,
         private readonly PromocionesPedidoTienda $promociones,
+        private readonly RegistrarEventoPedido $eventos,
+        private readonly RegistradorAuditoria $auditoria,
     ) {}
 
     /**
@@ -57,20 +71,26 @@ class IniciarPagoPedido
     {
         $configuracion = ConfiguracionPasarela::vigente();
         $this->validar($pedido, $metodo, $configuracion);
-
-        $vigente = $this->referenciaVigente($pedido);
-
-        if ($vigente !== null) {
-            return $vigente;
-        }
+        $this->actualizarTarjetasVivas($pedido);
 
         $esReferencia = $metodo !== MetodoIntentoPago::Tarjeta;
         $venceEn = $esReferencia
             ? CarbonImmutable::now()->addHours($configuracion->horasVigenciaReferencia())
             : CarbonImmutable::now()->addMinutes($configuracion->minutosReserva());
 
-        $intento = DB::transaction(function () use ($pedido, $metodo, $ipCliente, $esReferencia, $venceEn): IntentoPago {
+        $intento = DB::transaction(function () use ($pedido, $metodo, $ipCliente, $esReferencia, $venceEn, $configuracion): IntentoPago {
             $pedido = Pedido::query()->whereKey($pedido->id)->lockForUpdate()->firstOrFail();
+            $this->validar($pedido, $metodo, $configuracion);
+
+            $vigente = $this->referenciaVigente($pedido);
+
+            if ($vigente !== null) {
+                return $vigente;
+            }
+
+            $this->asegurarSinIntentoEnCurso($pedido);
+            $this->expirarIntentosVivos($pedido);
+
             $this->promociones->revalidar($pedido);
             $this->reservas->ejecutar($pedido, $venceEn);
             $uuid = (string) Str::uuid();
@@ -89,6 +109,10 @@ class IniciarPagoPedido
                 'ip_cliente' => mb_substr($ipCliente, 0, 45),
             ]);
         });
+
+        if (! $intento->wasRecentlyCreated) {
+            return $intento;
+        }
 
         $cargo = $this->crearCargo($intento, $pedido, $metodo, $configuracion, $ipCliente, $urlRegreso, $tarjeta, $venceEn);
         $this->registrarRespuesta($intento, $cargo);
@@ -125,6 +149,66 @@ class IniciarPagoPedido
 
         if ($metodo === MetodoIntentoPago::Tienda && $pedido->total_centavos > self::MAXIMO_TIENDA_CENTAVOS) {
             throw ValidationException::withMessages(['metodo' => 'El pago en tienda admite hasta $29,999.99 MXN; elige otro método.']);
+        }
+    }
+
+    /**
+     * Antes del bloqueo (consulta externa): los intentos de tarjeta vivos se actualizan con la pasarela, por si el
+     * cliente ya completó (o falló) la autenticación del banco.
+     */
+    private function actualizarTarjetasVivas(Pedido $pedido): void
+    {
+        $vivos = $pedido->intentosPago()
+            ->where('metodo', MetodoIntentoPago::Tarjeta)
+            ->whereIn('estado', [EstadoIntentoPago::Pendiente->value, EstadoIntentoPago::RequiereAutenticacion->value])
+            ->get();
+
+        foreach ($vivos as $vivo) {
+            try {
+                $this->confirmar->ejecutar($vivo);
+            } catch (ErrorPasarela|DiscrepanciaPagoPasarela|ValidationException) {
+                // Sin respuesta confiable: se decide con el estado local dentro del bloqueo.
+            }
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function asegurarSinIntentoEnCurso(Pedido $pedido): void
+    {
+        $enCurso = $pedido->intentosPago()
+            ->whereIn('estado', [EstadoIntentoPago::Pendiente->value, EstadoIntentoPago::RequiereAutenticacion->value])
+            ->where('created_at', '>', CarbonImmutable::now()->subMinutes(self::MINUTOS_EN_CURSO))
+            ->latest('id')
+            ->first();
+
+        if ($enCurso === null) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['pago' => $enCurso->estado === EstadoIntentoPago::RequiereAutenticacion
+            ? 'Tu pago con tarjeta espera la verificación de tu banco. Termínala o espera unos minutos para intentar de nuevo.'
+            : 'Ya estamos procesando un pago de este pedido. Espera unos segundos y revisa el estado antes de intentar otra vez.']);
+    }
+
+    /**
+     * Intentos vivos que ya no están en curso (tarjeta sin completar, o sin cargo creado): se expiran explícitamente
+     * antes de abrir otro. `expirado → completado` sigue permitido, así que un pago tardío no se pierde.
+     */
+    private function expirarIntentosVivos(Pedido $pedido): void
+    {
+        $vivos = $pedido->intentosPago()
+            ->whereIn('estado', [EstadoIntentoPago::Pendiente->value, EstadoIntentoPago::RequiereAutenticacion->value])
+            ->where(fn ($q) => $q->where('metodo', MetodoIntentoPago::Tarjeta)->orWhereNull('id_cargo_pasarela'))
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($vivos as $vivo) {
+            $anterior = $vivo->estado;
+            $vivo->forceFill(['estado' => EstadoIntentoPago::Expirado])->save();
+            $this->auditoria->registrar('expirar_intento_pago', 'tienda', $vivo, ['estado' => $anterior->value], ['estado' => EstadoIntentoPago::Expirado->value], "Intento {$vivo->orden_id_pasarela} reemplazado por un nuevo intento de pago");
+            $this->eventos->ejecutar($pedido, 'pago', "Intento de pago {$vivo->orden_id_pasarela} ({$vivo->metodo->etiqueta()}) sin completar: se expiró al iniciar otro pago.");
         }
     }
 

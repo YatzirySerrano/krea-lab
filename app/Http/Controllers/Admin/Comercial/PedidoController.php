@@ -19,6 +19,7 @@ use App\Http\Requests\Admin\Comercial\EntregarPedidoRequest;
 use App\Http\Requests\Admin\Comercial\GuardarPedidoRequest;
 use App\Http\Requests\Admin\Finanzas\RegistrarPagoRequest;
 use App\Models\Almacen;
+use App\Models\AplicacionPromocion;
 use App\Models\DocumentoSaldo;
 use App\Models\EventoPedido;
 use App\Models\Impuesto;
@@ -27,12 +28,14 @@ use App\Models\OrdenProduccion;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\User;
+use App\Models\UsoCupon;
 use App\Models\Venta;
 use App\Support\Decimal;
 use App\Support\Formato;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -235,6 +238,7 @@ class PedidoController extends Controller
                 'fecha' => Formato::fechaHora($v->reconocida_en),
                 'total_centavos' => $v->total_centavos,
             ]),
+            'promociones' => $this->promocionesDelPedido($pedido),
             'saldos' => [
                 'por_cobrar_centavos' => $porCobrar,
                 'saldo_a_favor_centavos' => (int) $pedido->pagos->where('estado.value', 'registrado')->sum('saldo_no_aplicado_centavos'),
@@ -262,6 +266,34 @@ class PedidoController extends Controller
                 'hoy' => $this->hoyComercial(),
             ],
         ]);
+    }
+
+    /**
+     * Desglose de promociones y cupones aplicados (origen de los descuentos de línea): uno por promoción, con el
+     * cupón y el estado de su uso.
+     *
+     * @return list<array{promocion: string, cupon: string|null, descuento_centavos: int, lineas: int, estado: string, estado_etiqueta: string, estado_cupon: string|null}>
+     */
+    private function promocionesDelPedido(Pedido $pedido): array
+    {
+        $aplicaciones = AplicacionPromocion::query()->with('promocion:id,nombre')->where('pedido_id', $pedido->id)->orderBy('id')->get();
+        $usos = UsoCupon::query()->with('cupon:id,codigo')->where('pedido_id', $pedido->id)->get()->keyBy('promocion_id');
+
+        return array_values($aplicaciones->groupBy('promocion_id')->map(function (Collection $grupo) use ($usos): array {
+            /** @var AplicacionPromocion $primera */
+            $primera = $grupo->first();
+            $uso = $usos->get($primera->promocion_id);
+
+            return [
+                'promocion' => $primera->promocion->nombre,
+                'cupon' => $uso?->cupon->codigo,
+                'descuento_centavos' => (int) $grupo->sum('descuento_centavos'),
+                'lineas' => $grupo->count(),
+                'estado' => $primera->estado->value,
+                'estado_etiqueta' => $primera->estado->etiqueta(),
+                'estado_cupon' => $uso?->estado->etiqueta(),
+            ];
+        })->all());
     }
 
     public function confirmar(Request $request, Pedido $pedido): RedirectResponse

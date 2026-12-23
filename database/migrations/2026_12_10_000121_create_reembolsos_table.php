@@ -10,6 +10,8 @@ return new class extends Migration
     /**
      * Reembolsos de un pago de entrada; Σ reembolsos ≤ monto del pago (FINANCIAL_RULES §5.3). Sustituye a `reembolsos_pago` de OPENPAY.md.
      * Conciliación con Openpay (OPENPAY.md §9.2): `intento_pago_id` del cobro y `id_reembolso_pasarela` (único).
+     * Reembolso en la pasarela: nace `solicitado` (sin pago de salida) antes de la llamada externa, con la
+     * `clave_idempotencia` de la solicitud; pasa a `procesado` al registrar su pago de salida o a `fallido`.
      */
     public function up(): void
     {
@@ -24,6 +26,7 @@ return new class extends Migration
             $table->string('descripcion', 500)->nullable();
             $table->string('id_reembolso_pasarela', 64)->nullable()->unique();
             $table->string('estado', 20)->default('solicitado');
+            $table->string('clave_idempotencia', 150)->nullable()->unique();
             $table->foreignId('autorizado_por')->constrained('users')->restrictOnDelete();
             $table->timestamps();
         });

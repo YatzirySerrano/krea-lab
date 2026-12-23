@@ -41,7 +41,12 @@ import {
     desde_linea,
     show as ordenProduccionShow,
 } from '@/routes/admin/produccion/ordenes';
-import type { BreadcrumbItem, ColumnaTabla, OpcionSelector } from '@/types';
+import type {
+    BreadcrumbItem,
+    ColumnaTabla,
+    OpcionSelector,
+    TonoSemantico,
+} from '@/types';
 import type { LineaPedidoDetalle } from '@/types/comercial';
 import type { PagoFila } from '@/types/finanzas';
 
@@ -86,6 +91,15 @@ const props = defineProps<{
         folio: string;
         fecha: string | null;
         total_centavos: number;
+    }[];
+    promociones: {
+        promocion: string;
+        cupon: string | null;
+        descuento_centavos: number;
+        lineas: number;
+        estado: string;
+        estado_etiqueta: string;
+        estado_cupon: string | null;
     }[];
     saldos: { por_cobrar_centavos: number; saldo_a_favor_centavos: number };
     permisos: {
@@ -160,6 +174,24 @@ function crearOrdenProduccion(linea: LineaPedidoDetalle): void {
         },
     );
 }
+
+const columnasPromociones: ColumnaTabla[] = [
+    { clave: 'promocion', titulo: 'Promoción' },
+    { clave: 'cupon', titulo: 'Cupón' },
+    {
+        clave: 'lineas',
+        titulo: 'Líneas',
+        alineacion: 'derecha',
+        ocultarEnMovil: true,
+    },
+    { clave: 'estado', titulo: 'Uso' },
+    { clave: 'descuento_centavos', titulo: 'Descuento', alineacion: 'derecha' },
+];
+const tonosUsoPromocion: Record<string, TonoSemantico> = {
+    aplicado: 'exito',
+    reservado: 'advertencia',
+    revertido: 'neutro',
+};
 
 const columnasPagos: ColumnaTabla[] = [
     { clave: 'folio', titulo: 'Folio' },
@@ -547,6 +579,43 @@ const montoSugerido = computed(() => {
                         </dd>
                     </div>
                 </dl>
+            </section>
+
+            <section
+                v-if="promociones.length > 0"
+                :class="claseSeccion"
+                aria-labelledby="seccion-promociones"
+            >
+                <h2 id="seccion-promociones" :class="claseTituloSeccion">
+                    Promociones y cupones
+                </h2>
+                <DataTable
+                    :columnas="columnasPromociones"
+                    :filas="promociones"
+                    etiqueta="Promociones aplicadas al pedido"
+                >
+                    <template #celda-cupon="{ fila }"
+                        ><span v-if="fila.cupon" class="font-mono">{{
+                            fila.cupon
+                        }}</span
+                        ><span v-else class="text-muted-foreground"
+                            >—</span
+                        ></template
+                    >
+                    <template #celda-estado="{ fila }">
+                        <IndicadorEstado
+                            :etiqueta="fila.estado_etiqueta"
+                            :tono="tonosUsoPromocion[fila.estado] ?? 'neutro'"
+                        />
+                    </template>
+                    <template #celda-descuento_centavos="{ fila }"
+                        ><span data-numerico
+                            >−{{
+                                formatearCentavos(fila.descuento_centavos)
+                            }}</span
+                        ></template
+                    >
+                </DataTable>
             </section>
 
             <div class="grid gap-6 lg:grid-cols-2">

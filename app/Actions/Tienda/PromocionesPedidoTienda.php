@@ -39,9 +39,14 @@ use Illuminate\Validation\ValidationException;
  *    si la reserva del uso había vencido, se vuelve a apartar con límites bloqueados o se rechaza el pago.
  * 3. **Pago confirmado** (`confirmar`, en la transacción que confirma el pedido): pasa a `aplicado`. Idempotente.
  * 4. **Cancelación o vencimiento sin pago** (`revertir`): pasa a `revertido` y libera el límite.
+ *
+ * Si al pagar una promoción ya no está vigente, el cliente puede volver al carrito (`ReabrirCarritoDePedido`): el
+ * pedido se cancela, se liberan reservas y usos, y el carrito se recalcula sin esa promoción.
  */
 class PromocionesPedidoTienda
 {
+    public const string SUGERENCIA_CARRITO = 'Puedes volver a tu carrito para recalcular el precio sin la promoción: este pedido se cancela y sus productos regresan al carrito.';
+
     public function __construct(
         private readonly CargadorPromociones $cargador,
         private readonly MotorPromociones $motor,
@@ -190,13 +195,8 @@ class PromocionesPedidoTienda
             /** @var Promocion $promocion */
             $promocion = Promocion::query()->whereKey($promocionId)->lockForUpdate()->firstOrFail();
 
-            $vigente = $promocion->activa && $promocion->canal_tienda_en_linea
-                && $instante->greaterThanOrEqualTo($promocion->inicia_en)
-                && ($promocion->termina_en === null || $instante->lessThan($promocion->termina_en))
-                && ($cuponId === null || ($cupon !== null && $cupon->activo));
-
-            if (! $vigente) {
-                throw ValidationException::withMessages(['pedido' => "La promoción «{$promocion->nombre}» de este pedido ya no está vigente, por lo que no puede pagarse con ese precio. Vuelve a agregar los productos a tu carrito."]);
+            if (! self::vigente($promocion, $cuponId, $cupon, $instante)) {
+                throw ValidationException::withMessages(['pedido' => "La promoción «{$promocion->nombre}» de este pedido ya no está vigente, por lo que no puede pagarse con ese precio. ".self::SUGERENCIA_CARRITO]);
             }
 
             $vencidas = $deLaPromocion->filter(fn (AplicacionPromocion $a): bool => $a->estado === EstadoUsoPromocion::Revertido);
@@ -205,11 +205,8 @@ class PromocionesPedidoTienda
                 continue;
             }
 
-            $evaluable = $this->cargador->evaluable($promocion, $cupon, $cliente, bloquear: true);
-
-            if (($evaluable->usosRestantes !== null && $evaluable->usosRestantes <= 0)
-                || ($evaluable->usosRestantesCliente !== null && $evaluable->usosRestantesCliente <= 0)) {
-                throw ValidationException::withMessages(['pedido' => "La promoción «{$promocion->nombre}» ya no tiene usos disponibles, por lo que este pedido no puede pagarse con ese precio. Vuelve a agregar los productos a tu carrito."]);
+            if (! $this->conUsosDisponibles($promocion, $cupon, $cliente, bloquear: true)) {
+                throw ValidationException::withMessages(['pedido' => "La promoción «{$promocion->nombre}» ya no tiene usos disponibles, por lo que este pedido no puede pagarse con ese precio. ".self::SUGERENCIA_CARRITO]);
             }
 
             foreach ($vencidas as $aplicacion) {
@@ -222,12 +219,60 @@ class PromocionesPedidoTienda
     }
 
     /**
-     * Pago confirmado: los usos del pedido pasan a `aplicado` (idempotente). Un uso que había vencido se aplica de
-     * todos modos (el cliente ya pagó ese precio) y queda anotado en el pedido.
+     * Sin bloqueos (para mostrarlo antes de pagar): nombres de las promociones del pedido que impedirían pagarlo
+     * porque ya no están vigentes o, si su uso venció, ya no tienen usos disponibles.
+     *
+     * @return list<string>
      */
-    public function confirmar(Pedido $pedido): void
+    public function promocionesQueImpidenPagar(Pedido $pedido, ?CarbonImmutable $instante = null): array
     {
-        DB::transaction(function () use ($pedido): void {
+        $instante ??= CarbonImmutable::now();
+        $aplicaciones = AplicacionPromocion::query()->where('pedido_id', $pedido->id)->orderBy('id')->get();
+        $cliente = $aplicaciones->isEmpty() ? null : Cliente::query()->find($pedido->cliente_id);
+        $nombres = [];
+
+        foreach ($aplicaciones->groupBy('promocion_id') as $promocionId => $deLaPromocion) {
+            $cuponId = $deLaPromocion->first()?->cupon_id;
+            $cupon = $cuponId !== null ? Cupon::query()->find($cuponId) : null;
+            $promocion = Promocion::query()->find($promocionId);
+
+            if ($promocion === null) {
+                continue;
+            }
+
+            $vencida = $deLaPromocion->contains(fn (AplicacionPromocion $a): bool => $a->estado === EstadoUsoPromocion::Revertido);
+
+            if (! self::vigente($promocion, $cuponId, $cupon, $instante) || ($vencida && ! $this->conUsosDisponibles($promocion, $cupon, $cliente, bloquear: false))) {
+                $nombres[] = $promocion->nombre;
+            }
+        }
+
+        return $nombres;
+    }
+
+    private static function vigente(Promocion $promocion, ?int $cuponId, ?Cupon $cupon, CarbonImmutable $instante): bool
+    {
+        return $promocion->activa && $promocion->canal_tienda_en_linea
+            && $instante->greaterThanOrEqualTo($promocion->inicia_en)
+            && ($promocion->termina_en === null || $instante->lessThan($promocion->termina_en))
+            && ($cuponId === null || ($cupon !== null && $cupon->activo));
+    }
+
+    private function conUsosDisponibles(Promocion $promocion, ?Cupon $cupon, ?Cliente $cliente, bool $bloquear): bool
+    {
+        $evaluable = $this->cargador->evaluable($promocion, $cupon, $cliente, bloquear: $bloquear);
+
+        return ! (($evaluable->usosRestantes !== null && $evaluable->usosRestantes <= 0)
+            || ($evaluable->usosRestantesCliente !== null && $evaluable->usosRestantesCliente <= 0));
+    }
+
+    /**
+     * Pago confirmado: los usos del pedido pasan a `aplicado` (idempotente). Un uso que había vencido se aplica de
+     * todos modos (el cliente ya pagó ese precio) y queda anotado en el pedido. Devuelve cuántas filas cambió.
+     */
+    public function confirmar(Pedido $pedido): int
+    {
+        return DB::transaction(function () use ($pedido): int {
             $pendientes = [
                 ...AplicacionPromocion::query()->where('pedido_id', $pedido->id)->where('estado', '!=', EstadoUsoPromocion::Aplicado)->lockForUpdate()->get()->all(),
                 ...UsoCupon::query()->where('pedido_id', $pedido->id)->where('estado', '!=', EstadoUsoPromocion::Aplicado)->lockForUpdate()->get()->all(),
@@ -242,6 +287,8 @@ class PromocionesPedidoTienda
             if ($reactivados > 0) {
                 $this->eventos->ejecutar($pedido, 'promocion', 'Pago recibido después de vencer la reserva de la promoción: el descuento cobrado se respeta y el uso se registró (puede exceder el límite).');
             }
+
+            return count($pendientes);
         });
     }
 
@@ -275,13 +322,14 @@ class PromocionesPedidoTienda
      */
     public function pedidosConUsosReservados(): array
     {
-        return array_values(AplicacionPromocion::query()
-            ->whereNotNull('pedido_id')
-            ->where('estado', EstadoUsoPromocion::Reservado)
-            ->distinct()
-            ->orderBy('pedido_id')
-            ->pluck('pedido_id')
+        $aplicaciones = AplicacionPromocion::query()->whereNotNull('pedido_id')->where('estado', EstadoUsoPromocion::Reservado)->distinct()->pluck('pedido_id');
+        $cupones = UsoCupon::query()->whereNotNull('pedido_id')->where('estado', EstadoUsoPromocion::Reservado)->distinct()->pluck('pedido_id');
+
+        return array_values($aplicaciones->merge($cupones)
             ->map(fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
             ->all());
     }
 }
