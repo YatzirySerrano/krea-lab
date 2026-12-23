@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Http\Responses\RespuestaNeutraRecuperacionContrasena;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -14,10 +16,13 @@ use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
 /**
  * Límites de abuso y protección contra enumeración de cuentas (docs/SECURITY.md §4).
  *
- * Los limitadores se aplican por nombre de ruta en `App\Http\Middleware\LimitarAbuso`.
+ * Los limitadores se aplican por nombre de ruta en `App\Http\Middleware\LimitarAbuso`. También registra el latido
+ * del programador que revisa `krea:verificar-entorno`.
  */
 class SeguridadServiceProvider extends ServiceProvider
 {
+    public const string CLAVE_LATIDO_PROGRAMADOR = 'krea:latido_programador';
+
     public function register(): void
     {
         $this->app->singleton(FailedPasswordResetLinkRequestResponse::class, RespuestaNeutraRecuperacionContrasena::class);
@@ -45,5 +50,12 @@ class SeguridadServiceProvider extends ServiceProvider
 
         RateLimiter::for('exportaciones', fn (Request $request): Limit => Limit::perMinute((int) config('seguridad.limites.exportaciones'))
             ->by('exportar|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->call(fn () => Cache::forever(self::CLAVE_LATIDO_PROGRAMADOR, now()->toIso8601String()))
+                ->everyMinute()
+                ->name('latido-programador')
+                ->onOneServer();
+        });
     }
 }
