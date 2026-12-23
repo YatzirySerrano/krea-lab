@@ -5,14 +5,18 @@ namespace App\Actions\Tienda;
 use App\Actions\Comercial\GestionarPedidos;
 use App\Actions\Comercial\RegistrarEventoPedido;
 use App\Actions\Finanzas\RegistrarCobroCliente;
+use App\Enums\DireccionPago;
 use App\Enums\EstadoCargoPasarela;
 use App\Enums\EstadoIntentoPago;
+use App\Enums\EstadoPago;
 use App\Enums\EstadoPedido;
 use App\Enums\MetodoIntentoPago;
 use App\Enums\MetodoPago;
+use App\Enums\TipoPago;
 use App\Models\ConfiguracionPasarela;
 use App\Models\CuentaFinanciera;
 use App\Models\IntentoPago;
+use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
@@ -35,6 +39,10 @@ use Illuminate\Validation\ValidationException;
  * 3. Aplica la transición con el intento bloqueado, solo hacia adelante. Solo `completed` registra el cobro
  *    (`RegistrarCobroCliente`, idempotente por `intento_pago_id` y `{pasarela}:{uuid}`), confirma el pedido, registra
  *    como `aplicado` el uso de sus promociones y cupones y fija sus reservas.
+ *
+ * Un segundo cobro completo del mismo pedido (p. ej. un intento expirado que el banco autorizó tarde) se registra
+ * igual —el dinero entró— y queda como saldo a favor, con evento del pedido y auditoría `cobro_duplicado` para que el
+ * ERP lo reembolse.
  *
  * Reembolsos y contracargos no cambian el intento: se devuelven en el resultado para que quien llama los marque para
  * conciliación manual (los reembolsos se registran con `ReembolsarPagoEnPasarela`).
@@ -186,8 +194,15 @@ class ConfirmarIntentoPago
 
         /** @var Pedido $pedido */
         $pedido = Pedido::query()->with('cliente.usuario')->findOrFail($intento->pedido_id);
+        $cobroPrevio = Pago::query()
+            ->where('pedido_id', $pedido->id)
+            ->where('tipo', TipoPago::CobroCliente)
+            ->where('direccion', DireccionPago::Entrada)
+            ->where('estado', EstadoPago::Registrado)
+            ->where(fn ($q) => $q->whereNull('intento_pago_id')->orWhere('intento_pago_id', '!=', $intento->id))
+            ->first();
 
-        $this->cobros->ejecutar(
+        $pago = $this->cobros->ejecutar(
             cuenta: $cuenta,
             metodo: match ($intento->metodo) {
                 MetodoIntentoPago::Tarjeta => MetodoPago::Tarjeta,
@@ -203,6 +218,11 @@ class ConfirmarIntentoPago
         );
 
         $pedido->refresh();
+
+        if ($cobroPrevio !== null) {
+            $this->eventos->ejecutar($pedido, 'pago', "Cobro duplicado: el intento {$intento->orden_id_pasarela} se pagó después de otro cobro ({$cobroPrevio->folio}). El importe queda como saldo a favor del cliente: reembólsalo.", datos: ['pago_id' => $pago->id, 'cobro_previo_id' => $cobroPrevio->id]);
+            $this->auditoria->registrar('cobro_duplicado', 'tienda', $intento, [], ['pago' => $pago->folio, 'cobro_previo' => $cobroPrevio->folio, 'monto_centavos' => $intento->monto_centavos], "Cobro duplicado del pedido {$pedido->folio}");
+        }
 
         if ($pedido->estado === EstadoPedido::Cancelado) {
             $this->eventos->ejecutar($pedido, 'pago', "Pago {$intento->orden_id_pasarela} recibido después de cancelar el pedido: queda como saldo a favor (reembolsar o reactivar).");
