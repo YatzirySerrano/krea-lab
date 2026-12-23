@@ -12,6 +12,7 @@ use App\Models\Proveedor;
 use App\Models\Rol;
 use App\Models\SolicitudCompra;
 use App\Models\User;
+use App\Support\Formato;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -191,8 +192,8 @@ test('quotes are compared, the winner generates the order and a cancelled order 
 test('expired quotes cannot be selected', function () {
     $solicitud = solicitudEnviada($this);
     $cotizacion = cotizar($this, $solicitud, $this->proveedor, '0.50', [
-        'fecha_cotizacion' => now()->subDays(30)->toDateString(),
-        'vigente_hasta' => now()->subDay()->toDateString(),
+        'fecha_cotizacion' => now(Formato::zonaHoraria())->subDays(30)->toDateString(),
+        'vigente_hasta' => now(Formato::zonaHoraria())->subDay()->toDateString(),
     ]);
 
     $this->actingAs($this->comprador)
