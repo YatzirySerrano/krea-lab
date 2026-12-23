@@ -104,9 +104,9 @@ test('shipping charges are public while undeclared cost-like keys stay restricte
     );
 
     $this->actingAs($auditor)->get(route('admin.auditoria.show', $registro))
-        ->assertInertia(fn ($page) => $page
-            ->where('registro.cambios.0.nuevo', 9900)
-            ->where('registro.cambios.1.nuevo.costo_interno_centavos', ClasificadorDatosAuditoria::VALOR_RESTRINGIDO));
+        // MySQL reordena las claves JSON: se busca cada campo por nombre.
+        ->assertInertia(fn ($page) => $page->where('registro.cambios', fn ($cambios) => collect($cambios)->firstWhere('campo', 'costo_centavos')['nuevo'] === 9900
+            && collect($cambios)->firstWhere('campo', 'detalle')['nuevo']['costo_interno_centavos'] === ClasificadorDatosAuditoria::VALOR_RESTRINGIDO));
 
     expect(RegistroAuditoria::query()->find($registro->id)?->valores_nuevos['detalle']['costo_interno_centavos'])->toBe(1200);
 });
