@@ -40,12 +40,19 @@ function reclamarDesdePortal(object $prueba, Garantia $garantia): ReclamacionGar
     return ReclamacionGarantia::query()->latest('id')->firstOrFail();
 }
 
-test('a warranty follows the product configuration before the general policy', function () {
+test('a warranty is fixed at sale time and follows the product configuration before the general policy', function () {
+    $general = Garantia::query()->where('venta_id', $this->venta->id)->sole();
+    expect($general->fuente)->toBe(FuenteGarantia::Politica)->and($general->dias_vigencia)->toBe(90);
+
     PoliticaGarantiaProducto::query()->forceCreate(['producto_id' => $this->mundo->variante->producto_id, 'dias_vigencia' => 365]);
-
     $this->actingAs($this->clienteUsuario)->get(route('cuenta.garantias.index'))->assertOk();
+    expect($general->fresh()->dias_vigencia)->toBe(90);
 
-    $garantia = Garantia::query()->sole();
+    $pedido = $this->mundo->pedido();
+    $this->mundo->cobrar($pedido, 116000, $this->mundo->caja, MetodoPago::Efectivo, 'cobro-g2');
+    $venta = $this->mundo->entregar($pedido);
+
+    $garantia = Garantia::query()->where('venta_id', $venta->id)->sole();
     expect($garantia->fuente)->toBe(FuenteGarantia::Producto)
         ->and($garantia->dias_vigencia)->toBe(365)
         ->and($garantia->cliente_id)->toBe($this->mundo->cliente->id);

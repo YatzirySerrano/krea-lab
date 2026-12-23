@@ -25,9 +25,14 @@ class CancelarPedidoConProduccion
     /**
      * @throws ValidationException
      */
-    public function ejecutar(Pedido $pedido, string $motivo, User $usuario): Pedido
+    /**
+     * @param  array{total_centavos: int, impuesto?: mixed}|null  $cargoCancelacion
+     *
+     * @throws ValidationException
+     */
+    public function ejecutar(Pedido $pedido, string $motivo, User $usuario, ?array $cargoCancelacion = null, ?string $claveIdempotencia = null): Pedido
     {
-        return DB::transaction(function () use ($pedido, $motivo, $usuario): Pedido {
+        return DB::transaction(function () use ($pedido, $motivo, $usuario, $cargoCancelacion, $claveIdempotencia): Pedido {
             $activas = OrdenProduccion::query()
                 ->where('pedido_id', $pedido->id)
                 ->whereIn('estado', array_map(fn (EstadoOrdenProduccion $e): string => $e->value, EstadoOrdenProduccion::activos()))
@@ -41,7 +46,7 @@ class CancelarPedidoConProduccion
                 $this->ordenes->cancelar($orden, "Pedido cancelado: {$motivo}", $usuario);
             }
 
-            return $this->pedidos->cancelar($pedido, $motivo, $usuario);
+            return $this->pedidos->cancelar($pedido, $motivo, $usuario, $cargoCancelacion, $claveIdempotencia);
         });
     }
 }

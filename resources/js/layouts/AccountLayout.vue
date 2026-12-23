@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import {
+    CreditCard,
     FileText,
     House,
+    MapPin,
+    Package,
     LogOut,
     Palette,
     RotateCcw,
@@ -18,6 +21,9 @@ import { logout } from '@/routes';
 import { edit as editarApariencia } from '@/routes/appearance';
 import { inicio } from '@/routes/cuenta';
 import { index as cotizaciones } from '@/routes/cuenta/cotizaciones';
+import { index as direcciones } from '@/routes/cuenta/direcciones';
+import { index as pagos } from '@/routes/cuenta/pagos';
+import { index as pedidos } from '@/routes/cuenta/pedidos';
 import { index as devoluciones } from '@/routes/cuenta/devoluciones';
 import { index as garantias } from '@/routes/cuenta/garantias';
 import { edit as editarPerfil } from '@/routes/profile';
@@ -27,6 +33,8 @@ const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
 const navegacion = [
     { titulo: 'Inicio', href: inicio(), icono: House, exacto: true },
+    { titulo: 'Pedidos', href: pedidos(), icono: Package, exacto: false },
+    { titulo: 'Pagos', href: pagos(), icono: CreditCard, exacto: false },
     {
         titulo: 'Cotizaciones',
         href: cotizaciones(),
@@ -43,6 +51,12 @@ const navegacion = [
         titulo: 'Garantías',
         href: garantias(),
         icono: ShieldPlus,
+        exacto: false,
+    },
+    {
+        titulo: 'Direcciones',
+        href: direcciones(),
+        icono: MapPin,
         exacto: false,
     },
     { titulo: 'Perfil', href: editarPerfil(), icono: UserRound, exacto: false },

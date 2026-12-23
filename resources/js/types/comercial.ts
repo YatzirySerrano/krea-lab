@@ -41,6 +41,9 @@ export type LineaPedidoDetalle = {
     impuesto_centavos: number;
     total_centavos: number;
     personalizacion: Record<string, unknown> | null;
+    /** La línea corresponde a un producto (puede tener orden de producción). */
+    fabricable: boolean;
+    ordenes_produccion: { id: number; folio: string; estado: string }[];
     costo_unitario_estimado_centavos?: number | null;
 };
 

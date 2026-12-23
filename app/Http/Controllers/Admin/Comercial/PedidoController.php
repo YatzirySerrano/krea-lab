@@ -6,6 +6,7 @@ use App\Actions\Catalogo\Importe;
 use App\Actions\Comercial\EntregarPedido;
 use App\Actions\Comercial\GestionarPedidos;
 use App\Actions\Finanzas\RegistrarCobroCliente;
+use App\Actions\Produccion\CancelarPedidoConProduccion;
 use App\Enums\CanalPedido;
 use App\Enums\ConceptoLinea;
 use App\Enums\EstadoFabricacionPedido;
@@ -22,6 +23,7 @@ use App\Models\DocumentoSaldo;
 use App\Models\EventoPedido;
 use App\Models\Impuesto;
 use App\Models\LineaPedido;
+use App\Models\OrdenProduccion;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\User;
@@ -165,7 +167,7 @@ class PedidoController extends Controller
         Gate::authorize('view', $pedido);
         /** @var User $usuario */
         $usuario = $request->user();
-        $pedido->load(['cliente', 'lineas', 'eventos.usuario:id,name', 'ventas', 'pagos.cuenta:id,nombre']);
+        $pedido->load(['cliente', 'lineas.ordenesProduccion:id,linea_pedido_id,folio,estado',  'eventos.usuario:id,name', 'ventas', 'pagos.cuenta:id,nombre']);
         $verCostos = $usuario->can('comercial.costos.consultar');
 
         $ventaIds = $pedido->ventas->pluck('id');
@@ -212,6 +214,12 @@ class PedidoController extends Controller
                 'impuesto_centavos' => $l->impuesto_centavos,
                 'total_centavos' => $l->total_centavos,
                 'personalizacion' => $l->personalizacion,
+                'fabricable' => $l->variante_producto_id !== null,
+                'ordenes_produccion' => $l->ordenesProduccion->map(fn (OrdenProduccion $o): array => [
+                    'id' => $o->id,
+                    'folio' => $o->folio,
+                    'estado' => $o->estado->etiqueta(),
+                ])->values()->all(),
                 ...($verCostos ? ['costo_unitario_estimado_centavos' => $l->costo_unitario_estimado_centavos] : []),
             ]),
             'eventos' => $pedido->eventos->sortByDesc('id')->values()->map(fn (EventoPedido $e): array => [
@@ -238,6 +246,7 @@ class PedidoController extends Controller
                 'entregar' => $usuario->can('entregar', $pedido),
                 'fabricacion' => $usuario->can('cambiarFabricacion', $pedido),
                 'cobrar' => $usuario->can('registrarCobro', $pedido),
+                'planificar_produccion' => $usuario->can('produccion.ordenes.planificar') && $pedido->estado === EstadoPedido::Confirmado,
                 'ver_costos' => $verCostos,
             ],
             'opciones' => [
@@ -265,11 +274,14 @@ class PedidoController extends Controller
         return $this->volver($pedido, "Pedido {$pedido->folio} confirmado.");
     }
 
-    public function cancelar(CancelarPedidoRequest $request, Pedido $pedido): RedirectResponse
+    /**
+     * Cancela el pedido y, en la misma transacción, sus órdenes de producción activas (E07-B).
+     */
+    public function cancelar(CancelarPedidoRequest $request, Pedido $pedido, CancelarPedidoConProduccion $cancelar): RedirectResponse
     {
         /** @var User $usuario */
         $usuario = $request->user();
-        $this->pedidos->cancelar($pedido, $request->string('motivo')->trim()->toString(), $usuario, $request->cargo(), $request->string('clave_idempotencia')->toString());
+        $cancelar->ejecutar($pedido, $request->string('motivo')->trim()->toString(), $usuario, $request->cargo(), $request->string('clave_idempotencia')->toString());
 
         return $this->volver($pedido, "Pedido {$pedido->folio} cancelado.");
     }

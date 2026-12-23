@@ -35,6 +35,7 @@ use App\Services\Finanzas\IndicadoresFinancieros;
 use App\Services\Finanzas\RangoComercial;
 use App\Services\Inventario\ServicioInventario;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
@@ -310,4 +311,35 @@ test('machine depreciation is computed from usage hours and capped at the deprec
 
     expect(app(IndicadoresFinancieros::class)->depreciacion($rango))->toBe(1_350_000)
         ->and(DB::table('documentos_saldo')->count())->toBe(0);
+});
+
+test('an order with active production orders cannot be cancelled alone; the ERP cancels both together', function () {
+    $pedido = pedidoConfirmado($this->mundo, '2');
+    $linea = $pedido->lineas()->sole();
+
+    $this->actingAs($this->usuario)
+        ->get(route('admin.comercial.pedidos.show', $pedido))
+        ->assertInertia(fn ($pagina) => $pagina
+            ->where('lineas.0.fabricable', true)
+            ->where('lineas.0.ordenes_produccion', [])
+            ->where('permisos.planificar_produccion', true));
+
+    $this->actingAs($this->usuario)
+        ->post(route('admin.produccion.ordenes.desde_linea', $linea))
+        ->assertRedirect();
+    $orden = OrdenProduccion::query()->where('linea_pedido_id', $linea->id)->sole();
+
+    expect(fn () => app(GestionarPedidos::class)->cancelar($pedido, 'Prueba', $this->usuario))
+        ->toThrow(ValidationException::class);
+
+    $this->actingAs($this->usuario)
+        ->get(route('admin.comercial.pedidos.show', $pedido))
+        ->assertInertia(fn ($pagina) => $pagina->where('lineas.0.ordenes_produccion.0.folio', $orden->folio));
+
+    $this->actingAs($this->usuario)
+        ->post(route('admin.comercial.pedidos.cancelar', $pedido), ['motivo' => 'Cliente desistió', 'clave_idempotencia' => (string) Str::uuid()])
+        ->assertSessionHasNoErrors();
+
+    expect($pedido->fresh()->estado)->toBe(EstadoPedido::Cancelado)
+        ->and($orden->fresh()->estado)->toBe(EstadoOrdenProduccion::Cancelada);
 });

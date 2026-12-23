@@ -37,6 +37,10 @@ import {
 } from '@/routes/admin/comercial/pedidos';
 import { show as ventaShow } from '@/routes/admin/comercial/ventas';
 import { show as pagoShow } from '@/routes/admin/finanzas/pagos';
+import {
+    desde_linea,
+    show as ordenProduccionShow,
+} from '@/routes/admin/produccion/ordenes';
 import type { BreadcrumbItem, ColumnaTabla, OpcionSelector } from '@/types';
 import type { LineaPedidoDetalle } from '@/types/comercial';
 import type { PagoFila } from '@/types/finanzas';
@@ -91,6 +95,7 @@ const props = defineProps<{
         entregar: boolean;
         fabricacion: boolean;
         cobrar: boolean;
+        planificar_produccion: boolean;
         ver_costos: boolean;
     };
     opciones: {
@@ -139,7 +144,22 @@ const columnasLineas = computed<ColumnaTabla[]>(() => [
           ]
         : []),
     { clave: 'total_centavos', titulo: 'Total', alineacion: 'derecha' },
+    { clave: 'ordenes_produccion', titulo: 'Producción', ocultarEnMovil: true },
 ]);
+
+const lineaEnProduccion = ref<number | null>(null);
+
+function crearOrdenProduccion(linea: LineaPedidoDetalle): void {
+    lineaEnProduccion.value = linea.id;
+    router.post(
+        desde_linea(linea.id).url,
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => (lineaEnProduccion.value = null),
+        },
+    );
+}
 
 const columnasPagos: ColumnaTabla[] = [
     { clave: 'folio', titulo: 'Folio' },
@@ -457,6 +477,38 @@ const montoSugerido = computed(() => {
                     <template #celda-total_centavos="{ fila }">{{
                         formatearCentavos(fila.total_centavos)
                     }}</template>
+                    <template #celda-ordenes_produccion="{ fila }">
+                        <span
+                            v-if="fila.ordenes_produccion.length > 0"
+                            class="flex flex-col gap-0.5"
+                        >
+                            <Link
+                                v-for="orden in fila.ordenes_produccion"
+                                :key="orden.id"
+                                :href="ordenProduccionShow(orden.id)"
+                                class="text-compacto underline-offset-2 hover:underline"
+                                ><span class="font-mono">{{
+                                    orden.folio
+                                }}</span>
+                                · {{ orden.estado }}</Link
+                            >
+                        </span>
+                        <Button
+                            v-else-if="
+                                fila.fabricable &&
+                                permisos.planificar_produccion
+                            "
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="h-7"
+                            :disabled="lineaEnProduccion === fila.id"
+                            @click="crearOrdenProduccion(fila)"
+                        >
+                            Crear orden
+                        </Button>
+                        <span v-else class="text-muted-foreground">—</span>
+                    </template>
                 </DataTable>
                 <dl
                     class="flex flex-col items-end gap-1 border-t px-4 py-3 text-compacto"

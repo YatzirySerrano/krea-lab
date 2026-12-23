@@ -108,4 +108,12 @@ class LineaPedido extends Model
     {
         return $this->hasMany(LineaVenta::class, 'linea_pedido_id');
     }
+
+    /**
+     * @return HasMany<OrdenProduccion, $this>
+     */
+    public function ordenesProduccion(): HasMany
+    {
+        return $this->hasMany(OrdenProduccion::class, 'linea_pedido_id')->orderBy('numero_division');
+    }
 }

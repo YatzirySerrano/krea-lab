@@ -5,6 +5,7 @@ namespace App\Actions\Comercial;
 use App\Actions\Finanzas\AplicarPago;
 use App\Actions\Finanzas\AsegurarPeriodoAbierto;
 use App\Actions\Finanzas\CrearDocumentoSaldo;
+use App\Actions\Posventa\GestionarGarantias;
 use App\Enums\CanalPedido;
 use App\Enums\DireccionPago;
 use App\Enums\EstadoPago;
@@ -47,6 +48,7 @@ class ReconocerVenta
         private readonly ServicioInventario $inventario,
         private readonly GeneradorFolios $folios,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly GestionarGarantias $garantias,
     ) {}
 
     /**
@@ -127,6 +129,9 @@ class ReconocerVenta
                 descripcion: "Venta {$venta->folio} reconocida",
                 usuario: $usuario,
             );
+
+            // La vigencia de la garantía corre desde la venta, con la política vigente en ese momento.
+            $this->garantias->asegurarDeVenta($venta);
 
             return $venta;
         });

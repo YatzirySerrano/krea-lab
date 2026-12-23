@@ -18,8 +18,7 @@ use Illuminate\Validation\ValidationException;
  * **recibido**, categoría de inventario, base = Σ round(cantidad × costo unitario) e impuesto por línea con la tasa
  * copiada en la orden. Idempotente por recepción.
  *
- * Contrato para el módulo de compras: `RegistrarRecepcionCompra` debe invocarla dentro de su transacción para que
- * inventario y CxP nazcan juntos (pendiente de integrar por el dueño de ese archivo).
+ * `RegistrarRecepcionCompra` la invoca dentro de su transacción, de modo que inventario y CxP nacen juntos.
  */
 class RegistrarDocumentoCompra
 {

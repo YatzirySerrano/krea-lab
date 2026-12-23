@@ -6,6 +6,7 @@ use App\Enums\CanalPedido;
 use App\Enums\ConceptoLinea;
 use App\Enums\EstadoEntregaPedido;
 use App\Enums\EstadoFabricacionPedido;
+use App\Enums\EstadoOrdenProduccion;
 use App\Enums\EstadoPagoPedido;
 use App\Enums\EstadoPedido;
 use App\Enums\TipoProducto;
@@ -13,6 +14,7 @@ use App\Models\Cliente;
 use App\Models\DireccionCliente;
 use App\Models\Impuesto;
 use App\Models\LineaPedido;
+use App\Models\OrdenProduccion;
 use App\Models\Pedido;
 use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
@@ -163,6 +165,15 @@ class GestionarPedidos
 
             if ($pedido->estado_entrega !== EstadoEntregaPedido::Pendiente) {
                 throw ValidationException::withMessages(['estado' => 'El pedido ya tiene entregas: registra una nota de crédito en lugar de cancelarlo.']);
+            }
+
+            $ordenesActivas = OrdenProduccion::query()
+                ->where('pedido_id', $pedido->id)
+                ->whereIn('estado', array_map(fn (EstadoOrdenProduccion $e): string => $e->value, EstadoOrdenProduccion::activos()))
+                ->pluck('folio');
+
+            if ($ordenesActivas->isNotEmpty()) {
+                throw ValidationException::withMessages(['estado' => 'El pedido tiene órdenes de producción activas ('.$ordenesActivas->implode(', ').'): cancélalas junto con el pedido.']);
             }
 
             if ($cargoCancelacion !== null && $cargoCancelacion['total_centavos'] > 0) {
