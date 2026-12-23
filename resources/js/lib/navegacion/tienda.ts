@@ -4,6 +4,7 @@ import {
     Images,
     Layers,
     Megaphone,
+    PanelBottom,
     Search,
     Workflow,
 } from '@lucide/vue';
@@ -56,6 +57,12 @@ export const grupoTienda: GrupoNavegacion = {
             href: bannersIndex.url(),
             icono: Megaphone,
             permiso: 'contenido.banners.gestionar',
+        },
+        {
+            titulo: 'Pie de página',
+            href: configuracionEdit.url('pie_pagina'),
+            icono: PanelBottom,
+            permiso: 'contenido.paginas.consultar',
         },
         {
             titulo: 'SEO global',

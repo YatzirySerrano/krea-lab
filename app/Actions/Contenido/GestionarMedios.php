@@ -26,9 +26,11 @@ class GestionarMedios
     public function __construct(private readonly ProcesadorImagenes $imagenes) {}
 
     /**
+     * `$autor` es null solo en la carga inicial desde consola (`krea:publicar-contenido-inicial`).
+     *
      * @param  array{texto_alternativo: string|null, es_decorativa: bool, foco_x: int, foco_y: int, credito: string|null, licencia: string|null}  $metadatos
      */
-    public function subir(UploadedFile $archivo, ?UploadedFile $poster, array $metadatos, User $autor): ArchivoMedio
+    public function subir(UploadedFile $archivo, ?UploadedFile $poster, array $metadatos, ?User $autor): ArchivoMedio
     {
         $carpeta = self::DIRECTORIO.'/'.Str::uuid()->toString();
         $esVideo = str_starts_with((string) $archivo->getMimeType(), 'video/');
@@ -57,7 +59,7 @@ class GestionarMedios
                 'nombre_original' => Str::limit($archivo->getClientOriginalName(), 250, ''),
                 'mime' => (string) $archivo->getMimeType(),
                 'tamano_bytes' => (int) $archivo->getSize(),
-                'subido_por' => $autor->id,
+                'subido_por' => $autor?->id,
             ]);
             $medio->fill($metadatos);
             $medio->save();
@@ -100,9 +102,11 @@ class GestionarMedios
             $usos[] = "Imagen SEO de «{$titulo}»";
         }
 
-        $usaMedio = fn (array $datos): bool => ($datos['medio_id'] ?? null) === $medio->id || ($datos['medio_respaldo_id'] ?? null) === $medio->id;
+        $usaMedio = fn (array $datos): bool => ($datos['medio_id'] ?? null) === $medio->id
+            || ($datos['medio_respaldo_id'] ?? null) === $medio->id
+            || in_array($medio->id, array_column(is_array($datos['imagenes'] ?? null) ? $datos['imagenes'] : [], 'medio_id'), true);
 
-        SeccionContenido::query()->with('pagina:id,titulo')->whereIn('tipo', ['hero', 'manifiesto', 'texto_medio'])->each(function (SeccionContenido $seccion) use (&$usos, $usaMedio): void {
+        SeccionContenido::query()->with('pagina:id,titulo')->whereIn('tipo', ['hero', 'manifiesto', 'texto_medio', 'galeria', 'personalizacion'])->each(function (SeccionContenido $seccion) use (&$usos, $usaMedio): void {
             if ($usaMedio($seccion->datos)) {
                 $usos[] = "Sección de «{$seccion->pagina?->titulo}» (borrador)";
             }

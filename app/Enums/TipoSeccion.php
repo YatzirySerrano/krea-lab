@@ -22,6 +22,9 @@ enum TipoSeccion: string
     case Preguntas = 'preguntas';
     case Llamado = 'llamado';
     case TextoLargo = 'texto_largo';
+    case Galeria = 'galeria';
+    case Personalizacion = 'personalizacion';
+    case Envios = 'envios';
 
     public function etiqueta(): string
     {
@@ -38,6 +41,9 @@ enum TipoSeccion: string
             self::Preguntas => 'Preguntas frecuentes',
             self::Llamado => 'Llamado a la acción',
             self::TextoLargo => 'Texto largo',
+            self::Galeria => 'Galería fotográfica',
+            self::Personalizacion => 'Personalización (pasos)',
+            self::Envios => 'Envíos',
         };
     }
 
@@ -61,6 +67,9 @@ enum TipoSeccion: string
             self::Preguntas => ['acordeon', 'dos_columnas'],
             self::Llamado => ['centrado', 'banda'],
             self::TextoLargo => ['angosto', 'amplio'],
+            self::Galeria => ['mosaico', 'franja'],
+            self::Personalizacion => ['pasos', 'dividida'],
+            self::Envios => ['lista'],
         };
     }
 

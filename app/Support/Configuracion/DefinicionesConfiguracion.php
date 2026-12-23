@@ -66,6 +66,24 @@ final class DefinicionesConfiguracion
                     'linkedin' => ['etiqueta' => 'LinkedIn', 'reglas' => ['nullable', 'url:https', 'max:255']],
                 ],
             ],
+            'pie_pagina' => [
+                'etiqueta' => 'Pie de página de la tienda',
+                'permiso_consultar' => 'contenido.paginas.consultar',
+                'permiso_editar' => 'contenido.paginas.editar',
+                'campos' => [
+                    'descripcion' => [
+                        'etiqueta' => 'Descripción breve',
+                        'reglas' => ['nullable', 'string', 'max:500', 'not_regex:/<\s*\/?\s*[a-zA-Z!][^>]*>/'],
+                        'ayuda' => 'Texto plano bajo el logotipo. Vacío = no se muestra. Correo, teléfono y horario se toman de «Datos de la empresa»; '
+                            .'las columnas de enlaces se generan con las páginas publicadas, el catálogo y la cuenta.',
+                    ],
+                    'leyenda' => [
+                        'etiqueta' => 'Leyenda inferior',
+                        'reglas' => ['nullable', 'string', 'max:300', 'not_regex:/<\s*\/?\s*[a-zA-Z!][^>]*>/'],
+                        'ayuda' => 'Texto plano junto al aviso de derechos (p. ej. una nota legal aprobada). Vacío = no se muestra.',
+                    ],
+                ],
+            ],
             'seo' => [
                 'etiqueta' => 'SEO global de la tienda',
                 'permiso_consultar' => 'contenido.seo.gestionar',

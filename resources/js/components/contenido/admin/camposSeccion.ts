@@ -15,13 +15,20 @@ export type ClaseCampo =
     | 'colecciones'
     | 'fuente'
     | 'entero'
-    | 'booleano';
+    | 'booleano'
+    | 'imagenes'
+    | 'pasos';
+
+/** Elemento editable de una lista (`imagenes`: a = id del medio, b = pie; `pasos`: a = título, b = texto). */
+export type ElementoLista = { a: string; b: string };
 
 export type CampoSeccion = {
     clave: string;
     clase: ClaseCampo;
     etiqueta: string;
     maximo?: number;
+    /** Solo `imagenes` y `pasos`: cantidad máxima de elementos. */
+    maximoElementos?: number;
     requerido?: boolean;
     ayuda?: string;
     /** Solo se muestra cuando `datos.fuente` tiene este valor. */
@@ -204,6 +211,60 @@ export const CAMPOS_SECCION: Record<string, CampoSeccion[]> = {
             ayuda: 'Markdown restringido: párrafos, **negritas**, *cursivas*, listas, encabezados (##), citas y enlaces. No admite HTML ni imágenes.',
         },
     ],
+    galeria: [
+        titulo(false),
+        { clave: 'texto', clase: 'parrafo', etiqueta: 'Texto', maximo: 600 },
+        {
+            clave: 'imagenes',
+            clase: 'imagenes',
+            etiqueta: 'Imágenes',
+            requerido: true,
+            maximoElementos: 5,
+            maximo: 200,
+            ayuda: 'De 1 a 5 imágenes de la biblioteca, en orden; la primera es la principal. El pie es opcional.',
+        },
+        {
+            clave: 'barrido_laser',
+            clase: 'booleano',
+            etiqueta:
+                'Efecto de barrido láser sobre la imagen principal (solo si representa grabado)',
+        },
+    ],
+    personalizacion: [
+        titulo(true),
+        { clave: 'texto', clase: 'parrafo', etiqueta: 'Texto', maximo: 600 },
+        {
+            clave: 'pasos',
+            clase: 'pasos',
+            etiqueta: 'Pasos',
+            requerido: true,
+            maximoElementos: 6,
+            maximo: 400,
+            ayuda: 'Describe cómo se pide una pieza a medida. Sin plazos ni precios que no estén confirmados.',
+        },
+        { clave: 'medio_id', clase: 'imagen', etiqueta: 'Imagen' },
+        {
+            clave: 'cta_primario',
+            clase: 'enlace',
+            etiqueta: 'Botón principal',
+        },
+        {
+            clave: 'cta_secundario',
+            clase: 'enlace',
+            etiqueta: 'Botón secundario',
+        },
+    ],
+    envios: [
+        titulo(true),
+        {
+            clave: 'texto',
+            clase: 'parrafo',
+            etiqueta: 'Texto',
+            maximo: 800,
+            ayuda: 'Los métodos de envío se agregan solos: los activos de Tienda en línea → Métodos de envío, con su costo y plazo si están capturados. Sin métodos activos la sección no se muestra.',
+        },
+        { clave: 'enlace', clase: 'enlace', etiqueta: 'Enlace' },
+    ],
 };
 
 export const FUENTES_PRODUCTOS = [
@@ -239,4 +300,8 @@ export const ETIQUETAS_VARIANTES: Record<string, string> = {
     banda: 'Banda',
     angosto: 'Angosto',
     amplio: 'Amplio',
+    mosaico: 'Mosaico',
+    franja: 'Franja',
+    pasos: 'Pasos',
+    dividida: 'Dividida',
 };
