@@ -37,7 +37,7 @@ use Illuminate\Validation\ValidationException;
  * - Cobros por pasarela: un solo reembolso por cargo hasta verificar parciales en sandbox (docs/OPENPAY.md §6.1).
  * - Idempotente por `clave_idempotencia` del pago de salida e `id_reembolso_pasarela` (único).
  * - Conciliación con la pasarela: guarda `intento_pago_id` (el indicado, que debe ser el del cobro, o el del cobro) e
- *   `id_reembolso_pasarela`; este último solo se admite en cobros hechos por la pasarela.
+ *   `id_reembolso_pasarela`.
  *
  * La autorización (`finanzas.reembolsos.autorizar`) la verifica quien invoca (controlador, job de conciliación).
  */
@@ -89,7 +89,7 @@ class RegistrarReembolso
             /** @var Pago $origen */
             $origen = Pago::query()->whereKey($pagoOrigen->id)->lockForUpdate()->firstOrFail();
             $this->validarOrigen($origen, $montoCentavos);
-            $this->validarPasarela($origen, $intentoPago, $idReembolsoPasarela);
+            $this->validarPasarela($origen, $intentoPago);
 
             $documento = $notaCredito !== null ? $this->documentoDeNota($notaCredito, $origen) : null;
 
@@ -180,19 +180,14 @@ class RegistrarReembolso
     }
 
     /**
-     * El intento indicado debe ser el del cobro (el cobro por pasarela lo liga en `pagos.intento_pago_id`), y un id de
-     * reembolso de la pasarela solo tiene sentido para un cobro hecho por la pasarela.
+     * El intento indicado debe ser el del cobro (el cobro por pasarela lo liga en `pagos.intento_pago_id`).
      *
      * @throws ValidationException
      */
-    private function validarPasarela(Pago $origen, ?IntentoPago $intento, ?string $idReembolsoPasarela): void
+    private function validarPasarela(Pago $origen, ?IntentoPago $intento): void
     {
         if ($intento !== null && $origen->intento_pago_id !== $intento->id) {
             throw ValidationException::withMessages(['intento_pago_id' => 'El intento de pago no corresponde al cobro que se reembolsa.']);
-        }
-
-        if ($idReembolsoPasarela !== null && $origen->intento_pago_id === null) {
-            throw ValidationException::withMessages(['id_reembolso_pasarela' => 'Solo los cobros por la pasarela llevan id de reembolso de la pasarela.']);
         }
     }
 

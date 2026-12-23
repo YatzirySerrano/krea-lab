@@ -35,7 +35,7 @@ beforeEach(function () {
     ComponentePaquete::query()->forceCreate(['producto_id' => $this->paquete->id, 'variante_producto_id' => $this->playera->id, 'cantidad' => '1', 'orden' => 1]);
 });
 
-function existenciaDe(VarianteProducto $variante): Existencia
+function existenciaComponente(VarianteProducto $variante): Existencia
 {
     return Existencia::query()->where('articulo_inventario_id', $variante->articulo_inventario_id)->sole();
 }
@@ -46,8 +46,8 @@ test('delivering an online package order ships its components, consumes their re
     $this->post(route('tienda.checkout.store'), ['telefono' => '5512345678', 'metodo_envio_id' => recogerEnTienda()->id, 'acepta_terminos' => true])->assertSessionHasNoErrors();
     $pedido = Pedido::query()->latest('id')->firstOrFail();
 
-    expect(existenciaDe($this->taza)->cantidad_reservada)->toBe('4.0000')
-        ->and(existenciaDe($this->playera)->cantidad_reservada)->toBe('2.0000');
+    expect(existenciaComponente($this->taza)->cantidad_reservada)->toBe('4.0000')
+        ->and(existenciaComponente($this->playera)->cantidad_reservada)->toBe('2.0000');
 
     $this->post(route('tienda.pagos.store', $pedido->id), ['metodo' => 'tarjeta', 'token_id' => SimuladorPasarela::TOKEN_APROBADA, 'device_session_id' => str_repeat('0', 32)]);
 
@@ -55,10 +55,10 @@ test('delivering an online package order ships its components, consumes their re
     $salidas = MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::SalidaVenta)->where('origen_id', $venta->id)->get();
 
     expect($salidas)->toHaveCount(2)
-        ->and(existenciaDe($this->taza)->cantidad)->toBe('2.0000')
-        ->and(existenciaDe($this->taza)->cantidad_reservada)->toBe('0.0000')
-        ->and(existenciaDe($this->playera)->cantidad)->toBe('8.0000')
-        ->and(existenciaDe($this->playera)->cantidad_reservada)->toBe('0.0000')
+        ->and(existenciaComponente($this->taza)->cantidad)->toBe('2.0000')
+        ->and(existenciaComponente($this->taza)->cantidad_reservada)->toBe('0.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('8.0000')
+        ->and(existenciaComponente($this->playera)->cantidad_reservada)->toBe('0.0000')
         ->and(ReservaInventario::query()->where('pedido_id', $pedido->id)->pluck('estado')->unique()->all())->toBe([EstadoReservaInventario::Consumida])
         // 4 tazas + 2 playeras a 10 centavos cada una.
         ->and(-(int) $salidas->sum('costo_total_centavos'))->toBe(60);
@@ -75,8 +75,8 @@ test('a counter sale of a package ships its components and the line cost is show
         CuentaFinanciera::factory()->caja()->create(), MetodoPago::Efectivo, $administrador, 'ticket-paquete', almacen: almacenTienda(),
     );
 
-    expect(existenciaDe($this->taza)->cantidad)->toBe('4.0000')
-        ->and(existenciaDe($this->playera)->cantidad)->toBe('9.0000')
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('4.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('9.0000')
         ->and(MovimientoInventario::query()->where('clave_idempotencia', 'like', "venta:{$venta->id}:linea:%:componente:%")->count())->toBe(2);
 
     $this->actingAs($administrador)->get(route('admin.comercial.ventas.show', $venta))->assertOk()
