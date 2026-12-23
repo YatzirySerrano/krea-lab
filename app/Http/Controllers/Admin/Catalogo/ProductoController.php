@@ -69,7 +69,7 @@ class ProductoController extends Controller
                 fn (Builder $consulta) => $consulta
                     ->where('nombre', 'like', "%{$buscar}%")
                     ->orWhere('slug', 'like', "%{$buscar}%")
-                    ->orWhereHas('variantes', fn (Builder $variantes) => $variantes->where('sku', 'like', "%{$buscar}%")),
+                    ->orWhereHas('variantes', fn (Builder $variantes) => $variantes->where('sku', 'like', "%{$buscar}%")->orWhere('codigo_barras', $buscar)),
             ))
             ->when($filtros['categoria'] ?? null, fn (Builder $consulta, int|string $categoria) => $consulta->where('categoria_producto_id', $categoria))
             ->when($filtros['estado'] ?? null, fn (Builder $consulta, string $estado) => $consulta->where('estado', $estado))
@@ -185,6 +185,7 @@ class ProductoController extends Controller
             'variantes' => $producto->variantes->map(fn (VarianteProducto $variante): array => [
                 'id' => $variante->id,
                 'sku' => $variante->sku,
+                'codigo_barras' => $variante->codigo_barras,
                 'nombre' => $variante->nombre,
                 'precio' => Importe::aPesos($variante->precio_centavos),
                 'precio_centavos' => $variante->precio_centavos,

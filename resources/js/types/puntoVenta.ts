@@ -2,6 +2,7 @@ import type { ResultadoBusqueda } from '@/types/comercial';
 
 export type VarianteMostrador = ResultadoBusqueda & {
     sku: string;
+    codigo_barras: string | null;
     exacta: boolean;
     precio_centavos: number;
     existencia: string | null;

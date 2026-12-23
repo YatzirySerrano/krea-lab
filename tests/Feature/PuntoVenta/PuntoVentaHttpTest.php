@@ -57,7 +57,7 @@ test('a cashier opens a session, scans by SKU, sells and gets a printable ticket
         ->assertJsonPath('resultados.0.id', $this->f->variante->id)
         ->assertJsonPath('resultados.0.exacta', true)
         ->json('resultados.0');
-    expect(array_keys($busqueda))->toEqualCanonicalizing(['id', 'nombre', 'detalle', 'sku', 'exacta', 'precio_centavos', 'existencia']);
+    expect(array_keys($busqueda))->toEqualCanonicalizing(['id', 'nombre', 'detalle', 'sku', 'codigo_barras', 'exacta', 'precio_centavos', 'existencia']);
 
     $this->postJson(route('admin.punto-venta.sesiones.cotizar', $sesion), ['lineas' => [['variante_producto_id' => $this->f->variante->id, 'cantidad' => '2']]])
         ->assertOk()

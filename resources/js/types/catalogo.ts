@@ -68,6 +68,8 @@ export type ValorAtributoResumen = {
 export type Variante = {
     id: number;
     sku: string;
+    /** GTIN (EAN-8, UPC-A, EAN-13 o GTIN-14). */
+    codigo_barras: string | null;
     nombre: string | null;
     precio: string | null;
     precio_centavos: number;
