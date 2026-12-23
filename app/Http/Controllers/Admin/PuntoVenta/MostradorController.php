@@ -109,7 +109,7 @@ class MostradorController extends Controller
             ->values();
         // Lo vendible en mostrador: existencias de la caja menos lo apartado para pedidos y órdenes de producción.
         $disponibles = $inventario->disponiblesParaReserva(
-            $variantes->pluck('articulo_inventario_id')->filter()->map(fn ($id): int => (int) $id)->values()->all(),
+            array_values(array_map(intval(...), array_filter($variantes->pluck('articulo_inventario_id')->all()))),
             $sesion->caja->almacen,
         );
         $variantes = $variantes
