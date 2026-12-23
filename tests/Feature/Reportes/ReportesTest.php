@@ -1,15 +1,20 @@
 <?php
 
+use App\Actions\Comercial\RegistrarVentaContado;
 use App\Enums\EstadoMaquina;
 use App\Enums\MetodoPago;
+use App\Enums\TipoProducto;
 use App\Jobs\GenerarExportacion;
 use App\Models\CompensacionEmpleado;
+use App\Models\ComponentePaquete;
 use App\Models\Empleado;
 use App\Models\Maquina;
+use App\Models\Producto;
 use App\Models\RegistroAsistencia;
 use App\Models\RegistroAuditoria;
 use App\Models\Rol;
 use App\Models\User;
+use App\Models\VarianteProducto;
 use App\Notifications\ExportacionLista;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Configuracion\ServicioConfiguracion;
@@ -173,6 +178,23 @@ test('dashboard, reports and IndicadoresFinancieros agree on the same known worl
                 ->where('resultado.totales.ventas_netas_centavos', $ventasNetas)
                 ->where('resultado.filas.total', 1)
                 ->where('resultado.filas.data.0.canal', 'Tienda en línea')));
+});
+
+test('the sales report costs a package line as the sum of its components and agrees with the cost of sales', function () {
+    $paquete = Producto::factory()->create(['tipo' => TipoProducto::Paquete, 'impuesto_id' => $this->mundo->iva->id, 'precio_incluye_impuestos' => true]);
+    $variantePaquete = VarianteProducto::factory()->create(['producto_id' => $paquete->id, 'precio_centavos' => 232000]);
+    ComponentePaquete::query()->forceCreate(['producto_id' => $paquete->id, 'variante_producto_id' => $this->mundo->variante->id, 'cantidad' => '2', 'orden' => 0]);
+    app(RegistrarVentaContado::class)->ejecutar([['variante' => $variantePaquete, 'cantidad' => '1']], $this->mundo->caja, MetodoPago::Efectivo, $this->mundo->usuario, 'ticket-paquete');
+
+    $gerente = usuarioReportesCon(['reportes.ventas.consultar', 'comercial.costos.consultar', 'comercial.margenes.consultar']);
+    $catalogo = app(CatalogoReportes::class);
+    $reporte = $catalogo->buscar('ventas-por-producto');
+    $totales = app(EjecutorReporte::class)->totales($reporte, FiltrosReporte::validar($reporte, $this->consulta), $gerente);
+
+    // Tres lámparas sueltas y dos dentro del paquete, a $400.00 de costo promedio cada una.
+    expect($totales['costo_centavos'])->toBe(app(IndicadoresFinancieros::class)->costoVentas($this->rango))
+        ->and($totales['costo_centavos'])->toBe(5 * 40000)
+        ->and((int) $totales['lineas_sin_costo'])->toBe(0);
 });
 
 test('margins and costs only appear with their permissions, on screen and inside the exported file', function () {
