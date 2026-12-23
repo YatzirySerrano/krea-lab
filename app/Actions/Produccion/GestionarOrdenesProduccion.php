@@ -27,6 +27,7 @@ use App\Services\Costeo\CalculadoraCostoEstandar;
 use App\Services\Costeo\CostoRealOrdenProduccion;
 use App\Services\Inventario\ServicioInventario;
 use App\Support\Decimal;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -35,15 +36,19 @@ use Illuminate\Validation\ValidationException;
  *
  * - planificar: congela la versión activa (`VersionReceta::marcarUsada()`), guarda la instantánea del costo estándar
  *   y crea los consumos estimados por componente. Nunca se recalcula.
- * - liberar: verifica existencias suficientes en el almacén y máquina asignada si la receta usa máquina.
- * - iniciar: exige que toda máquina requerida esté disponible y emite los consumos (`consumo_produccion`,
- *   clave `op:{id}:consumo:{componente}`) con `ServicioInventario` (idempotente).
+ * - liberar: aparta el material de cada consumo (`ServicioInventario::reservarParaOrden`, bajo bloqueo del artículo;
+ *   descuenta lo reservado por pedidos y otras OP) y exige máquina asignada si la receta usa máquina. Si falta
+ *   material no se aparta nada.
+ * - iniciar: exige que toda máquina requerida esté disponible y emite los consumos (`consumo_produccion`, clave
+ *   `op:{id}:consumo:{componente}` y piezas `:p{n}`) con `ServicioInventario::registrarSalidaRepartida`, que consume
+ *   las reservas de la OP y reparte entre ubicaciones y lotes (FEFO). El sobrante de reservas se libera.
  * - registrarConsumoReal: ajusta la diferencia real − estimado (`op:{id}:ajuste:{componente}[:n]`); un sobrante
- *   reingresa al costo con el que salió (`entrada_produccion` como reintegro).
+ *   reingresa al costo con el que salió y a las filas (ubicación y lote) de las que salió (`reintegrarEnOrigen`).
  * - terminar: entrada de producto terminado al costo capitalizable real (`op:{id}:entrada`); las piezas
  *   rechazadas salen como `merma` (`op:{id}:merma:{n}`). Guarda el costo real y actualiza el pedido.
- * - cancelar en proceso: exige `produccion.ordenes.cancelar_en_proceso`; los consumos no se borran: se reintegran
- *   y lo no recuperable sale como `merma`.
+ * - cancelar: antes de iniciar libera las reservas de material; en proceso exige
+ *   `produccion.ordenes.cancelar_en_proceso`; los consumos no se borran: se reintegran a sus filas de origen y lo no
+ *   recuperable sale como `merma` de esas mismas filas.
  *
  * Cada transición se registra en `eventos_orden_produccion` y en auditoría (trait `Auditable`).
  */
@@ -129,23 +134,12 @@ class GestionarOrdenesProduccion
     {
         return DB::transaction(function () use ($orden, $usuario): OrdenProduccion {
             $bloqueada = $this->bloquear($orden, EstadoOrdenProduccion::EnCola);
-            $faltantes = [];
-
-            foreach ($bloqueada->consumos()->with(['articulo.material', 'articulo.variante.producto'])->get() as $consumo) {
-                $existencia = $this->inventario->existenciaEnAlmacen($consumo->articulo, $bloqueada->almacen);
-
-                if (Decimal::comparar($existencia, $consumo->cantidad_estimada) < 0) {
-                    $faltantes[] = "«{$consumo->articulo->nombreVisible()}»: se requieren {$consumo->cantidad_estimada} y hay {$existencia}.";
-                }
-            }
-
-            if ($faltantes !== []) {
-                throw ValidationException::withMessages(['consumos' => 'Material insuficiente en el almacén: '.implode(' ', $faltantes)]);
-            }
 
             if ($this->requiereMaquina($bloqueada) && $bloqueada->maquina_id === null) {
                 throw ValidationException::withMessages(['maquina_id' => 'Asigna una máquina: la receta tiene tiempo de máquina.']);
             }
+
+            $this->apartarMaterial($bloqueada);
 
             $bloqueada->forceFill(['liberada_en' => now()]);
 
@@ -192,22 +186,26 @@ class GestionarOrdenesProduccion
             $this->asegurarMaquinasDisponibles($bloqueada);
 
             foreach ($bloqueada->consumos()->get() as $consumo) {
-                $movimiento = $this->inventario->registrar(
+                $piezas = $this->inventario->registrarSalidaRepartida(
                     articulo: $this->articulo($consumo),
                     almacen: $bloqueada->almacen,
                     tipo: TipoMovimientoInventario::ConsumoProduccion,
                     cantidad: $consumo->cantidad_estimada,
+                    claveIdempotencia: "op:{$bloqueada->id}:consumo:{$consumo->componente_receta_id}",
                     origen: $bloqueada,
                     motivo: "Consumo de la orden {$bloqueada->folio}",
-                    claveIdempotencia: "op:{$bloqueada->id}:consumo:{$consumo->componente_receta_id}",
                     usuario: $usuario,
+                    consumeReservasDe: $bloqueada,
                 );
 
                 $consumo->forceFill([
-                    'costo_unitario_centavos' => $movimiento->costo_unitario,
+                    'costo_unitario_centavos' => $piezas[0]->costo_unitario,
                     'costo_total_centavos' => $this->costoConsumido($bloqueada, $consumo),
                 ])->save();
             }
+
+            // Lo apartado que no se consumió (redondeos, OP liberadas antes de las reservas) vuelve a estar disponible.
+            $this->inventario->liberarReservasDeOrden($bloqueada, "Sobrante al iniciar la orden {$bloqueada->folio}");
 
             $bloqueada->forceFill(['iniciada_en' => now(), 'motivo_pausa' => null]);
             $resultado = $this->transicionar($orden, $bloqueada, EstadoOrdenProduccion::EnProceso, $usuario);
@@ -426,6 +424,8 @@ class GestionarOrdenesProduccion
 
             if ($enProceso) {
                 $costoMerma = $this->reintegrarYMermar($bloqueada, $recuperable, $usuario);
+            } else {
+                $this->inventario->liberarReservasDeOrden($bloqueada, "Cancelación de la orden {$bloqueada->folio}: {$motivo}");
             }
 
             $bloqueada->forceFill([
@@ -496,17 +496,29 @@ class GestionarOrdenesProduccion
                     ->count();
                 $clave = $previos === 0 ? $base : "{$base}:".($previos + 1);
 
-                $this->inventario->registrar(
-                    articulo: $this->articulo($consumo),
-                    almacen: $orden->almacen,
-                    tipo: $comparacion > 0 ? TipoMovimientoInventario::ConsumoProduccion : TipoMovimientoInventario::EntradaProduccion,
-                    cantidad: $comparacion > 0 ? $diferencia : Decimal::negar($diferencia),
-                    costoUnitario: $comparacion > 0 ? null : $this->costoUnitarioConsumido($consumo),
-                    origen: $orden,
-                    motivo: $comparacion > 0 ? "Ajuste de consumo real de la orden {$orden->folio}" : "Reintegro de material no consumido de la orden {$orden->folio}",
-                    claveIdempotencia: $clave,
-                    usuario: $usuario,
-                );
+                if ($comparacion > 0) {
+                    $this->inventario->registrarSalidaRepartida(
+                        articulo: $this->articulo($consumo),
+                        almacen: $orden->almacen,
+                        tipo: TipoMovimientoInventario::ConsumoProduccion,
+                        cantidad: $diferencia,
+                        claveIdempotencia: $clave,
+                        origen: $orden,
+                        motivo: "Ajuste de consumo real de la orden {$orden->folio}",
+                        usuario: $usuario,
+                    );
+                } else {
+                    $this->inventario->reintegrarEnOrigen(
+                        movimientos: $this->movimientosDelConsumo($orden, $consumo),
+                        tipo: TipoMovimientoInventario::EntradaProduccion,
+                        cantidad: Decimal::negar($diferencia),
+                        claveIdempotencia: $clave,
+                        costoUnitario: $this->costoUnitarioConsumido($consumo),
+                        origen: $orden,
+                        motivo: "Reintegro de material no consumido de la orden {$orden->folio}",
+                        usuario: $usuario,
+                    );
+                }
             }
 
             $consumo->forceFill([
@@ -539,32 +551,41 @@ class GestionarOrdenesProduccion
             }
 
             $articulo = $this->articulo($consumo);
-            $this->inventario->registrar(
-                articulo: $articulo,
-                almacen: $orden->almacen,
+            $reintegros = $this->inventario->reintegrarEnOrigen(
+                movimientos: $this->movimientosDelConsumo($orden, $consumo),
                 tipo: TipoMovimientoInventario::EntradaProduccion,
                 cantidad: $consumido,
+                claveIdempotencia: "op:{$orden->id}:reintegro:{$consumo->componente_receta_id}",
                 costoUnitario: $this->costoUnitarioConsumido($consumo),
                 origen: $orden,
                 motivo: "Reintegro por cancelación de la orden {$orden->folio}",
-                claveIdempotencia: "op:{$orden->id}:reintegro:{$consumo->componente_receta_id}",
                 usuario: $usuario,
             );
 
+            // Lo no recuperable sale de las mismas filas (ubicación y lote) a las que se reintegró.
             $perdido = Decimal::restar($consumido, $recupera);
 
-            if (Decimal::esPositivo($perdido)) {
+            foreach ($reintegros as $reintegro) {
+                if (! Decimal::esPositivo($perdido)) {
+                    break;
+                }
+
+                $reintegrado = Decimal::normalizar($reintegro->cantidad);
+                $porcion = Decimal::comparar($reintegrado, $perdido) < 0 ? $reintegrado : $perdido;
                 $merma = $this->inventario->registrar(
                     articulo: $articulo,
                     almacen: $orden->almacen,
                     tipo: TipoMovimientoInventario::Merma,
-                    cantidad: $perdido,
+                    cantidad: $porcion,
                     origen: $orden,
                     motivo: "Material perdido por cancelación de la orden {$orden->folio}",
                     claveIdempotencia: $this->siguienteClaveMerma($orden),
                     usuario: $usuario,
+                    ubicacion: $reintegro->ubicacion,
+                    lote: $reintegro->lote,
                 );
                 $costoMerma -= $merma->costo_total_centavos;
+                $perdido = Decimal::restar($perdido, $porcion);
             }
 
             $consumo->forceFill(['cantidad_recuperada' => $recupera])->save();
@@ -672,14 +693,61 @@ class GestionarOrdenesProduccion
      */
     private function costoConsumido(OrdenProduccion $orden, ConsumoOrdenProduccion $consumo): int
     {
-        $base = "op:{$orden->id}:ajuste:{$consumo->componente_receta_id}";
+        return -(int) $this->consultaMovimientosDelConsumo($orden, $consumo)->sum('costo_total_centavos');
+    }
 
-        return -(int) MovimientoInventario::query()
+    /**
+     * Movimientos del consumo de un componente: el consumo inicial y sus piezas (`op:{id}:consumo:{c}[:p{n}]`) y los
+     * ajustes (`op:{id}:ajuste:{c}[:n][:p{n}]`), con su ubicación y lote.
+     *
+     * @return list<MovimientoInventario>
+     */
+    private function movimientosDelConsumo(OrdenProduccion $orden, ConsumoOrdenProduccion $consumo): array
+    {
+        return array_values($this->consultaMovimientosDelConsumo($orden, $consumo)->orderBy('id')->get()->all());
+    }
+
+    /**
+     * @return Builder<MovimientoInventario>
+     */
+    private function consultaMovimientosDelConsumo(OrdenProduccion $orden, ConsumoOrdenProduccion $consumo): Builder
+    {
+        $consumoBase = "op:{$orden->id}:consumo:{$consumo->componente_receta_id}";
+        $ajusteBase = "op:{$orden->id}:ajuste:{$consumo->componente_receta_id}";
+
+        return MovimientoInventario::query()
             ->where(fn ($q) => $q
-                ->where('clave_idempotencia', "op:{$orden->id}:consumo:{$consumo->componente_receta_id}")
-                ->orWhere('clave_idempotencia', $base)
-                ->orWhere('clave_idempotencia', 'like', "{$base}:%"))
-            ->sum('costo_total_centavos');
+                ->where('clave_idempotencia', $consumoBase)
+                ->orWhere('clave_idempotencia', 'like', "{$consumoBase}:p%")
+                ->orWhere('clave_idempotencia', $ajusteBase)
+                ->orWhere('clave_idempotencia', 'like', "{$ajusteBase}:%"));
+    }
+
+    /**
+     * Aparta el material de todos los consumos; si alguno no alcanza, informa todos los faltantes y no aparta nada.
+     *
+     * @throws ValidationException
+     */
+    private function apartarMaterial(OrdenProduccion $orden): void
+    {
+        $faltantes = [];
+
+        foreach ($orden->consumos()->with(['articulo.material', 'articulo.variante.producto'])->orderBy('id')->get() as $consumo) {
+            if (! Decimal::esPositivo($consumo->cantidad_estimada)) {
+                continue;
+            }
+
+            try {
+                $this->inventario->reservarParaOrden($orden, $consumo->articulo, $consumo->cantidad_estimada);
+            } catch (ValidationException) {
+                $disponible = $this->inventario->disponibleParaReserva($consumo->articulo, $orden->almacen);
+                $faltantes[] = "«{$consumo->articulo->nombreVisible()}»: se requieren {$consumo->cantidad_estimada} y hay {$disponible} disponibles (sin lo apartado para pedidos y otras órdenes).";
+            }
+        }
+
+        if ($faltantes !== []) {
+            throw ValidationException::withMessages(['consumos' => 'Material insuficiente en el almacén: '.implode(' ', $faltantes)]);
+        }
     }
 
     /**

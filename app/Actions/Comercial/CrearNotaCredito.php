@@ -208,36 +208,51 @@ class CrearNotaCredito
     }
 
     /**
-     * Reingresa lo devuelto al almacén de la salida original. Un paquete reingresa sus componentes en la proporción en
-     * que salieron (`venta:{id}:linea:{linea}:componente:{componente}`).
+     * Reingresa lo devuelto al almacén, la ubicación y el lote de la salida original. Un paquete reingresa sus
+     * componentes en la proporción en que salieron (`venta:{id}:linea:{linea}:componente:{componente}`). Si la salida se
+     * repartió en piezas (`…:p{n}`, varias ubicaciones o lotes), la devolución vuelve a esas filas
+     * (`ServicioInventario::reintegrarEnOrigen`) y la merma de lo no revendible sale de las mismas.
      */
     private function reingresar(Venta $venta, NotaCredito $nota, LineaVenta $lineaVenta, LineaNotaCredito $lineaNota, bool $revendible, User $usuario): void
     {
         $prefijo = "venta:{$venta->id}:linea:{$lineaVenta->id}";
         $salidas = MovimientoInventario::query()
-            ->where(fn ($consulta) => $consulta->where('clave_idempotencia', $prefijo)->orWhere('clave_idempotencia', 'like', "{$prefijo}:componente:%"))
+            ->where(fn ($consulta) => $consulta->where('clave_idempotencia', $prefijo)
+                ->orWhere('clave_idempotencia', 'like', "{$prefijo}:p%")
+                ->orWhere('clave_idempotencia', 'like', "{$prefijo}:componente:%"))
             ->orderBy('id')
             ->get();
         $vendida = Decimal::normalizar($lineaVenta->cantidad);
         $devuelta = Decimal::normalizar($lineaNota->cantidad);
+        $grupos = $salidas->groupBy(fn (MovimientoInventario $salida): string => (string) preg_replace('/:p\d+$/', '', (string) $salida->clave_idempotencia));
 
-        foreach ($salidas as $salida) {
-            $sufijo = $salida->clave_idempotencia === $prefijo ? '' : ':'.substr((string) $salida->clave_idempotencia, strlen($prefijo) + 1);
-            $cantidad = $sufijo === ''
-                ? $devuelta
-                : Decimal::normalizar(Decimal::multiplicar($devuelta, Decimal::dividir(ltrim(Decimal::normalizar($salida->cantidad), '-'), $vendida)), Decimal::ESCALA_CANTIDAD);
-            $clave = "nota_credito:{$nota->id}:linea:{$lineaNota->id}{$sufijo}";
+        foreach ($grupos as $claveSalida => $piezas) {
+            $sufijo = $claveSalida === $prefijo ? '' : ':'.substr((string) $claveSalida, strlen($prefijo) + 1);
+            $salido = '0';
 
-            $this->inventario->registrar(
-                $salida->articulo, $salida->almacen, TipoMovimientoInventario::DevolucionCliente, $cantidad,
-                origen: $nota, motivo: "Devolución {$nota->folio}", claveIdempotencia: $clave, usuario: $usuario,
+            foreach ($piezas as $pieza) {
+                $salido = Decimal::sumar($salido, ltrim(Decimal::normalizar($pieza->cantidad), '-'));
+            }
+
+            $cantidad = Decimal::normalizar(Decimal::multiplicar($devuelta, Decimal::dividir($salido, $vendida)), Decimal::ESCALA_CANTIDAD);
+
+            if (! Decimal::esPositivo($cantidad)) {
+                continue;
+            }
+
+            $entradas = $this->inventario->reintegrarEnOrigen(
+                $piezas, TipoMovimientoInventario::DevolucionCliente, $cantidad, "nota_credito:{$nota->id}:linea:{$lineaNota->id}{$sufijo}",
+                origen: $nota, motivo: "Devolución {$nota->folio}", usuario: $usuario,
             );
 
             if (! $revendible) {
-                $this->inventario->registrar(
-                    $salida->articulo, $salida->almacen, TipoMovimientoInventario::Merma, $cantidad,
-                    origen: $nota, motivo: "Devolución no revendible {$nota->folio}", claveIdempotencia: "{$clave}:merma", usuario: $usuario,
-                );
+                foreach ($entradas as $entrada) {
+                    $this->inventario->registrar(
+                        $entrada->articulo, $entrada->almacen, TipoMovimientoInventario::Merma, Decimal::normalizar($entrada->cantidad),
+                        origen: $nota, motivo: "Devolución no revendible {$nota->folio}", claveIdempotencia: "{$entrada->clave_idempotencia}:merma", usuario: $usuario,
+                        ubicacion: $entrada->ubicacion, lote: $entrada->lote,
+                    );
+                }
             }
         }
     }

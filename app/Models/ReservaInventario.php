@@ -8,13 +8,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Reserva de inventario de un pedido. Solo la escribe `ServicioInventario` (junto con `cantidad_reservada`).
+ * Reserva de inventario de un pedido o de una orden de producción liberada (exactamente uno de los dos). Solo la
+ * escribe `ServicioInventario` (junto con `cantidad_reservada`).
  *
  * @property int $id
  * @property int $existencia_id
  * @property int $articulo_inventario_id
  * @property int $almacen_id
- * @property int $pedido_id
+ * @property int|null $pedido_id
+ * @property int|null $orden_produccion_id
  * @property int|null $linea_pedido_id
  * @property string $cantidad
  * @property EstadoReservaInventario $estado
@@ -43,6 +45,7 @@ class ReservaInventario extends Model
             'articulo_inventario_id' => 'integer',
             'almacen_id' => 'integer',
             'pedido_id' => 'integer',
+            'orden_produccion_id' => 'integer',
             'linea_pedido_id' => 'integer',
             'cantidad' => 'decimal:4',
             'estado' => EstadoReservaInventario::class,
@@ -57,6 +60,14 @@ class ReservaInventario extends Model
     public function pedido(): BelongsTo
     {
         return $this->belongsTo(Pedido::class, 'pedido_id');
+    }
+
+    /**
+     * @return BelongsTo<OrdenProduccion, $this>
+     */
+    public function ordenProduccion(): BelongsTo
+    {
+        return $this->belongsTo(OrdenProduccion::class, 'orden_produccion_id');
     }
 
     /**
