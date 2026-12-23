@@ -17,8 +17,10 @@ use App\Models\MovimientoInventario;
 use App\Models\Pedido;
 use App\Models\Producto;
 use App\Models\ReservaInventario;
+use App\Models\UbicacionAlmacen;
 use App\Models\User;
 use App\Models\VarianteProducto;
+use App\Services\Inventario\ServicioInventario;
 use App\Services\Pagos\SimuladorPasarela;
 
 require_once __DIR__.'/AyudasCompra.php';
@@ -129,4 +131,28 @@ test('posventa restocking and replacement of a package move its components', fun
     $movimientos->reponer($linea, '1', $venta, 'pv:prueba', $administrador, 'DEV-PRUEBA');
     expect(existenciaComponente($this->taza)->cantidad)->toBe('4.0000')
         ->and(existenciaComponente($this->playera)->cantidad)->toBe('9.0000');
+});
+
+test('posventa returns and replacements use the shelf the sale shipped from', function () {
+    $administrador = User::factory()->conRol('administrador')->create();
+    $variante = varianteEnVenta(5000, null);
+    $estante = UbicacionAlmacen::factory()->create(['almacen_id' => almacenTienda()->id]);
+    app(ServicioInventario::class)->registrar($variante->articulo, almacenTienda(), TipoMovimientoInventario::InventarioInicial, '4', '10', ubicacion: $estante);
+    $venta = app(RegistrarVentaContado::class)->ejecutar(
+        [['variante' => $variante, 'cantidad' => '2']],
+        CuentaFinanciera::factory()->caja()->create(), MetodoPago::Efectivo, $administrador, 'ticket-estante', almacen: almacenTienda(),
+    );
+    $linea = $venta->lineas()->sole();
+    $enEstante = fn (): string => Existencia::query()->where('articulo_inventario_id', $variante->articulo_inventario_id)->where('ubicacion_almacen_id', $estante->id)->sole()->cantidad;
+
+    expect($enEstante())->toBe('2.0000');
+
+    $movimientos = app(MovimientosInventarioPosventa::class);
+    $movimientos->reingresar($linea, '1', CondicionDevolucion::Revendible, $venta, 'pv:estante', $administrador, 'DEV-ESTANTE');
+    expect($enEstante())->toBe('3.0000');
+
+    $movimientos->reponer($linea, '1', $venta, 'pv:estante', $administrador, 'DEV-ESTANTE');
+    $movimientos->reponer($linea, '1', $venta, 'pv:estante', $administrador, 'DEV-ESTANTE');
+    expect($enEstante())->toBe('2.0000')
+        ->and(Existencia::query()->where('articulo_inventario_id', $variante->articulo_inventario_id)->whereNull('ubicacion_almacen_id')->sum('cantidad'))->toEqual(0);
 });

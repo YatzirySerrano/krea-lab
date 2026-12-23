@@ -32,29 +32,32 @@ class MovimientosInventarioPosventa
 
     public function reingresar(LineaVenta $linea, string $cantidad, CondicionDevolucion $condicion, Model $origen, string $clave, User $usuario, string $folio): void
     {
-        foreach ($this->partes($linea) as [$articulo, $almacen, $factor, $sufijo]) {
-            if ($almacen === null) {
-                continue;
-            }
-
-            $cantidadParte = $this->cantidadParte($cantidad, $factor);
-
-            $this->inventario->registrar(
-                $articulo, $almacen, TipoMovimientoInventario::DevolucionCliente, $cantidadParte,
-                origen: $origen, motivo: "Devolución {$folio}", claveIdempotencia: "{$clave}:entrada{$sufijo}", usuario: $usuario,
-            );
+        foreach ($this->grupos($linea) as $grupo) {
+            $entradas = $grupo['piezas'] === []
+                ? [$this->inventario->registrar(
+                    $grupo['articulo'], $grupo['almacen'], TipoMovimientoInventario::DevolucionCliente, $this->cantidadParte($cantidad, $grupo['factor']),
+                    origen: $origen, motivo: "Devolución {$folio}", claveIdempotencia: "{$clave}:entrada{$grupo['sufijo']}", usuario: $usuario,
+                )]
+                : $this->inventario->reintegrarEnOrigen(
+                    $grupo['piezas'], TipoMovimientoInventario::DevolucionCliente, $this->cantidadParte($cantidad, $grupo['factor']),
+                    "{$clave}:entrada{$grupo['sufijo']}", origen: $origen, motivo: "Devolución {$folio}", usuario: $usuario,
+                );
 
             if ($condicion === CondicionDevolucion::Merma) {
-                $this->inventario->registrar(
-                    $articulo, $almacen, TipoMovimientoInventario::Merma, $cantidadParte,
-                    origen: $origen, motivo: "Devolución no revendible {$folio}", claveIdempotencia: "{$clave}:merma{$sufijo}", usuario: $usuario,
-                );
+                foreach ($entradas as $entrada) {
+                    $this->inventario->registrar(
+                        $entrada->articulo, $entrada->almacen, TipoMovimientoInventario::Merma, Decimal::normalizar($entrada->cantidad),
+                        origen: $origen, motivo: "Devolución no revendible {$folio}", claveIdempotencia: "{$entrada->clave_idempotencia}:merma", usuario: $usuario,
+                        ubicacion: $entrada->ubicacion, lote: $entrada->lote,
+                    );
+                }
             }
         }
     }
 
     /**
-     * Salida de reposición. En un paquete se reponen sus componentes; devuelve el primer movimiento.
+     * Salida de reposición, repartida por ubicación y lote (FEFO) sobre lo no reservado. En un paquete se reponen sus
+     * componentes; devuelve el primer movimiento.
      *
      * @throws ValidationException
      */
@@ -62,57 +65,63 @@ class MovimientosInventarioPosventa
     {
         $primero = null;
 
-        foreach ($this->partes($linea) as [$articulo, $almacen, $factor, $sufijo]) {
-            if ($almacen === null) {
-                throw ValidationException::withMessages(['almacen_id' => 'No hay un almacén predeterminado activo para la reposición.']);
-            }
-
-            $movimiento = $this->inventario->registrar(
-                $articulo, $almacen, TipoMovimientoInventario::SalidaVenta, $this->cantidadParte($cantidad, $factor),
-                origen: $origen, motivo: "Reposición {$folio}", claveIdempotencia: "{$clave}:reposicion{$sufijo}", usuario: $usuario,
+        foreach ($this->grupos($linea) as $grupo) {
+            $piezas = $this->inventario->registrarSalidaRepartida(
+                $grupo['articulo'], $grupo['almacen'], TipoMovimientoInventario::SalidaVenta, $this->cantidadParte($cantidad, $grupo['factor']),
+                "{$clave}:reposicion{$grupo['sufijo']}", origen: $origen, motivo: "Reposición {$folio}", usuario: $usuario,
             );
-            $primero ??= $movimiento;
+            $primero ??= $piezas[0] ?? null;
         }
 
         return $primero;
     }
 
     /**
-     * Artículos que salieron por la línea, con su almacén, unidades por pieza vendida y sufijo de clave.
+     * Lo que salió por la línea, agrupado por artículo: un grupo por la línea normal o uno por componente de paquete
+     * (`venta:{id}:linea:{linea}:componente:{componente}`), con sus piezas por ubicación y lote (`…:p{n}`), las unidades
+     * que salieron por pieza vendida y el almacén de la salida (o el predeterminado si la línea no tuvo salida).
      *
-     * Un paquete no tiene existencias propias: se toman las salidas de sus componentes
-     * (`venta:{id}:linea:{linea}:componente:{componente}`), con la proporción con que salieron, aunque la composición
-     * del paquete haya cambiado después. Una línea normal usa el artículo de su variante (sufijo vacío, clave original).
+     * @return list<array{articulo: ArticuloInventario, almacen: Almacen, factor: string, sufijo: string, piezas: list<MovimientoInventario>}>
      *
-     * @return list<array{0: ArticuloInventario, 1: Almacen|null, 2: string, 3: string}>
+     * @throws ValidationException
      */
-    private function partes(LineaVenta $linea): array
+    private function grupos(LineaVenta $linea): array
     {
         if ($linea->variante_producto_id === null) {
             return [];
         }
 
         $prefijo = "venta:{$linea->venta_id}:linea:{$linea->id}";
-        $componentes = MovimientoInventario::query()
-            ->where('clave_idempotencia', 'like', "{$prefijo}:componente:%")
+        $salidas = MovimientoInventario::query()
+            ->where('tipo', TipoMovimientoInventario::SalidaVenta)
+            ->where(fn ($consulta) => $consulta->where('clave_idempotencia', $prefijo)
+                ->orWhere('clave_idempotencia', 'like', "{$prefijo}:p%")
+                ->orWhere('clave_idempotencia', 'like', "{$prefijo}:componente:%"))
             ->orderBy('id')
             ->get();
+        $vendida = Decimal::normalizar($linea->cantidad);
+        $grupos = [];
 
-        if ($componentes->isNotEmpty()) {
-            $vendida = Decimal::normalizar($linea->cantidad);
+        foreach ($salidas->groupBy(fn (MovimientoInventario $salida): string => (string) preg_replace('/:p\d+$/', '', (string) $salida->clave_idempotencia)) as $claveSalida => $piezas) {
+            $salido = '0';
 
-            return array_values($componentes->map(function (MovimientoInventario $salida) use ($vendida, $prefijo): array {
-                /** @var ArticuloInventario $articulo */
-                $articulo = ArticuloInventario::query()->findOrFail($salida->articulo_inventario_id);
-                $unidades = Decimal::normalizar(ltrim(Decimal::normalizar($salida->cantidad), '-'));
+            foreach ($piezas as $pieza) {
+                $salido = Decimal::sumar($salido, ltrim(Decimal::normalizar($pieza->cantidad), '-'));
+            }
 
-                return [
-                    $articulo,
-                    Almacen::query()->find($salida->almacen_id),
-                    Decimal::dividir($unidades, $vendida),
-                    ':'.substr((string) $salida->clave_idempotencia, strlen($prefijo) + 1),
-                ];
-            })->all());
+            /** @var MovimientoInventario $primera */
+            $primera = $piezas->first();
+            $grupos[] = [
+                'articulo' => ArticuloInventario::query()->findOrFail($primera->articulo_inventario_id),
+                'almacen' => Almacen::query()->findOrFail($primera->almacen_id),
+                'factor' => Decimal::dividir($salido, $vendida),
+                'sufijo' => $claveSalida === $prefijo ? '' : ':'.substr((string) $claveSalida, strlen($prefijo) + 1),
+                'piezas' => array_values($piezas->all()),
+            ];
+        }
+
+        if ($grupos !== []) {
+            return $grupos;
         }
 
         $variante = VarianteProducto::query()->withTrashed()->with('articulo')->find($linea->variante_producto_id);
@@ -121,12 +130,10 @@ class MovimientosInventarioPosventa
             return [];
         }
 
-        $salida = MovimientoInventario::query()->where('clave_idempotencia', $prefijo)->first();
-        $almacen = $salida !== null
-            ? Almacen::query()->find($salida->almacen_id)
-            : Almacen::query()->where('activo', true)->where('es_predeterminado', true)->first();
+        $almacen = Almacen::query()->where('activo', true)->where('es_predeterminado', true)->first()
+            ?? throw ValidationException::withMessages(['almacen_id' => 'No hay un almacén predeterminado activo para mover el inventario de posventa.']);
 
-        return [[$variante->articulo, $almacen, '1', '']];
+        return [['articulo' => $variante->articulo, 'almacen' => $almacen, 'factor' => '1', 'sufijo' => '', 'piezas' => []]];
     }
 
     private function cantidadParte(string $cantidad, string $factor): string
