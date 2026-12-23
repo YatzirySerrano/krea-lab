@@ -16,4 +16,7 @@ return [
         'exigir_2fa_erp' => (bool) env('KREA_EXIGIR_2FA_ERP', true),
     ],
 
+    // Fotografías versionadas que importa `krea:publicar-contenido-inicial` (manifiesto `medios.json`).
+    'medios_iniciales' => database_path('seeders/medios'),
+
 ];

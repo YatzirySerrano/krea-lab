@@ -9,6 +9,7 @@ use Illuminate\Database\Seeder;
  *
  * El primer superadministrador se crea con `php artisan krea:crear-superadministrador`.
  * Los datos de demostración, cuando existan, se cargarán solo de forma explícita en entornos locales.
+ * En `local` además se publica el contenido inicial del sitio (`ContenidoInicialSeeder`), sin sobrescribir nada editado.
  */
 class DatabaseSeeder extends Seeder
 {
@@ -26,5 +27,9 @@ class DatabaseSeeder extends Seeder
             ContenidoSeeder::class,
             PosventaSeeder::class,
         ]);
+
+        if (app()->environment('local')) {
+            $this->call(ContenidoInicialSeeder::class);
+        }
     }
 }

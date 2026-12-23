@@ -134,12 +134,16 @@ escalación de privilegios al editar usuarios, cierre de periodo con cobros por 
 | Personal                                          | 12 tablas, expediente, asistencia, ausencias, sueldos, datos cifrados                                                                                                                                                                                                                        |
 | Maquinaria y costeo (con un fork para pantallas)  | Máquinas, mantenimiento, recetas versionadas, tarifas, costo estándar                                                                                                                                                                                                                        |
 | CMS y tienda pública (con un fork para pantallas) | 7 tablas, editor por secciones, medios, catálogo público, SEO                                                                                                                                                                                                                                |
+| Contenido inicial y fotografía (agente de CMS)    | Secciones `galeria`, `personalizacion`, `envios`; pie administrable (`tienda.pie`); `krea:publicar-contenido-inicial`; 13 fotografías de procesos con licencia Unsplash/Pexels                                                                                                               |
 | Inventario y compras                              | Ubicaciones, lotes, conteos, solicitudes, cotizaciones, paquetes                                                                                                                                                                                                                             |
 
 ## Pendientes y decisiones del propietario
 
 - **Revisión visual externa** de tienda, ERP y hoja de conteo (no se han evaluado capturas en este bloque).
-- Captura del contenido real del sitio y de los textos legales aprobados (el seeder solo crea borradores «Pendiente»).
+- Textos legales aprobados, «Nuestra historia» y preguntas frecuentes (siguen en borrador). La portada, los servicios y
+  «Nosotros» ya tienen contenido inicial publicado con `krea:publicar-contenido-inicial`; contacto, envíos y formas
+  de pago se publican al volver a ejecutarlo cuando existan canal de contacto, métodos de envío o métodos de pago.
+- Fotografías propias para sustituir las de stock (Tienda en línea → Medios).
 - Credenciales sandbox de Openpay.
 - Autorizar la validación destructiva sobre `krea_lab_validacion` y la sincronización de permisos en `krea_lab`.
 

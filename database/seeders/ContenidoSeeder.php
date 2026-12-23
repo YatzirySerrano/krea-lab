@@ -18,10 +18,19 @@ use Illuminate\Database\Seeder;
  * No inventa textos comerciales, políticas, tarifas, tiempos ni datos legales. Los únicos textos de marca
  * son los proporcionados por el propietario: «KREA LAB — Hecho para ti.» y «Si lo puedes imaginar,
  * podemos darle forma». Es idempotente: no modifica páginas o líneas que ya existan.
+ *
+ * `paginas()` expone la estructura exacta que crea: `krea:publicar-contenido-inicial` la usa para reconocer las
+ * páginas que siguen intactas desde este seeder (y solo esas reemplaza).
+ *
+ * @phpstan-type SeccionSemilla array{tipo: TipoSeccion, superficie: SuperficieSeccion, efectos: array<string, bool>, datos: array<string, mixed>}
+ * @phpstan-type PaginaSemilla array{titulo: string, tipo: TipoPagina, secciones: list<SeccionSemilla>}
  */
 class ContenidoSeeder extends Seeder
 {
     public const string PENDIENTE = '**Pendiente de redacción del propietario.** Este texto es un marcador técnico: reemplázalo antes de publicar.';
+
+    /** Resumen provisional de las líneas de negocio creadas por este seeder. */
+    public const string RESUMEN_PENDIENTE = 'Pendiente de redacción del propietario.';
 
     public const string PENDIENTE_LEGAL = '**Pendiente de redacción y aprobación legal del propietario.** Este texto es un marcador técnico: no publiques esta página hasta sustituirlo por el texto aprobado.';
 
@@ -69,24 +78,8 @@ class ContenidoSeeder extends Seeder
 
     public function run(): void
     {
-        $this->inicio();
-
-        foreach (self::SERVICIOS as $slug => $titulo) {
-            $this->pagina($slug, $titulo, TipoPagina::Servicio, [$this->textoLargo($titulo, self::PENDIENTE)]);
-        }
-
-        foreach (self::INSTITUCIONALES as $slug => $titulo) {
-            $secciones = [$this->textoLargo($titulo, self::PENDIENTE)];
-
-            if ($slug === 'preguntas-frecuentes') {
-                $secciones[] = $this->seccion(TipoSeccion::Preguntas, ['titulo' => $titulo, 'categoria' => null]);
-            }
-
-            $this->pagina($slug, $titulo, TipoPagina::Institucional, $secciones);
-        }
-
-        foreach (self::LEGALES as $slug => $titulo) {
-            $this->pagina($slug, $titulo, TipoPagina::Legal, [$this->textoLargo($titulo, self::PENDIENTE_LEGAL)]);
+        foreach (self::paginas() as $slug => $pagina) {
+            $this->pagina($slug, $pagina['titulo'], $pagina['tipo'], $pagina['secciones']);
         }
 
         foreach (self::LINEAS as $slug => $linea) {
@@ -97,7 +90,7 @@ class ContenidoSeeder extends Seeder
             LineaNegocio::query()->create([
                 'titulo' => $linea['titulo'],
                 'slug' => $slug,
-                'resumen' => 'Pendiente de redacción del propietario.',
+                'resumen' => self::RESUMEN_PENDIENTE,
                 'pagina_contenido_id' => PaginaContenido::query()->where('slug', $slug)->value('id'),
                 'orden' => array_search($slug, array_keys(self::LINEAS), true) + 1,
                 'visible' => true,
@@ -107,27 +100,54 @@ class ContenidoSeeder extends Seeder
         }
     }
 
-    private function inicio(): void
+    /**
+     * Estructura de cada página que crea el seeder, por slug.
+     *
+     * @return array<string, PaginaSemilla>
+     */
+    public static function paginas(): array
     {
-        $this->pagina('inicio', 'Inicio', TipoPagina::Inicio, [
-            $this->seccion(TipoSeccion::Hero, [
-                'titular' => 'Si lo puedes imaginar, podemos darle forma',
-                'eslogan' => 'KREA LAB — Hecho para ti.',
-                'subtitulo' => null,
-                'cta_primario' => ['texto' => 'Ver catálogo', 'url' => '/catalogo'],
-            ], SuperficieSeccion::Marino, ['revelado' => true, 'escena3d' => true]),
-            $this->seccion(TipoSeccion::IndiceLineas, ['titulo' => null]),
-            $this->seccion(TipoSeccion::Proceso, ['titulo' => null]),
-            $this->seccion(TipoSeccion::Llamado, [
-                'titulo' => 'Pendiente de redacción del propietario',
-                'texto' => null,
-                'cta_primario' => ['texto' => 'Ver catálogo', 'url' => '/catalogo'],
-            ]),
-        ]);
+        $paginas = [
+            'inicio' => ['titulo' => 'Inicio', 'tipo' => TipoPagina::Inicio, 'secciones' => [
+                self::seccion(TipoSeccion::Hero, [
+                    'titular' => 'Si lo puedes imaginar, podemos darle forma',
+                    'eslogan' => 'KREA LAB — Hecho para ti.',
+                    'subtitulo' => null,
+                    'cta_primario' => ['texto' => 'Ver catálogo', 'url' => '/catalogo'],
+                ], SuperficieSeccion::Marino, ['revelado' => true, 'escena3d' => true]),
+                self::seccion(TipoSeccion::IndiceLineas, ['titulo' => null]),
+                self::seccion(TipoSeccion::Proceso, ['titulo' => null]),
+                self::seccion(TipoSeccion::Llamado, [
+                    'titulo' => 'Pendiente de redacción del propietario',
+                    'texto' => null,
+                    'cta_primario' => ['texto' => 'Ver catálogo', 'url' => '/catalogo'],
+                ]),
+            ]],
+        ];
+
+        foreach (self::SERVICIOS as $slug => $titulo) {
+            $paginas[$slug] = ['titulo' => $titulo, 'tipo' => TipoPagina::Servicio, 'secciones' => [self::textoLargo($titulo, self::PENDIENTE)]];
+        }
+
+        foreach (self::INSTITUCIONALES as $slug => $titulo) {
+            $secciones = [self::textoLargo($titulo, self::PENDIENTE)];
+
+            if ($slug === 'preguntas-frecuentes') {
+                $secciones[] = self::seccion(TipoSeccion::Preguntas, ['titulo' => $titulo, 'categoria' => null]);
+            }
+
+            $paginas[$slug] = ['titulo' => $titulo, 'tipo' => TipoPagina::Institucional, 'secciones' => $secciones];
+        }
+
+        foreach (self::LEGALES as $slug => $titulo) {
+            $paginas[$slug] = ['titulo' => $titulo, 'tipo' => TipoPagina::Legal, 'secciones' => [self::textoLargo($titulo, self::PENDIENTE_LEGAL)]];
+        }
+
+        return $paginas;
     }
 
     /**
-     * @param  list<array{tipo: TipoSeccion, superficie: SuperficieSeccion, efectos: array<string, bool>, datos: array<string, mixed>}>  $secciones
+     * @param  list<SeccionSemilla>  $secciones
      */
     private function pagina(string $slug, string $titulo, TipoPagina $tipo, array $secciones): void
     {
@@ -160,19 +180,19 @@ class ContenidoSeeder extends Seeder
     }
 
     /**
-     * @return array{tipo: TipoSeccion, superficie: SuperficieSeccion, efectos: array<string, bool>, datos: array<string, mixed>}
+     * @return SeccionSemilla
      */
-    private function textoLargo(string $titulo, string $markdown): array
+    private static function textoLargo(string $titulo, string $markdown): array
     {
-        return $this->seccion(TipoSeccion::TextoLargo, ['titulo' => $titulo, 'markdown' => $markdown], SuperficieSeccion::Blanco);
+        return self::seccion(TipoSeccion::TextoLargo, ['titulo' => $titulo, 'markdown' => $markdown], SuperficieSeccion::Blanco);
     }
 
     /**
      * @param  array<string, mixed>  $datos
      * @param  array<string, bool>  $efectos
-     * @return array{tipo: TipoSeccion, superficie: SuperficieSeccion, efectos: array<string, bool>, datos: array<string, mixed>}
+     * @return SeccionSemilla
      */
-    private function seccion(TipoSeccion $tipo, array $datos, SuperficieSeccion $superficie = SuperficieSeccion::Crema, array $efectos = ['revelado' => true]): array
+    private static function seccion(TipoSeccion $tipo, array $datos, SuperficieSeccion $superficie = SuperficieSeccion::Crema, array $efectos = ['revelado' => true]): array
     {
         return ['tipo' => $tipo, 'superficie' => $superficie, 'efectos' => $efectos, 'datos' => $datos];
     }
