@@ -11,8 +11,6 @@ use Illuminate\Notifications\Notification;
 /**
  * Aviso de que una exportación en cola está lista. El enlace es firmado, temporal y solo funciona para el mismo
  * usuario (la descarga además verifica que el archivo esté en su carpeta). No incluye datos del reporte.
- *
- * Tipo `exportacion_lista`: mientras no esté en `TiposNotificacion`, llega solo al centro de notificaciones.
  */
 class ExportacionLista extends Notification
 {

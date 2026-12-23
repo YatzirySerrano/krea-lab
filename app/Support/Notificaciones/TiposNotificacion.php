@@ -32,6 +32,12 @@ final class TiposNotificacion
                 'canales' => [self::CANAL_SISTEMA, self::CANAL_CORREO],
                 'predeterminados' => [self::CANAL_SISTEMA],
             ],
+            'exportacion_lista' => [
+                'etiqueta' => 'Exportación lista',
+                'descripcion' => 'Una exportación de reporte en cola terminó y está lista para descargar.',
+                'canales' => [self::CANAL_SISTEMA, self::CANAL_CORREO],
+                'predeterminados' => [self::CANAL_SISTEMA],
+            ],
         ];
     }
 

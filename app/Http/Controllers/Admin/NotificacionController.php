@@ -171,6 +171,12 @@ class NotificacionController extends Controller
                     : null;
         }
 
+        if ($tipo === 'exportacion_lista') {
+            return Route::has('admin.reportes.exportaciones.index') && $usuario->can('reportes.exportar')
+                ? ['href' => route('admin.reportes.exportaciones.index', [], false), 'etiqueta' => 'Ver exportaciones']
+                : null;
+        }
+
         if ($tipo !== 'inventario_bajo' || ! is_int($datos['articulo_inventario_id'] ?? null)) {
             return null;
         }

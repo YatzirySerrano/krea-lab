@@ -5,6 +5,8 @@ use App\Models\Maquina;
 use App\Models\Material;
 use App\Models\User;
 use App\Notifications\AlertaExistenciaBaja;
+use App\Notifications\ExportacionLista;
+use App\Support\Notificaciones\TiposNotificacion;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -136,4 +138,18 @@ test('preventive maintenance notifications link to the machine only for users wh
     $this->actingAs($usuario)->get(route('admin.notificaciones.index'))
         ->assertInertia(fn (Assert $pagina) => $pagina
             ->where('notificaciones.data.0.enlace.href', route('admin.maquinaria.maquinas.show', $maquina, false)));
+});
+
+test('a ready export notification links to the exports page only for users who can export', function () {
+    $conPermiso = User::factory()->conRol('administrador')->create();
+    $conPermiso->notifications()->create([
+        'id' => (string) Str::uuid(),
+        'type' => ExportacionLista::class,
+        'data' => ['tipo' => 'exportacion_lista', 'titulo' => 'Exportación lista', 'mensaje' => 'Lista.'],
+    ]);
+
+    $this->actingAs($conPermiso)->get(route('admin.notificaciones.index'))
+        ->assertInertia(fn (Assert $pagina) => $pagina->where('notificaciones.data.0.enlace.href', route('admin.reportes.exportaciones.index', [], false)));
+
+    expect(TiposNotificacion::todos())->toHaveKey('exportacion_lista');
 });

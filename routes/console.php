@@ -17,3 +17,11 @@ Schedule::command('krea:revisar-mantenimientos')
     ->timezone(Formato::zonaHoraria())
     ->withoutOverlapping()
     ->onOneServer();
+
+/*
+| Reportes: elimina las exportaciones vencidas del disco privado.
+*/
+Schedule::command('krea:depurar-exportaciones')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
