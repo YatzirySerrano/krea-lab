@@ -142,6 +142,35 @@ Migraciones `2026_12_03_004832` … `2026_12_03_004906`, en orden de dependencia
   solo lee la instantánea. Las páginas legales requieren aprobación ligada a esa huella.
 - Medios: variantes WebP públicas, original en disco privado.
 
+## Tienda en línea (`2026_12_20_*`)
+
+`configuraciones_pasarela` (llaves y contraseña del webhook cifradas), `metodos_envio`, `zonas_envio`, `tarifas_envio`,
+`envios`, `carritos`, `lineas_carrito`, `reservas_inventario`. Además: `movimientos_inventario.periodo_financiero_id`
+(validado con `AsegurarPeriodoAbierto`), `pedidos.contacto`, `terminos_aceptados_en`, `huella_terminos`.
+
+- Reservas: `ServicioInventario::reservar/confirmarReservas/extenderReservas/liberarReservas` actualizan
+  `existencias.cantidad_reservada` con bloqueo; `krea:liberar-reservas` (cada minuto) y `krea:conciliar-pagos` (cada 15 min).
+- Pago confirmado solo tras consultar el cargo (order_id, monto, moneda); `eventos_pasarela` idempotente.
+
+## Punto de venta y promociones (`2026_12_21_*`)
+
+`cajas`, `sesiones_caja` (una abierta por caja y por usuario con columnas únicas nulables), `movimientos_caja`,
+`ventas_sesion_caja`, `pagos_sesion_caja`, `promociones`, `reglas_promocion`, `cupones`, `usos_cupon`,
+`aplicaciones_promocion`. Faltante de caja = gasto operativo; sobrante = cobro neutral; entradas y salidas de efectivo
+como transferencias internas.
+
+## Producción (`2026_12_22_*`)
+
+`ordenes_produccion`, `eventos_orden_produccion`, `consumos_orden_produccion`, `tiempos_orden_produccion`; además
+`maquinas.empleado_id` y `mantenimientos_maquina.documento_saldo_id`. La recepción de compra genera su CxP en la misma
+transacción. Capitalizable: materiales, insumos y empaque; depreciación por horas de uso. Ver `docs/PRODUCTION.md` §11.
+
+## Posventa y cotizaciones (`2026_12_23_*`)
+
+`politicas_posventa`, `politicas_garantia_producto`, `devoluciones`, `lineas_devolucion`, `garantias` (una por línea
+de venta, fijada al reconocer la venta), `reclamaciones_garantia`, `cotizaciones` (versionadas; enlace firmado),
+`lineas_cotizacion`, `evidencias_posventa` (disco privado), `eventos_posventa`.
+
 ## Convenciones de esquema para los siguientes módulos
 
 - PK `id` BIGINT; FK `<entidad>_id` con `constrained()`; regla de borrado explícita (`restrictOnDelete` por
