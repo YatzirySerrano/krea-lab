@@ -18,13 +18,13 @@ use Illuminate\Validation\ValidationException;
  * Los campos de precio y costo solo llegan en `$datos` cuando el usuario tiene permiso para modificarlos;
  * el historial de precios lo registra el propio modelo.
  *
- * @phpstan-type DatosVariante array{nombre?: string|null, sku?: string|null, precio_centavos?: int, precio_comparacion_centavos?: int|null, costo_estimado_centavos?: int|null, peso_gramos?: string|null, largo_mm?: string|null, ancho_mm?: string|null, alto_mm?: string|null, activo?: bool, orden?: int, es_predeterminada?: bool, controla_inventario?: bool, valores?: list<int>}
+ * @phpstan-type DatosVariante array{nombre?: string|null, sku?: string|null, codigo_barras?: string|null, precio_centavos?: int, precio_comparacion_centavos?: int|null, costo_estimado_centavos?: int|null, peso_gramos?: string|null, largo_mm?: string|null, ancho_mm?: string|null, alto_mm?: string|null, activo?: bool, orden?: int, es_predeterminada?: bool, controla_inventario?: bool, valores?: list<int>}
  */
 class GestionarVariantes
 {
     public const int MAXIMO_COMBINACIONES = 200;
 
-    private const array CAMPOS_DIRECTOS = ['nombre', 'precio_centavos', 'precio_comparacion_centavos', 'costo_estimado_centavos', 'peso_gramos', 'largo_mm', 'ancho_mm', 'alto_mm', 'activo', 'orden'];
+    private const array CAMPOS_DIRECTOS = ['nombre', 'codigo_barras', 'precio_centavos', 'precio_comparacion_centavos', 'costo_estimado_centavos', 'peso_gramos', 'largo_mm', 'ancho_mm', 'alto_mm', 'activo', 'orden'];
 
     public function __construct(private readonly GenerarIdentificadores $identificadores) {}
 

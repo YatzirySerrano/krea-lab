@@ -61,9 +61,13 @@ class CheckoutController extends Controller
         return Inertia::render('tienda/checkout/Show', [
             'resumen' => [
                 'lineas' => $resumen['lineas'],
+                'subtotalCentavos' => $resumen['subtotalCentavos'],
+                'descuentoCentavos' => $resumen['descuentoCentavos'],
                 'totalCentavos' => $resumen['totalCentavos'],
                 'impuestoCentavos' => $resumen['impuestoCentavos'],
                 'cantidad' => $resumen['cantidad'],
+                'promociones' => $resumen['promociones'],
+                'cupon' => $resumen['cupon'],
             ],
             'contacto' => ['nombre' => $usuario->name, 'correo' => $usuario->email, 'telefono' => $cliente?->telefono],
             'direcciones' => array_values($direcciones->map(fn (DireccionCliente $direccion): array => $this->direccion($direccion))->all()),

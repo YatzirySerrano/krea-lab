@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { Head, Link, router, setLayoutProps } from '@inertiajs/vue3';
+import { Head, Link, router, setLayoutProps, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
 import ImagenMedio from '@/components/tienda/ImagenMedio.vue';
+import {
+    destroy as quitarCuponRuta,
+    store as aplicarCuponRuta,
+} from '@/routes/tienda/carrito/cupon';
 import { destroy, update } from '@/routes/tienda/carrito/lineas';
 import { login } from '@/routes';
 import type { ResumenCarritoPublico } from '@/types/tiendaEnLinea';
 
 /**
- * Carrito. Precios, totales y existencias vienen del servidor; al cambiar una cantidad se recalcula allá.
+ * Carrito. Precios, totales, existencias y promociones vienen del servidor; al cambiar una cantidad o el cupón se
+ * recalcula allá (el descuento nunca se calcula en el navegador).
  */
 defineProps<{
     carrito: ResumenCarritoPublico & { puedeComprar: boolean };
@@ -20,6 +25,18 @@ defineProps<{
 setLayoutProps({ compra: true });
 
 const procesando = ref<number | null>(null);
+const formCupon = useForm({ codigo: '' });
+
+function aplicarCupon(): void {
+    formCupon.post(aplicarCuponRuta().url, {
+        preserveScroll: true,
+        onSuccess: () => formCupon.reset(),
+    });
+}
+
+function quitarCupon(): void {
+    router.delete(quitarCuponRuta().url, { preserveScroll: true });
+}
 
 function cambiarCantidad(id: number, cantidad: number): void {
     if (!Number.isInteger(cantidad) || cantidad < 1) {
@@ -122,12 +139,24 @@ function quitar(id: number): void {
                                     </li>
                                 </ul>
                             </div>
-                            <p
+                            <div
                                 v-if="linea.totalCentavos !== null"
-                                class="font-medium tabular-nums"
+                                class="text-right"
                             >
-                                {{ formatearCentavos(linea.totalCentavos) }}
-                            </p>
+                                <p class="font-medium tabular-nums">
+                                    {{ formatearCentavos(linea.totalCentavos) }}
+                                </p>
+                                <p
+                                    v-if="linea.descuentoCentavos > 0"
+                                    class="text-sm text-muted-foreground tabular-nums"
+                                >
+                                    Descuento −{{
+                                        formatearCentavos(
+                                            linea.descuentoCentavos,
+                                        )
+                                    }}
+                                </p>
+                            </div>
                         </div>
                         <p
                             v-if="linea.error"
@@ -195,6 +224,32 @@ function quitar(id: number): void {
                             Productos ({{ carrito.cantidad }})
                         </dt>
                         <dd class="tabular-nums">
+                            {{ formatearCentavos(carrito.subtotalCentavos) }}
+                        </dd>
+                    </div>
+                    <div
+                        v-for="promocion in carrito.promociones"
+                        :key="promocion.nombre"
+                        class="flex justify-between gap-3"
+                    >
+                        <dt class="text-muted-foreground">
+                            {{ promocion.nombre }}
+                            <span v-if="promocion.codigoCupon">
+                                · {{ promocion.codigoCupon }}</span
+                            >
+                        </dt>
+                        <dd class="tabular-nums">
+                            −{{
+                                formatearCentavos(promocion.descuentoCentavos)
+                            }}
+                        </dd>
+                    </div>
+                    <div
+                        v-if="carrito.descuentoCentavos > 0"
+                        class="flex justify-between border-t pt-2 font-medium"
+                    >
+                        <dt>Total de productos</dt>
+                        <dd class="tabular-nums">
                             {{ formatearCentavos(carrito.totalCentavos) }}
                         </dd>
                     </div>
@@ -208,6 +263,76 @@ function quitar(id: number): void {
                         </dd>
                     </div>
                 </dl>
+                <div class="flex flex-col gap-2 border-t pt-4 text-sm">
+                    <template v-if="carrito.cupon">
+                        <div class="flex items-center justify-between gap-3">
+                            <span>
+                                Cupón
+                                <span class="font-mono">{{
+                                    carrito.cupon.codigo
+                                }}</span>
+                            </span>
+                            <button
+                                type="button"
+                                class="underline underline-offset-4 hover:text-destructive"
+                                @click="quitarCupon"
+                            >
+                                Quitar
+                            </button>
+                        </div>
+                        <p
+                            v-if="
+                                !carrito.cupon.aplicado && carrito.cupon.mensaje
+                            "
+                            class="text-xs text-destructive"
+                            role="alert"
+                        >
+                            {{ carrito.cupon.mensaje }}
+                        </p>
+                    </template>
+                    <form
+                        v-else
+                        class="flex flex-col gap-1.5"
+                        @submit.prevent="aplicarCupon"
+                    >
+                        <label for="codigo-cupon" class="text-muted-foreground"
+                            >¿Tienes un cupón?</label
+                        >
+                        <div class="flex gap-2">
+                            <input
+                                id="codigo-cupon"
+                                v-model="formCupon.codigo"
+                                type="text"
+                                maxlength="40"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                class="h-10 min-w-0 flex-1 rounded-md border bg-background px-3 uppercase"
+                                :aria-invalid="
+                                    formCupon.errors.codigo ? 'true' : undefined
+                                "
+                                aria-describedby="error-cupon"
+                            />
+                            <button
+                                type="submit"
+                                class="h-10 rounded-md border px-4 font-medium hover:bg-muted disabled:opacity-60"
+                                :disabled="
+                                    formCupon.processing ||
+                                    formCupon.codigo.trim() === ''
+                                "
+                            >
+                                Aplicar
+                            </button>
+                        </div>
+                        <p
+                            v-if="formCupon.errors.codigo"
+                            id="error-cupon"
+                            class="text-xs text-destructive"
+                            role="alert"
+                        >
+                            {{ formCupon.errors.codigo }}
+                        </p>
+                    </form>
+                </div>
                 <p class="text-xs text-muted-foreground">
                     El envío se calcula en el siguiente paso.
                 </p>

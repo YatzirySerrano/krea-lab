@@ -141,6 +141,7 @@ const erroresGenerales = computed(() =>
     (
         [
             'carrito',
+            'cupon',
             'existencias',
             'metodo_envio_id',
             'direccion_id',
@@ -504,7 +505,24 @@ const campos = [
                     <div class="flex justify-between">
                         <dt class="text-muted-foreground">Productos</dt>
                         <dd class="tabular-nums">
-                            {{ formatearCentavos(resumen.totalCentavos) }}
+                            {{ formatearCentavos(resumen.subtotalCentavos) }}
+                        </dd>
+                    </div>
+                    <div
+                        v-for="promocion in resumen.promociones"
+                        :key="promocion.nombre"
+                        class="flex justify-between gap-3"
+                    >
+                        <dt class="text-muted-foreground">
+                            {{ promocion.nombre }}
+                            <span v-if="promocion.codigoCupon">
+                                · {{ promocion.codigoCupon }}</span
+                            >
+                        </dt>
+                        <dd class="tabular-nums">
+                            −{{
+                                formatearCentavos(promocion.descuentoCentavos)
+                            }}
                         </dd>
                     </div>
                     <div class="flex justify-between">
@@ -585,6 +603,22 @@ const campos = [
                     role="alert"
                 >
                     Los pagos en línea no están disponibles por ahora.
+                </p>
+                <p
+                    v-if="resumen.cupon && !resumen.cupon.aplicado"
+                    class="text-sm text-destructive"
+                    role="alert"
+                >
+                    El cupón {{ resumen.cupon.codigo }} no se aplica{{
+                        resumen.cupon.mensaje
+                            ? `: ${resumen.cupon.mensaje}`
+                            : '.'
+                    }}
+                    <Link
+                        :href="carritoUrl"
+                        class="underline underline-offset-4"
+                        >Revísalo en tu carrito</Link
+                    >.
                 </p>
                 <button
                     type="submit"

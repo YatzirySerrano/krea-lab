@@ -173,6 +173,7 @@ const varianteEditada = ref<Variante | null>(null);
 
 const formularioVariante = useForm({
     sku: '',
+    codigo_barras: '',
     nombre: '',
     precio: '',
     precio_comparacion: '',
@@ -192,6 +193,7 @@ function abrirVariante(variante: Variante | null): void {
     varianteEditada.value = variante;
     formularioVariante.clearErrors();
     formularioVariante.sku = variante?.sku ?? '';
+    formularioVariante.codigo_barras = variante?.codigo_barras ?? '';
     formularioVariante.nombre = variante?.nombre ?? '';
     formularioVariante.precio = variante?.precio ?? '';
     formularioVariante.precio_comparacion = variante?.precio_comparacion ?? '';
@@ -316,6 +318,11 @@ const errorControlInventario = computed(
             >
                 <template #celda-sku="{ fila }">
                     <span class="font-mono text-xs">{{ fila.sku }}</span>
+                    <span
+                        v-if="fila.codigo_barras"
+                        class="block font-mono text-2xs text-muted-foreground"
+                        >{{ fila.codigo_barras }}</span
+                    >
                     <span
                         v-if="fila.es_predeterminada"
                         class="block text-2xs text-muted-foreground"
@@ -635,6 +642,24 @@ const errorControlInventario = computed(
                             :aria-invalid="invalido || undefined"
                             :aria-describedby="describedBy"
                             class="h-8 font-mono uppercase md:text-compacto"
+                        />
+                    </CampoFormulario>
+                    <CampoFormulario
+                        v-slot="{ id, invalido, describedBy }"
+                        etiqueta="Código de barras"
+                        :error="formularioVariante.errors.codigo_barras"
+                        ayuda="EAN-13, UPC-A, EAN-8 o GTIN-14; se valida el dígito verificador."
+                        opcional
+                    >
+                        <Input
+                            :id="id"
+                            v-model="formularioVariante.codigo_barras"
+                            inputmode="numeric"
+                            maxlength="20"
+                            autocomplete="off"
+                            :aria-invalid="invalido || undefined"
+                            :aria-describedby="describedBy"
+                            class="h-8 font-mono md:text-compacto"
                         />
                     </CampoFormulario>
                     <CampoFormulario

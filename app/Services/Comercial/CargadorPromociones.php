@@ -2,9 +2,12 @@
 
 namespace App\Services\Comercial;
 
+use App\Enums\AlcancePromocion;
 use App\Enums\CanalPedido;
 use App\Enums\EstadoUsoPromocion;
+use App\Enums\TipoObjetivoPromocion;
 use App\Models\AplicacionPromocion;
+use App\Models\CategoriaProducto;
 use App\Models\Cliente;
 use App\Models\Cupon;
 use App\Models\Promocion;
@@ -15,11 +18,15 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Carga las promociones candidatas de un canal como `PromocionEvaluable` para `MotorPromociones`: las automáticas
  * activas y vigentes y las de los cupones capturados. Calcula los usos restantes (total y por cliente) contando
- * usos no revertidos: los de la promoción por ventas distintas en `aplicaciones_promocion` y los del cupón en
- * `usos_cupon`; el restante efectivo es el menor de ambos.
+ * usos no revertidos (`reservado` o `aplicado`): los de la promoción por documento distinto (venta de mostrador o
+ * pedido en línea) en `aplicaciones_promocion` y los del cupón en `usos_cupon`; el restante efectivo es el menor.
+ *
+ * Una promoción por categorías alcanza también a sus subcategorías (todas las descendientes).
  *
  * Con `bloquear = true` (dentro de la transacción de la venta) bloquea las filas de promoción y cupón antes de
- * contar, para que dos ventas simultáneas no excedan un límite.
+ * contar, para que dos ventas simultáneas no excedan un límite. El conteo de usos también es una lectura con
+ * bloqueo: en REPEATABLE READ una lectura normal usaría la instantánea tomada antes de esperar el bloqueo y no
+ * vería el uso que la otra transacción acaba de confirmar.
  */
 class CargadorPromociones
 {
@@ -59,7 +66,7 @@ class CargadorPromociones
         $evaluables = [];
 
         foreach ($automaticas as $promocion) {
-            $evaluables[$promocion->id] = $this->evaluable($promocion, null, $cliente);
+            $evaluables[$promocion->id] = $this->evaluable($promocion, null, $cliente, $bloquear);
         }
 
         foreach ($cupones as $cupon) {
@@ -67,31 +74,31 @@ class CargadorPromociones
                 continue;
             }
 
-            $evaluables[$cupon->promocion_id] = $this->evaluable($cupon->promocion, $cupon, $cliente);
+            $evaluables[$cupon->promocion_id] = $this->evaluable($cupon->promocion, $cupon, $cliente, $bloquear);
         }
 
         return ['promociones' => array_values($evaluables), 'codigos_invalidos' => $invalidos];
     }
 
-    public function evaluable(Promocion $promocion, ?Cupon $cupon, ?Cliente $cliente): PromocionEvaluable
+    public function evaluable(Promocion $promocion, ?Cupon $cupon, ?Cliente $cliente, bool $bloquear = false): PromocionEvaluable
     {
         $restantes = [];
         $restantesCliente = [];
 
         if ($promocion->limite_usos_total !== null) {
-            $restantes[] = $promocion->limite_usos_total - $this->usosPromocion($promocion);
+            $restantes[] = $promocion->limite_usos_total - $this->usosPromocion($promocion, null, $bloquear);
         }
 
         if ($promocion->limite_usos_por_cliente !== null && $cliente !== null) {
-            $restantesCliente[] = $promocion->limite_usos_por_cliente - $this->usosPromocion($promocion, $cliente);
+            $restantesCliente[] = $promocion->limite_usos_por_cliente - $this->usosPromocion($promocion, $cliente, $bloquear);
         }
 
         if ($cupon?->limite_usos !== null) {
-            $restantes[] = $cupon->limite_usos - $this->usosCupon($cupon);
+            $restantes[] = $cupon->limite_usos - $this->usosCupon($cupon, null, $bloquear);
         }
 
         if ($cupon?->limite_usos_por_cliente !== null && $cliente !== null) {
-            $restantesCliente[] = $cupon->limite_usos_por_cliente - $this->usosCupon($cupon, $cliente);
+            $restantesCliente[] = $cupon->limite_usos_por_cliente - $this->usosCupon($cupon, $cliente, $bloquear);
         }
 
         $tipoObjetivo = $promocion->alcance->tipoObjetivo();
@@ -105,8 +112,7 @@ class CargadorPromociones
             canales: $promocion->canales(),
             porcentaje: $promocion->porcentaje,
             montoCentavos: $promocion->monto_centavos,
-            objetivoIds: $tipoObjetivo === null ? [] : array_values($promocion->reglas()->where('tipo_objetivo', $tipoObjetivo)->orderBy('objetivo_id')
-                ->pluck('objetivo_id')->map(fn (mixed $id): int => (int) $id)->all()),
+            objetivoIds: $this->objetivos($promocion, $tipoObjetivo),
             minimoCompraCentavos: $promocion->minimo_compra_centavos,
             terminaEn: $promocion->termina_en !== null ? CarbonImmutable::instance($promocion->termina_en) : null,
             acumulable: $promocion->acumulable,
@@ -120,22 +126,78 @@ class CargadorPromociones
         );
     }
 
-    private function usosPromocion(Promocion $promocion, ?Cliente $cliente = null): int
+    /**
+     * @return list<int>
+     */
+    private function objetivos(Promocion $promocion, ?TipoObjetivoPromocion $tipoObjetivo): array
     {
-        return AplicacionPromocion::query()
-            ->where('promocion_id', $promocion->id)
-            ->where('estado', EstadoUsoPromocion::Aplicado)
-            ->when($cliente, fn (Builder $q, Cliente $c) => $q->where('cliente_id', $c->id))
-            ->distinct()
-            ->count('venta_id');
+        if ($tipoObjetivo === null) {
+            return [];
+        }
+
+        $ids = array_values($promocion->reglas()->where('tipo_objetivo', $tipoObjetivo)->orderBy('objetivo_id')
+            ->pluck('objetivo_id')->map(fn (mixed $id): int => (int) $id)->all());
+
+        return $promocion->alcance === AlcancePromocion::Categorias ? $this->conDescendientes($ids) : $ids;
     }
 
-    private function usosCupon(Cupon $cupon, ?Cliente $cliente = null): int
+    /**
+     * Categorías indicadas más todas sus descendientes (recorrido en anchura; tolera ciclos).
+     *
+     * @param  list<int>  $ids
+     * @return list<int>
+     */
+    private function conDescendientes(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $porPadre = [];
+
+        foreach (CategoriaProducto::query()->whereNotNull('categoria_padre_id')->get(['id', 'categoria_padre_id']) as $categoria) {
+            $porPadre[(int) $categoria->categoria_padre_id][] = $categoria->id;
+        }
+
+        $vistos = array_fill_keys($ids, true);
+        $pendientes = $ids;
+
+        while ($pendientes !== []) {
+            $actual = array_shift($pendientes);
+
+            foreach ($porPadre[$actual] ?? [] as $hija) {
+                if (! isset($vistos[$hija])) {
+                    $vistos[$hija] = true;
+                    $pendientes[] = $hija;
+                }
+            }
+        }
+
+        $resultado = array_keys($vistos);
+        sort($resultado);
+
+        return $resultado;
+    }
+
+    private function usosPromocion(Promocion $promocion, ?Cliente $cliente = null, bool $bloquear = false): int
+    {
+        $base = fn (): Builder => AplicacionPromocion::query()
+            ->where('promocion_id', $promocion->id)
+            ->whereIn('estado', EstadoUsoPromocion::cuentanParaLimite())
+            ->when($cliente, fn (Builder $q, Cliente $c) => $q->where('cliente_id', $c->id))
+            ->when($bloquear, fn (Builder $q) => $q->sharedLock());
+
+        return $base()->whereNotNull('venta_id')->distinct()->count('venta_id')
+            + $base()->whereNotNull('pedido_id')->distinct()->count('pedido_id');
+    }
+
+    private function usosCupon(Cupon $cupon, ?Cliente $cliente = null, bool $bloquear = false): int
     {
         return UsoCupon::query()
             ->where('cupon_id', $cupon->id)
-            ->where('estado', EstadoUsoPromocion::Aplicado)
+            ->whereIn('estado', EstadoUsoPromocion::cuentanParaLimite())
             ->when($cliente, fn (Builder $q, Cliente $c) => $q->where('cliente_id', $c->id))
+            ->when($bloquear, fn (Builder $q) => $q->sharedLock())
             ->count();
     }
 }

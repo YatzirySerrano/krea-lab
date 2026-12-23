@@ -33,6 +33,8 @@ use Illuminate\Validation\ValidationException;
  * - Un cargo con tarjeta aprobado no se da por pagado con la respuesta de creación: se confirma con
  *   `ConfirmarIntentoPago` (consulta el cargo). 3D Secure devuelve la URL de autenticación del banco.
  * - Una referencia de tienda/SPEI vigente impide crear otra (evita cobros dobles); se vuelve a mostrar.
+ * - Revalida las promociones del pedido (vigencia y, si su reserva venció, límites con bloqueo) antes de crear el
+ *   cargo: nunca se cobra un descuento que ya no se puede respetar.
  */
 class IniciarPagoPedido
 {
@@ -43,6 +45,7 @@ class IniciarPagoPedido
         private readonly PasarelaPagos $pasarela,
         private readonly ReservarExistenciasPedido $reservas,
         private readonly ConfirmarIntentoPago $confirmar,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     /**
@@ -68,6 +71,7 @@ class IniciarPagoPedido
 
         $intento = DB::transaction(function () use ($pedido, $metodo, $ipCliente, $esReferencia, $venceEn): IntentoPago {
             $pedido = Pedido::query()->whereKey($pedido->id)->lockForUpdate()->firstOrFail();
+            $this->promociones->revalidar($pedido);
             $this->reservas->ejecutar($pedido, $venceEn);
             $uuid = (string) Str::uuid();
 

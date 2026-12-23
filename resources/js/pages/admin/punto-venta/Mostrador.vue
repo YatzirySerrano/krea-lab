@@ -36,7 +36,7 @@ import type {
 } from '@/types/puntoVenta';
 
 /**
- * Venta de mostrador: teclado y lector de código (SKU exacto + Enter). F2 busca, F9 cobra, Esc limpia la búsqueda.
+ * Venta de mostrador: teclado y lector de código (SKU o código de barras exacto + Enter). F2 busca, F9 cobra, Esc limpia la búsqueda.
  * Los importes mostrados vienen de la cotización del servidor; al cobrar el servidor recalcula todo.
  */
 const props = defineProps<{
@@ -141,7 +141,7 @@ function agregar(variante: VarianteMostrador): void {
 }
 
 /**
- * Enter: un SKU exacto (lector) se agrega de inmediato; si no, la opción resaltada de la lista.
+ * Enter: un SKU o código de barras exacto (lector) se agrega de inmediato; si no, la opción resaltada de la lista.
  */
 async function alPresionarEnter(): Promise<void> {
     const texto = busqueda.value.trim();
@@ -415,7 +415,7 @@ useEventListener(window, 'keydown', (evento: KeyboardEvent) => {
             <section class="flex min-w-0 flex-col gap-3">
                 <div class="relative">
                     <label for="busqueda-mostrador" class="sr-only"
-                        >Buscar por SKU o nombre</label
+                        >Buscar por SKU, código de barras o nombre</label
                     >
                     <ScanBarcode
                         class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -427,7 +427,7 @@ useEventListener(window, 'keydown', (evento: KeyboardEvent) => {
                         v-model="busqueda"
                         autofocus
                         autocomplete="off"
-                        placeholder="Escanea o escribe SKU / nombre (F2)"
+                        placeholder="Escanea o escribe SKU, código de barras o nombre (F2)"
                         :class="[claseInput, 'h-10 pl-8 font-mono']"
                         role="combobox"
                         aria-controls="resultados-mostrador"

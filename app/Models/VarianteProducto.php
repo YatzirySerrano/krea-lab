@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
  * @property int $producto_id
  * @property int|null $articulo_inventario_id
  * @property string $sku
+ * @property string|null $codigo_barras
  * @property string|null $nombre
  * @property int $precio_centavos
  * @property int|null $precio_comparacion_centavos
@@ -80,7 +81,7 @@ class VarianteProducto extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['producto_id', 'articulo_inventario_id', 'sku', 'nombre', 'precio_centavos', 'precio_comparacion_centavos', 'costo_estimado_centavos', 'peso_gramos', 'largo_mm', 'ancho_mm', 'alto_mm', 'es_predeterminada', 'activo', 'orden'];
+    protected $fillable = ['producto_id', 'articulo_inventario_id', 'sku', 'codigo_barras', 'nombre', 'precio_centavos', 'precio_comparacion_centavos', 'costo_estimado_centavos', 'peso_gramos', 'largo_mm', 'ancho_mm', 'alto_mm', 'es_predeterminada', 'activo', 'orden'];
 
     /**
      * @return array<string, string>

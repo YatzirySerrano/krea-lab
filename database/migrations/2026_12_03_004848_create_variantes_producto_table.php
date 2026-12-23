@@ -9,6 +9,7 @@ return new class extends Migration
     /**
      * Variantes vendibles. Precio en centavos (incluye o no impuestos según el producto).
      * `articulo_inventario_id` es nulo cuando la variante no controla existencias (bajo pedido, servicios).
+     * `codigo_barras`: GTIN opcional (EAN-8, UPC-A, EAN-13 o GTIN-14) con dígito verificador válido, único.
      */
     public function up(): void
     {
@@ -17,6 +18,7 @@ return new class extends Migration
             $table->foreignId('producto_id')->constrained('productos')->restrictOnDelete();
             $table->foreignId('articulo_inventario_id')->nullable()->unique()->constrained('articulos_inventario')->restrictOnDelete();
             $table->string('sku', 60)->unique();
+            $table->string('codigo_barras', 14)->nullable()->unique();
             $table->string('nombre', 160)->nullable();
             $table->unsignedBigInteger('precio_centavos');
             $table->unsignedBigInteger('precio_comparacion_centavos')->nullable();

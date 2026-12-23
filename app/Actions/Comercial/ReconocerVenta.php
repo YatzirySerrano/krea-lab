@@ -15,6 +15,7 @@ use App\Enums\TipoPago;
 use App\Models\Almacen;
 use App\Models\CategoriaFinanciera;
 use App\Models\Cliente;
+use App\Models\ComponentePaquete;
 use App\Models\DocumentoSaldo;
 use App\Models\LineaVenta;
 use App\Models\Pago;
@@ -25,6 +26,7 @@ use App\Models\Venta;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Folios\GeneradorFolios;
 use App\Services\Inventario\ServicioInventario;
+use App\Support\Decimal;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +34,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Reconocimiento del ingreso (FINANCIAL_RULES §3): crea la venta con lo entregado, su documento por cobrar, la
  * salida de inventario `salida_venta` de cada línea con control de inventario (costo de ventas, idempotente por
- * `venta:{id}:linea:{linea_id}`) y aplica los anticipos del pedido en orden de `fecha_pago`. Todo en una
+ * `venta:{id}:linea:{linea_id}`; los paquetes descargan sus componentes) y aplica los anticipos del pedido en orden de `fecha_pago`. Todo en una
  * transacción. Idempotente por `clave_idempotencia` de la venta: reintentar devuelve la venta existente.
  *
  * Uso interno de `EntregarPedido`, `RegistrarVentaContado` y del cargo por cancelación.
@@ -137,15 +139,48 @@ class ReconocerVenta
         });
     }
 
+    /**
+     * Salida `salida_venta` de la línea. Un paquete no tiene existencias propias: descarga cada componente con
+     * inventario (cantidad × unidades por paquete, clave `venta:{id}:linea:{linea}:componente:{componente}`), de modo
+     * que el costo de ventas de la línea es la suma de sus componentes y se consumen las reservas del pedido por
+     * componente (las reservó `DisponibilidadCompra::requerimientos`).
+     */
     private function descargarInventario(Venta $venta, LineaVenta $linea, ?Almacen $almacen, User $usuario): void
     {
         if ($linea->variante_producto_id === null) {
             return;
         }
 
-        $variante = VarianteProducto::query()->withTrashed()->with('articulo')->find($linea->variante_producto_id);
+        $variante = VarianteProducto::query()->withTrashed()->with(['articulo', 'producto' => fn ($q) => $q->withTrashed()])->find($linea->variante_producto_id);
 
-        if ($variante?->articulo === null) {
+        if ($variante === null) {
+            return;
+        }
+
+        $salidas = [];
+
+        if ($variante->producto->tipo->esPaquete()) {
+            $componentes = ComponentePaquete::query()
+                ->where('producto_id', $variante->producto_id)
+                ->with(['variante' => fn ($q) => $q->withTrashed()->with('articulo')])
+                ->orderBy('orden')
+                ->orderBy('id')
+                ->get();
+
+            foreach ($componentes as $componente) {
+                if ($componente->variante?->articulo !== null) {
+                    $salidas[] = [
+                        $componente->variante->articulo,
+                        Decimal::multiplicar(Decimal::normalizar($linea->cantidad), Decimal::normalizar($componente->cantidad), Decimal::ESCALA_CANTIDAD),
+                        "venta:{$venta->id}:linea:{$linea->id}:componente:{$componente->id}",
+                    ];
+                }
+            }
+        } elseif ($variante->articulo !== null) {
+            $salidas[] = [$variante->articulo, $linea->cantidad, "venta:{$venta->id}:linea:{$linea->id}"];
+        }
+
+        if ($salidas === []) {
             return;
         }
 
@@ -155,13 +190,15 @@ class ReconocerVenta
             throw ValidationException::withMessages(['almacen_id' => 'No hay un almacén predeterminado activo para descargar el inventario de la venta.']);
         }
 
-        $this->inventario->registrar(
-            $variante->articulo, $almacen, TipoMovimientoInventario::SalidaVenta, $linea->cantidad,
-            origen: $venta,
-            motivo: "Venta {$venta->folio}",
-            claveIdempotencia: "venta:{$venta->id}:linea:{$linea->id}",
-            usuario: $usuario,
-        );
+        foreach ($salidas as [$articulo, $cantidad, $clave]) {
+            $this->inventario->registrar(
+                $articulo, $almacen, TipoMovimientoInventario::SalidaVenta, $cantidad,
+                origen: $venta,
+                motivo: "Venta {$venta->folio}",
+                claveIdempotencia: $clave,
+                usuario: $usuario,
+            );
+        }
     }
 
     /**

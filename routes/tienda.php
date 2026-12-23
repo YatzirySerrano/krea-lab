@@ -61,6 +61,8 @@ Route::middleware([CompartirDatosTienda::class, CompartirCarrito::class])->group
         Route::post('carrito/lineas', [CarritoController::class, 'store'])->middleware('throttle:60,1')->name('carrito.lineas.store');
         Route::patch('carrito/lineas/{linea}', [CarritoController::class, 'update'])->whereNumber('linea')->name('carrito.lineas.update');
         Route::delete('carrito/lineas/{linea}', [CarritoController::class, 'destroy'])->whereNumber('linea')->name('carrito.lineas.destroy');
+        Route::post('carrito/cupon', [CarritoController::class, 'aplicarCupon'])->middleware('throttle:10,1')->name('carrito.cupon.store');
+        Route::delete('carrito/cupon', [CarritoController::class, 'quitarCupon'])->name('carrito.cupon.destroy');
 
         Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('checkout', [CheckoutController::class, 'show'])->name('checkout.show');

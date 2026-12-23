@@ -22,6 +22,7 @@ use App\Models\SesionCaja;
 use App\Models\User;
 use App\Models\VarianteProducto;
 use App\Models\VentaSesionCaja;
+use App\Rules\CodigoBarras;
 use App\Services\Configuracion\ServicioConfiguracion;
 use App\Services\Inventario\ServicioInventario;
 use App\Support\Decimal;
@@ -85,26 +86,34 @@ class MostradorController extends Controller
         $buscar = trim((string) ($request->validate(['buscar' => ['nullable', 'string', 'max:100']])['buscar'] ?? ''));
         $sesion->loadMissing('caja.almacen');
 
+        $codigoBarras = CodigoBarras::normalizar($buscar);
+        $esExacta = fn (VarianteProducto $v): bool => mb_strtoupper($v->sku) === mb_strtoupper($buscar)
+            || ($v->codigo_barras !== null && $codigoBarras !== '' && $v->codigo_barras === $codigoBarras);
+
         $variantes = VarianteProducto::query()
             ->with(['producto:id,nombre,estado,precio_incluye_impuestos', 'articulo'])
             ->where('activo', true)
             ->whereHas('producto', fn (Builder $q) => $q->where('estado', '!=', EstadoProducto::Archivado))
             ->when($buscar !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->where('sku', $buscar)
+                ->orWhere('codigo_barras', $codigoBarras)
                 ->orWhere('sku', 'like', "%{$buscar}%")
                 ->orWhere('nombre', 'like', "%{$buscar}%")
-                ->orWhereHas('producto', fn (Builder $q) => $q->where('nombre', 'like', "%{$buscar}%"))))
+                ->orWhereHas('producto', fn (Builder $q) => $q->where('nombre', 'like', "%{$buscar}%")))
+                // Las coincidencias exactas (lector de código) van primero aunque haya más de 20 resultados.
+                ->orderByRaw('CASE WHEN sku = ? OR codigo_barras = ? THEN 0 ELSE 1 END', [$buscar, $codigoBarras]))
             ->orderBy('sku')
             ->limit(20)
             ->get()
-            ->sortBy(fn (VarianteProducto $v): int => mb_strtoupper($v->sku) === mb_strtoupper($buscar) ? 0 : 1)
+            ->sortBy(fn (VarianteProducto $v): int => $esExacta($v) ? 0 : 1)
             ->values()
             ->map(fn (VarianteProducto $v): array => [
                 'id' => $v->id,
                 'nombre' => trim(($v->producto->nombre ?? '').($v->nombre ? " · {$v->nombre}" : '')),
-                'detalle' => $v->sku,
+                'detalle' => $v->codigo_barras !== null ? "{$v->sku} · {$v->codigo_barras}" : $v->sku,
                 'sku' => $v->sku,
-                'exacta' => mb_strtoupper($v->sku) === mb_strtoupper($buscar),
+                'codigo_barras' => $v->codigo_barras,
+                'exacta' => $esExacta($v),
                 'precio_centavos' => $v->precio_centavos,
                 'existencia' => $v->articulo !== null ? Decimal::normalizar($inventario->existenciaEnAlmacen($v->articulo, $sesion->caja->almacen)) : null,
             ]);

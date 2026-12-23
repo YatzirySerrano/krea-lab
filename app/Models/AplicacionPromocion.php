@@ -9,14 +9,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Parte del descuento de una línea de venta que proviene de una promoción (origen para análisis y conteo de usos).
- * El importe vive en la línea de venta. Solo cambia el estado.
+ * Parte del descuento de una línea de venta (mostrador) o de pedido (tienda en línea) que proviene de una promoción
+ * (origen para análisis y conteo de usos). El importe vive en la línea. Solo cambia el estado.
  *
  * @property int $id
  * @property int $promocion_id
  * @property int|null $cupon_id
- * @property int $venta_id
- * @property int $linea_venta_id
+ * @property int|null $venta_id
+ * @property int|null $linea_venta_id
+ * @property int|null $pedido_id
+ * @property int|null $linea_pedido_id
  * @property int|null $cliente_id
  * @property int $descuento_centavos
  * @property EstadoUsoPromocion $estado
@@ -52,6 +54,8 @@ class AplicacionPromocion extends Model
             'cupon_id' => 'integer',
             'venta_id' => 'integer',
             'linea_venta_id' => 'integer',
+            'pedido_id' => 'integer',
+            'linea_pedido_id' => 'integer',
             'cliente_id' => 'integer',
             'descuento_centavos' => 'integer',
             'estado' => EstadoUsoPromocion::class,

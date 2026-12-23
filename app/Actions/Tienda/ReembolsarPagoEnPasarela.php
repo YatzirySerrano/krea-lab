@@ -70,6 +70,7 @@ class ReembolsarPagoEnPasarela
             claveIdempotencia: $intento->pasarela->value.':reembolso:'.$intento->uuid,
             idReembolsoPasarela: $resultado->idReembolsoPasarela !== '' ? $resultado->idReembolsoPasarela : null,
             descripcion: $descripcion,
+            intentoPago: $intento,
         );
     }
 }
