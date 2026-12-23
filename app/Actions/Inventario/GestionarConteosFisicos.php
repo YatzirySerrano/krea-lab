@@ -27,8 +27,15 @@ use Illuminate\Validation\ValidationException;
  *   o de la ubicación contada. Durante el conteo pueden agregarse filas encontradas que no estaban en la hoja.
  * - Cerrar exige todas las líneas contadas y genera, por cada diferencia, un ajuste positivo o negativo con
  *   `ServicioInventario` y la clave de idempotencia `conteo_fisico:{conteo}:linea:{linea}`. La diferencia se
- *   calcula contra la existencia congelada: los movimientos registrados durante el conteo no se descuentan, por
- *   lo que el almacén o la ubicación deben contarse sin movimientos (práctica habitual de cierre de conteo).
+ *   calcula contra la existencia congelada.
+ * - Decisión (bloqueo en lugar de recálculo): mientras el conteo está en curso, `ServicioInventario` rechaza todo
+ *   movimiento (entradas y salidas: venta, mostrador, transferencia, producción, compra…) sobre las filas de la hoja
+ *   (artículo + ubicación + lote) con un mensaje que nombra el conteo; la asignación automática de salidas las omite.
+ *   Solo pasan los ajustes del propio cierre (origen `LineaConteoFisico`). Recalcular contra «existencia actual +
+ *   movimientos desde el congelado» no resuelve el problema, porque no se sabe si lo contado ya reflejaba la venta;
+ *   con el bloqueo, existencia congelada = existencia al cerrar y el ajuste nunca duplica una venta. Las filas que no
+ *   están en la hoja (otras ubicaciones de un conteo parcial) siguen operando; una fila agregada durante el conteo
+ *   queda bloqueada desde que se agrega. Cerrar o cancelar el conteo libera las filas.
  */
 class GestionarConteosFisicos
 {
