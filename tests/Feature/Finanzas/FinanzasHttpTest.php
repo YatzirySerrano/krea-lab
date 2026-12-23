@@ -1,10 +1,13 @@
 <?php
 
+use App\Actions\Comercial\EntregarPedido;
 use App\Actions\Finanzas\AsegurarPeriodoAbierto;
 use App\Enums\EstadoPago;
+use App\Enums\EstadoPagoPedido;
 use App\Enums\EstadoPeriodoFinanciero;
 use App\Enums\MetodoPago;
 use App\Enums\NaturalezaDocumento;
+use App\Enums\TipoPago;
 use App\Models\CategoriaFinanciera;
 use App\Models\DocumentoSaldo;
 use App\Models\Pago;
@@ -242,4 +245,32 @@ test('a loan, a capital contribution and a withdrawal are registered outside the
     expect($indicadores->utilidadOperativa($rango))->toBe(0)
         ->and($indicadores->flujoEfectivo($rango)['financiamiento'])->toBe(100000 + 100000 - 10000)
         ->and($indicadores->prestamos())->toBe(100000);
+});
+
+test('collecting a sale receivable from the document screen updates the order and the excess pays a later partial delivery', function () {
+    $pedido = $this->mundo->pedido('2');
+    $linea = $pedido->lineas()->sole();
+    $primera = app(EntregarPedido::class)->ejecutar($pedido, $this->mundo->usuario, 'parcial-1', [$linea->id => '1']);
+    $documento = $this->mundo->documentoDe($primera);
+
+    $this->actingAs($this->tesorero)->post(route('admin.finanzas.documentos.pagar', $documento), [
+        'cuenta_financiera_id' => $this->mundo->banco->id,
+        'metodo' => 'transferencia',
+        'monto' => '2320.00',
+        'fecha' => '2026-12-15',
+        'clave_idempotencia' => (string) Str::uuid(),
+    ])->assertSessionHasNoErrors();
+
+    $pago = Pago::query()->where('tipo', TipoPago::CobroCliente)->sole();
+
+    expect($pago->pedido_id)->toBe($pedido->id)
+        ->and($documento->fresh()->saldo_centavos)->toBe(0)
+        ->and($pago->saldo_no_aplicado_centavos)->toBe(116000)
+        ->and($pedido->fresh()->estado_pago)->toBe(EstadoPagoPedido::Pagado);
+
+    $segunda = app(EntregarPedido::class)->ejecutar($pedido, $this->mundo->usuario, 'parcial-2');
+
+    expect($this->mundo->documentoDe($segunda)->saldo_centavos)->toBe(0)
+        ->and($pago->fresh()->saldo_no_aplicado_centavos)->toBe(0);
+    $this->mundo->verificarInvariantes();
 });
