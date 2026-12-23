@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ClipboardList, Download, Pencil, Scale, Trophy } from '@lucide/vue';
-import { computed, ref } from 'vue';
-import Aviso from '@/components/admin/Aviso.vue';
-import CampoFormulario from '@/components/admin/CampoFormulario.vue';
-import DataTable from '@/components/admin/DataTable.vue';
-import DialogoConfirmacion from '@/components/admin/DialogoConfirmacion.vue';
-import IndicadorEstado from '@/components/admin/IndicadorEstado.vue';
-import PageHeader from '@/components/admin/PageHeader.vue';
-import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
-import { tonoEstadoCotizacion } from '@/components/compras/estadoCotizacion';
+import { Head, Link, router, useForm, usePage } from "@inertiajs/vue3";
+import { ClipboardList, Download, Pencil, Scale, Trophy } from "@lucide/vue";
+import { computed, ref } from "vue";
+import Aviso from "@/components/admin/Aviso.vue";
+import CampoFormulario from "@/components/admin/CampoFormulario.vue";
+import DataTable from "@/components/admin/DataTable.vue";
+import DialogoConfirmacion from "@/components/admin/DialogoConfirmacion.vue";
+import IndicadorEstado from "@/components/admin/IndicadorEstado.vue";
+import PageHeader from "@/components/admin/PageHeader.vue";
+import SelectorFiltro from "@/components/admin/SelectorFiltro.vue";
+import { tonoEstadoCotizacion } from "@/components/compras/estadoCotizacion";
 import {
     formatearCantidad,
     formatearCentavos,
     formatearCostoUnitario,
-} from '@/components/inventario/formato';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+} from "@/components/inventario/formato";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
     archivo as rutaArchivo,
     edit,
@@ -24,19 +24,19 @@ import {
     orden as rutaOrden,
     seleccionar as rutaSeleccionar,
     show,
-} from '@/routes/admin/compras/cotizaciones';
-import { show as ordenShow } from '@/routes/admin/compras/ordenes';
+} from "@/routes/admin/compras/cotizaciones";
+import { show as ordenShow } from "@/routes/admin/compras/ordenes";
 import {
     comparativo,
     show as solicitudShow,
-} from '@/routes/admin/compras/solicitudes';
-import { show as materialShow } from '@/routes/admin/inventario/materiales';
-import type { BreadcrumbItem, ColumnaTabla, OpcionSelector } from '@/types';
+} from "@/routes/admin/compras/solicitudes";
+import { show as materialShow } from "@/routes/admin/inventario/materiales";
+import type { BreadcrumbItem, ColumnaTabla, OpcionSelector } from "@/types";
 import type {
     CotizacionProveedorEncabezado,
     LineaCotizacionDetalle,
-} from '@/types/compras';
-import type { OpcionSelectorAlmacen } from '@/types/inventario';
+} from "@/types/compras";
+import type { OpcionSelectorAlmacen } from "@/types/inventario";
 
 const props = defineProps<{
     verPrecios: boolean;
@@ -61,7 +61,7 @@ const props = defineProps<{
 defineOptions({
     layout: (paginaProps: { cotizacion: { id: number; folio: string } }) => ({
         breadcrumbs: [
-            { title: 'Cotizaciones de proveedor', href: index() },
+            { title: "Cotizaciones de proveedor", href: index() },
             {
                 title: paginaProps.cotizacion.folio,
                 href: show(paginaProps.cotizacion.id),
@@ -71,25 +71,25 @@ defineOptions({
 });
 
 const columnasLineas = computed<ColumnaTabla[]>(() => [
-    { clave: 'descripcion', titulo: 'Artículo' },
-    { clave: 'cantidad', titulo: 'Cantidad', alineacion: 'derecha' },
+    { clave: "descripcion", titulo: "Artículo" },
+    { clave: "cantidad", titulo: "Cantidad", alineacion: "derecha" },
     ...(props.verPrecios
         ? ([
               {
-                  clave: 'costo_unitario',
-                  titulo: 'Precio unitario',
-                  alineacion: 'derecha',
+                  clave: "costo_unitario",
+                  titulo: "Precio unitario",
+                  alineacion: "derecha",
               },
               {
-                  clave: 'tasa_impuesto',
-                  titulo: 'Impuesto',
-                  alineacion: 'derecha',
+                  clave: "tasa_impuesto",
+                  titulo: "Impuesto",
+                  alineacion: "derecha",
                   ocultarEnMovil: true,
               },
               {
-                  clave: 'subtotal_centavos',
-                  titulo: 'Subtotal',
-                  alineacion: 'derecha',
+                  clave: "subtotal_centavos",
+                  titulo: "Subtotal",
+                  alineacion: "derecha",
               },
           ] satisfies ColumnaTabla[])
         : []),
@@ -99,16 +99,16 @@ function porcentaje(tasa: string): string {
     const valor = Number(tasa) * 100;
 
     return valor === 0
-        ? '—'
-        : `${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 4 }).format(valor)} %`;
+        ? "—"
+        : `${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 4 }).format(valor)} %`;
 }
 
 function tamanoLegible(bytes: number | null): string {
     if (bytes === null) {
-        return '';
+        return "";
     }
 
-    const formato = new Intl.NumberFormat('es-MX', {
+    const formato = new Intl.NumberFormat("es-MX", {
         maximumFractionDigits: 1,
     });
 
@@ -141,7 +141,7 @@ function seleccionar(): void {
 /* Generación de la orden de compra */
 const dialogoOrden = ref(false);
 const formularioOrden = useForm({
-    almacen_id: '',
+    almacen_id: "",
     fecha_emision: props.fechaHoy,
 });
 
@@ -154,7 +154,7 @@ function abrirOrden(): void {
     formularioOrden.clearErrors();
     formularioOrden.almacen_id =
         props.almacenes.find((almacen) => almacen.es_predeterminado)?.valor ??
-        '';
+        "";
     dialogoOrden.value = true;
 }
 
@@ -185,7 +185,7 @@ const errorAccion = computed(() => {
     return errores.estado ?? errores.vigente_hasta ?? errores.lineas;
 });
 
-const claseSeccion = 'rounded-md border bg-surface';
+const claseSeccion = "rounded-md border bg-surface";
 </script>
 
 <template>
@@ -298,20 +298,20 @@ const claseSeccion = 'rounded-md border bg-surface';
                                     : 'text-danger-foreground'
                             "
                         >
-                            {{ cotizacion.vigente_hasta ?? 'Sin fecha límite' }}
+                            {{ cotizacion.vigente_hasta ?? "Sin fecha límite" }}
                         </dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">
                             Días de entrega
                         </dt>
-                        <dd>{{ cotizacion.dias_entrega ?? '—' }}</dd>
+                        <dd>{{ cotizacion.dias_entrega ?? "—" }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">
                             Referencia del proveedor
                         </dt>
-                        <dd>{{ cotizacion.referencia_proveedor ?? '—' }}</dd>
+                        <dd>{{ cotizacion.referencia_proveedor ?? "—" }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">Solicitud</dt>
@@ -341,30 +341,30 @@ const claseSeccion = 'rounded-md border bg-surface';
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">Registró</dt>
-                        <dd>{{ cotizacion.registrador ?? '—' }}</dd>
+                        <dd>{{ cotizacion.registrador ?? "—" }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">
                             Registrada
                         </dt>
-                        <dd>{{ cotizacion.registrada ?? '—' }}</dd>
+                        <dd>{{ cotizacion.registrada ?? "—" }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs text-muted-foreground">
                             Seleccionada
                         </dt>
-                        <dd>{{ cotizacion.seleccionada ?? '—' }}</dd>
+                        <dd>{{ cotizacion.seleccionada ?? "—" }}</dd>
                     </div>
                     <div class="sm:col-span-3">
                         <dt class="text-xs text-muted-foreground">Archivo</dt>
                         <dd>
                             <a
-                                v-if="cotizacion.archivo"
+                                v-if="cotizacion.archivo && verPrecios"
                                 :href="rutaArchivo.url(cotizacion.id)"
                                 class="inline-flex items-center gap-1.5 hover:underline"
                             >
                                 <Download class="size-3.5" aria-hidden="true" />
-                                {{ cotizacion.archivo.nombre ?? 'Descargar' }}
+                                {{ cotizacion.archivo.nombre ?? "Descargar" }}
                                 <span
                                     v-if="cotizacion.archivo.tamano_bytes"
                                     class="text-xs text-muted-foreground"
@@ -375,6 +375,10 @@ const claseSeccion = 'rounded-md border bg-surface';
                                     }})</span
                                 >
                             </a>
+                            <span v-else-if="cotizacion.archivo"
+                                >Adjunto disponible solo con permiso para ver
+                                precios de compra</span
+                            >
                             <span v-else>Sin archivo</span>
                         </dd>
                     </div>

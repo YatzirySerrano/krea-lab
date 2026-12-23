@@ -248,4 +248,13 @@ test('the quote file is stored privately and downloaded only with permission', f
     $this->actingAs($this->solicitante)
         ->get(route('admin.compras.cotizaciones.archivo', $cotizacion))
         ->assertForbidden();
+
+    // El PDF trae los precios del proveedor: consultar cotizaciones no basta.
+    $sinPrecios = personalComprasCon(['compras.cotizaciones.consultar']);
+    $this->actingAs($sinPrecios)
+        ->get(route('admin.compras.cotizaciones.archivo', $cotizacion))
+        ->assertForbidden();
+    $this->actingAs(personalComprasCon(['compras.cotizaciones.consultar', 'compras.precios.consultar']))
+        ->get(route('admin.compras.cotizaciones.archivo', $cotizacion))
+        ->assertOk();
 });
