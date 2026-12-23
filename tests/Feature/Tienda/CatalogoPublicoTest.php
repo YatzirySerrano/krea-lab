@@ -32,7 +32,7 @@ function existencias(VarianteProducto $variante, string $cantidad, string $reser
 {
     $articulo = ArticuloInventario::factory()->create(['tipo' => TipoArticuloInventario::VarianteProducto]);
     $variante->update(['articulo_inventario_id' => $articulo->id]);
-    $almacen = Almacen::query()->first() ?? Almacen::factory()->create();
+    $almacen = Almacen::query()->where('es_predeterminado', true)->first() ?? Almacen::factory()->create(['es_predeterminado' => true]);
 
     DB::table('existencias')->insert([
         'almacen_id' => $almacen->id,

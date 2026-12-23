@@ -190,13 +190,16 @@ class ReconocerVenta
             throw ValidationException::withMessages(['almacen_id' => 'No hay un almacén predeterminado activo para descargar el inventario de la venta.']);
         }
 
+        $pedido = $venta->pedido_id !== null ? Pedido::query()->find($venta->pedido_id) : null;
+
         foreach ($salidas as [$articulo, $cantidad, $clave]) {
-            $this->inventario->registrar(
-                $articulo, $almacen, TipoMovimientoInventario::SalidaVenta, $cantidad,
+            // Reparte entre ubicaciones y lotes; solo toma lo no reservado, salvo las reservas del propio pedido.
+            $this->inventario->registrarSalidaRepartida(
+                $articulo, $almacen, TipoMovimientoInventario::SalidaVenta, $cantidad, $clave,
                 origen: $venta,
                 motivo: "Venta {$venta->folio}",
-                claveIdempotencia: $clave,
                 usuario: $usuario,
+                consumeReservasDe: $pedido,
             );
         }
     }

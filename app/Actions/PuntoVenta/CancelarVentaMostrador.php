@@ -10,16 +10,21 @@ use App\Enums\EstadoVentaMostrador;
 use App\Enums\MetodoPago;
 use App\Enums\MotivoNotaCredito;
 use App\Enums\MotivoReembolso;
+use App\Enums\TipoMovimientoInventario;
 use App\Enums\TipoPagoMostrador;
 use App\Models\AplicacionPromocion;
 use App\Models\CuentaFinanciera;
 use App\Models\LineaVenta;
+use App\Models\MovimientoInventario;
 use App\Models\PagoSesionCaja;
 use App\Models\User;
 use App\Models\UsoCupon;
+use App\Models\Venta;
 use App\Models\VentaSesionCaja;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Finanzas\RangoComercial;
+use App\Services\Inventario\ServicioInventario;
+use App\Support\Decimal;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -31,6 +36,10 @@ use Illuminate\Validation\ValidationException;
  * pasan a `revertido` (liberan el límite). La venta original queda intacta; las ventas netas bajan en la fecha de
  * la nota (FINANCIAL_RULES §5.2–5.3).
  *
+ * Un ticket de total cero (promoción del 100 %) no lleva nota de crédito ni reembolso (no hay importe que revertir),
+ * pero sus existencias sí vuelven: cada salida de la venta reingresa como `devolucion_cliente` a la fila (ubicación y
+ * lote) de la que salió, con clave `pos-cancelacion:{venta_sesion}:{clave de la salida}`.
+ *
  * La autorización (`punto_venta.ventas.cancelar`, sensible) la verifica la policy del controlador.
  */
 class CancelarVentaMostrador
@@ -40,6 +49,7 @@ class CancelarVentaMostrador
         private readonly CrearNotaCredito $notas,
         private readonly RegistrarReembolso $reembolsos,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly ServicioInventario $inventario,
     ) {}
 
     /**
@@ -102,6 +112,8 @@ class CancelarVentaMostrador
                         'referencia' => $cobro->referencia,
                     ]);
                 }
+            } else {
+                $this->reintegrarExistencias($venta, $clave, $motivo, $usuario);
             }
 
             foreach (AplicacionPromocion::query()->where('venta_id', $venta->id)->where('estado', EstadoUsoPromocion::Aplicado)->get() as $aplicacion) {
@@ -132,5 +144,32 @@ class CancelarVentaMostrador
 
             return $ventaSesion;
         });
+    }
+
+    /**
+     * Reingresa cada salida de inventario de la venta (sin documento financiero) a su fila de origen.
+     */
+    private function reintegrarExistencias(Venta $venta, string $clave, string $motivo, User $usuario): void
+    {
+        $salidas = MovimientoInventario::query()
+            ->where('origen_type', $venta->getMorphClass())
+            ->where('origen_id', $venta->id)
+            ->where('tipo', TipoMovimientoInventario::SalidaVenta)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (MovimientoInventario $salida): string => (string) preg_replace('/:p\d+$/', '', (string) $salida->clave_idempotencia));
+
+        foreach ($salidas as $claveSalida => $piezas) {
+            $cantidad = '0';
+
+            foreach ($piezas as $pieza) {
+                $cantidad = Decimal::sumar($cantidad, Decimal::negar(Decimal::normalizar($pieza->cantidad)));
+            }
+
+            $this->inventario->reintegrarEnOrigen(
+                $piezas, TipoMovimientoInventario::DevolucionCliente, $cantidad, "{$clave}:{$claveSalida}",
+                origen: $venta, motivo: "Cancelación de la venta de mostrador {$venta->folio}: {$motivo}", usuario: $usuario,
+            );
+        }
     }
 }

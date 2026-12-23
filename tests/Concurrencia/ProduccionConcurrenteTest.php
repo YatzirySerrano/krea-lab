@@ -18,11 +18,12 @@ use Tests\TestCase;
 uses(TestCase::class, DatabaseMigrations::class);
 
 /*
-| Concurrencia real: dos procesos (pcntl_fork) inician a la vez dos OP que necesitan el último material.
+| Concurrencia real: dos procesos (pcntl_fork) liberan a la vez dos OP que necesitan el último material; la reserva
+| bajo bloqueo deja liberar solo una, y esa inicia consumiendo su reserva.
 | Solo con MySQL: DB_CONNECTION=mysql DB_DATABASE=krea_lab_pruebas DB_URL= php artisan test --group=mysql
 */
 
-test('two orders starting at once for the last material: exactly one starts and stock never goes negative', function () {
+test('two orders released at once for the last material: exactly one is released and starts, stock never goes negative', function () {
     $mundo = mundoProduccion('1260', '10');
     $crear = app(CrearOrdenProduccion::class);
     $ordenes = app(GestionarOrdenesProduccion::class);
@@ -31,7 +32,6 @@ test('two orders starting at once for the last material: exactly one starts and 
     foreach ([1, 2] as $_) {
         $orden = $crear->paraStock($mundo['variante'], '10', $mundo['almacen'], $mundo['usuario']);
         $ordenes->planificar($orden, $mundo['usuario']);
-        $ordenes->liberar($orden, $mundo['usuario']);
         $ids[] = $orden->id;
     }
 
@@ -46,9 +46,9 @@ test('two orders starting at once for the last material: exactly one starts and 
             DB::purge();
 
             try {
-                app(GestionarOrdenesProduccion::class)->iniciar(OrdenProduccion::query()->findOrFail($id), User::query()->findOrFail($usuarioId));
+                app(GestionarOrdenesProduccion::class)->liberar(OrdenProduccion::query()->findOrFail($id), User::query()->findOrFail($usuarioId));
             } catch (ValidationException) {
-                // Sin existencias para la segunda orden: resultado esperado.
+                // El material ya está apartado por la otra orden: resultado esperado.
             }
 
             DB::disconnect();
@@ -65,9 +65,16 @@ test('two orders starting at once for the last material: exactly one starts and 
     DB::reconnect();
 
     $estados = OrdenProduccion::query()->whereIn('id', $ids)->pluck('estado')->map(fn (EstadoOrdenProduccion $e): string => $e->value)->sort()->values()->all();
+    $filamento = Existencia::query()->where('articulo_inventario_id', $mundo['filamento']->id)->sole();
 
-    expect($estados)->toBe(['en_cola', 'en_proceso'])
-        ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::ConsumoProduccion)->count())->toBe(2)
-        ->and(Existencia::query()->where('articulo_inventario_id', $mundo['filamento']->id)->sole()->cantidad)->toBe('0.0000')
+    expect($estados)->toBe(['en_cola', 'planificada'])
+        ->and($filamento->cantidad_reservada)->toBe('1260.0000');
+
+    $liberada = OrdenProduccion::query()->whereIn('id', $ids)->where('estado', EstadoOrdenProduccion::EnCola)->sole();
+    $ordenes->iniciar($liberada, $mundo['usuario']);
+
+    expect(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::ConsumoProduccion)->count())->toBe(2)
+        ->and($filamento->fresh()->cantidad)->toBe('0.0000')
+        ->and($filamento->fresh()->cantidad_reservada)->toBe('0.0000')
         ->and(Existencia::query()->where('articulo_inventario_id', $mundo['caja']->id)->sole()->cantidad)->toBe('0.0000');
 })->group('mysql')->skip(fn () => DB::getDriverName() !== 'mysql' || ! function_exists('pcntl_fork'), 'Requiere MySQL y pcntl');

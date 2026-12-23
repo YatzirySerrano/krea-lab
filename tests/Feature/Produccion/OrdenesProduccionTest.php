@@ -16,6 +16,7 @@ use App\Enums\EstadoFabricacionPedido;
 use App\Enums\EstadoMaquina;
 use App\Enums\EstadoOrdenProduccion;
 use App\Enums\EstadoPedido;
+use App\Enums\EstadoReservaInventario;
 use App\Enums\FuenteUsoMaquina;
 use App\Enums\TipoMovimientoInventario;
 use App\Enums\TipoTiempoProduccion;
@@ -28,6 +29,7 @@ use App\Models\MovimientoInventario;
 use App\Models\OrdenProduccion;
 use App\Models\Pedido;
 use App\Models\RegistroUsoMaquina;
+use App\Models\ReservaInventario;
 use App\Models\TarifaCosteo;
 use App\Models\VarianteProducto;
 use App\Services\Costeo\CostoRealOrdenProduccion;
@@ -182,26 +184,27 @@ test('starting emits consumption once and retries never duplicate it', function 
         ->and($this->mundo['filamento']->fresh()->costo_promedio)->toBe('0.350000');
 });
 
-test('two orders competing for the last material: only one starts and stock never goes negative', function () {
+test('two orders competing for the last material: the second cannot be released and stock never goes negative', function () {
     $mundo = $this->mundo;
     app(ServicioInventario::class)->registrar($mundo['filamento'], $mundo['almacen'], TipoMovimientoInventario::Merma, '8740', motivo: 'Dejar solo lo de una orden');
-    $crear = function () use ($mundo): OrdenProduccion {
+    $planificar = function () use ($mundo): OrdenProduccion {
         $orden = $this->crear->paraStock($mundo['variante'], '10', $mundo['almacen'], $this->usuario);
-        $this->ordenes->planificar($orden, $this->usuario);
 
-        return $this->ordenes->liberar($orden, $this->usuario);
+        return $this->ordenes->planificar($orden, $this->usuario);
     };
-    $primera = $crear();
-    $segunda = $crear();
+    $primera = $this->ordenes->liberar($planificar(), $this->usuario);
+    $segunda = $planificar();
+
+    expect(fn () => $this->ordenes->liberar($segunda, $this->usuario))->toThrow(ValidationException::class, 'Material insuficiente')
+        ->and($segunda->fresh()->estado)->toBe(EstadoOrdenProduccion::Planificada)
+        ->and(ReservaInventario::query()->where('orden_produccion_id', $segunda->id)->count())->toBe(0);
 
     $this->ordenes->iniciar($primera, $this->usuario);
-    $tercera = $this->crear->paraStock($mundo['variante'], '1', $mundo['almacen'], $this->usuario);
-    $this->ordenes->planificar($tercera, $this->usuario);
+    $tercera = $planificar();
 
-    expect(fn () => $this->ordenes->iniciar($segunda, $this->usuario))->toThrow(ValidationException::class)
-        ->and($segunda->fresh()->estado)->toBe(EstadoOrdenProduccion::EnCola)
-        ->and(MovimientoInventario::query()->where('origen_id', $segunda->id)->where('origen_type', $segunda->getMorphClass())->count())->toBe(0)
+    expect(MovimientoInventario::query()->where('origen_id', $segunda->id)->where('origen_type', $segunda->getMorphClass())->count())->toBe(0)
         ->and(app(ServicioInventario::class)->existenciaEnAlmacen($mundo['filamento'], $mundo['almacen']))->toBe('0.0000')
+        ->and(ReservaInventario::query()->where('orden_produccion_id', $primera->id)->pluck('estado')->unique()->values()->all())->toBe([EstadoReservaInventario::Consumida])
         ->and(fn () => $this->ordenes->liberar($tercera, $this->usuario))->toThrow(ValidationException::class);
 });
 

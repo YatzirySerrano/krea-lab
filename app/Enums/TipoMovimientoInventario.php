@@ -57,6 +57,16 @@ enum TipoMovimientoInventario: string
     }
 
     /**
+     * Salidas comerciales u operativas que solo pueden usar lo no reservado (o las reservas de su propio pedido u
+     * orden de producción). Las bajas físicas (ajuste negativo, merma, producto dañado) reflejan algo que ya ocurrió
+     * y no se bloquean por reservas.
+     */
+    public function respetaReservas(): bool
+    {
+        return in_array($this, [self::SalidaVenta, self::TransferenciaSalida, self::ConsumoProduccion, self::DevolucionProveedor], true);
+    }
+
+    /**
      * Las entradas con costo de adquisición recalculan el costo promedio ponderado.
      */
     public function recalculaCostoPromedio(): bool

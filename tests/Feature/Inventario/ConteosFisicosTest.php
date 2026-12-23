@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Inventario\ServicioInventario;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 if (! function_exists('personalInventarioCon')) {
     /**
@@ -115,9 +116,12 @@ test('a count cannot be closed with uncounted lines', function () {
     expect($conteo->fresh()->estado)->toBe(EstadoConteoFisico::EnConteo);
 });
 
-test('the difference is measured against the frozen theoretical stock', function () {
+test('rows on an open count reject movements, so the difference is measured against the frozen theoretical stock', function () {
     $conteo = conteoEnCurso($this);
-    app(ServicioInventario::class)->registrar($this->hilo, $this->almacen, Tipo::EntradaCompra, '5', '5');
+
+    expect(fn () => app(ServicioInventario::class)->registrar($this->hilo, $this->almacen, Tipo::EntradaCompra, '5', '5'))
+        ->toThrow(ValidationException::class, 'está en el conteo físico');
+
     $linea = $conteo->lineas()->where('articulo_inventario_id', $this->hilo->id)->sole();
 
     $this->actingAs($this->contador)

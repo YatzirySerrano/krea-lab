@@ -9,10 +9,11 @@ use App\Models\MultimediaProducto;
 use App\Models\Producto;
 use App\Models\VarianteProducto;
 use App\Services\Contenido\SerializadorMedios;
+use App\Services\Inventario\ServicioInventario;
+use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Presentación pública de productos: solo datos de venta. Nunca costos, márgenes ni existencias por almacén.
@@ -24,8 +25,9 @@ use Illuminate\Support\Facades\DB;
  *   esto ocurre cuando una variante con precio se desactiva después; cuando el catálogo agregue un indicador
  *   explícito (`sujeto_a_cotizacion`) se usará en su lugar.
  * - Precio anterior (promoción): `precio_comparacion_centavos` cuando es mayor que el precio vigente.
- * - Disponibilidad: variante con inventario controlado → existencias disponibles (cantidad − reservada, todos los
- *   almacenes activos) > 0 = `en_existencia`; sin existencias = `agotado`, salvo productos fabricados bajo pedido o
+ * - Disponibilidad: variante con inventario controlado → disponible para reservar
+ *   (`ServicioInventario::disponiblesParaReserva`: almacén predeterminado, todas sus ubicaciones y lotes no vencidos,
+ *   menos lo reservado; la misma fórmula que usan el carrito y la reserva) > 0 = `en_existencia`; sin existencias = `agotado`, salvo productos fabricados bajo pedido o
  *   personalizables (`bajo_pedido`). Variante sin inventario controlado = `bajo_pedido`.
  *
  * @phpstan-import-type Medio from SerializadorMedios
@@ -41,10 +43,13 @@ class PresentadorProductos
 
     public const string AGOTADO = 'agotado';
 
-    /** @var array<int, numeric-string> */
+    /** @var array<int, string> */
     private array $existencias = [];
 
-    public function __construct(private readonly SerializadorMedios $medios) {}
+    public function __construct(
+        private readonly SerializadorMedios $medios,
+        private readonly ServicioInventario $inventario,
+    ) {}
 
     /**
      * Consulta base de productos visibles en la tienda con lo necesario para presentarlos.
@@ -84,19 +89,8 @@ class PresentadorProductos
             return;
         }
 
-        $sumas = DB::table('existencias')
-            ->join('almacenes', 'almacenes.id', '=', 'existencias.almacen_id')
-            ->join('articulos_inventario', 'articulos_inventario.id', '=', 'existencias.articulo_inventario_id')
-            ->where('almacenes.activo', true)
-            ->where('articulos_inventario.activo', true)
-            ->whereIn('existencias.articulo_inventario_id', array_unique($articulos))
-            ->groupBy('existencias.articulo_inventario_id')
-            ->selectRaw('existencias.articulo_inventario_id as articulo, SUM(existencias.cantidad - existencias.cantidad_reservada) as disponible')
-            ->pluck('disponible', 'articulo');
-
-        foreach (array_unique($articulos) as $articulo) {
-            $valor = is_scalar($sumas->get($articulo)) ? (string) $sumas->get($articulo) : '0';
-            $this->existencias[$articulo] = is_numeric($valor) ? $valor : '0';
+        foreach ($this->inventario->disponiblesParaReserva(array_values(array_unique($articulos))) as $articulo => $disponible) {
+            $this->existencias[$articulo] = $disponible;
         }
     }
 
@@ -186,7 +180,7 @@ class PresentadorProductos
 
         $disponible = $this->existencias[$variante->articulo_inventario_id] ?? '0';
 
-        if (bccomp($disponible, '0', 4) > 0) {
+        if (Decimal::esPositivo($disponible)) {
             return self::EN_EXISTENCIA;
         }
 

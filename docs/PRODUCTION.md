@@ -45,17 +45,17 @@ borrador ──► planificada ──► en_cola ──► en_proceso ──► 
 cancelada ◄───────┴─────────────┴───────────┘
 ```
 
-| Desde                                | Hacia                                | Condición / efecto                                                                              |
-| ------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `borrador`                           | `planificada`                        | Tiene versión de receta activa; se congela `version_receta_id` y se calculan consumos estimados |
-| `planificada`                        | `en_cola`                            | Reservas de material confirmadas (o faltante autorizado); máquina asignada                      |
-| `en_cola`                            | `en_proceso`                         | Se registra `iniciada_en`, operador y máquina; se emiten consumos (§3)                          |
-| `en_proceso`                         | `pausada` / `pausada` → `en_proceso` | Motivo obligatorio (falla, falta material, cambio de turno)                                     |
-| `en_proceso`                         | `control_calidad`                    | Se capturan unidades producidas y consumo real                                                  |
-| `control_calidad`                    | `terminada`                          | Unidades aprobadas > 0; entrada de producto terminado; costo real calculado                     |
-| `control_calidad`                    | `rechazada`                          | Todas las unidades rechazadas; merma; puede generar OP de `retrabajo`                           |
-| `borrador`, `planificada`, `en_cola` | `cancelada`                          | Libera reservas; sin consumos                                                                   |
-| `en_proceso`, `pausada`              | `cancelada`                          | Permiso `produccion.ordenes.cancelar_en_proceso`; el material consumido se registra como merma  |
+| Desde                                | Hacia                                | Condición / efecto                                                                                            |
+| ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `borrador`                           | `planificada`                        | Tiene versión de receta activa; se congela `version_receta_id` y se calculan consumos estimados               |
+| `planificada`                        | `en_cola`                            | Material apartado en `reservas_inventario` (todo o nada, sin faltante autorizado); máquina asignada           |
+| `en_cola`                            | `en_proceso`                         | Se registra `iniciada_en`, operador y máquina; los consumos (§3) consumen las reservas; el sobrante se libera |
+| `en_proceso`                         | `pausada` / `pausada` → `en_proceso` | Motivo obligatorio (falla, falta material, cambio de turno)                                                   |
+| `en_proceso`                         | `control_calidad`                    | Se capturan unidades producidas y consumo real                                                                |
+| `control_calidad`                    | `terminada`                          | Unidades aprobadas > 0; entrada de producto terminado; costo real calculado                                   |
+| `control_calidad`                    | `rechazada`                          | Todas las unidades rechazadas; merma; puede generar OP de `retrabajo`                                         |
+| `borrador`, `planificada`, `en_cola` | `cancelada`                          | Libera las reservas de material (solo `en_cola` las tiene); sin consumos                                      |
+| `en_proceso`, `pausada`              | `cancelada`                          | Permiso `produccion.ordenes.cancelar_en_proceso`; el material consumido se registra como merma                |
 
 - `terminada`, `rechazada` y `cancelada` son finales. Cualquier otra transición se rechaza.
 - Las transiciones viven en un enum `EstadoOrdenProduccion` con método `puedeTransicionarA()` y se
@@ -93,12 +93,21 @@ cancelada ◄───────┴─────────────┴�
 
 ### 3.1 Reservas
 
-- Al **confirmar** un pedido con productos fabricados: se reservan los componentes de la versión
-  activa (`reservas_inventario`). Productos de stock reservan el producto terminado.
-- `disponible = existencia − Σ reservas activas`. Reservar más que lo disponible requiere permiso y
-  deja la OP marcada con faltante.
-- Al planificar la OP las reservas del pedido se transfieren a la OP; al cancelar se liberan.
-  Pagos pendientes que expiran (tienda/SPEI) liberan reservas por nuestra regla de vencimiento
+Implementado (ola 3, corrección de inventario):
+
+- **Liberar** una OP aparta el material estimado de cada consumo con `ServicioInventario::reservarParaOrden`
+  (`reservas_inventario.orden_produccion_id`, estado `confirmada`, sin vencimiento), con el artículo y las filas de
+  existencias bloqueados. `disponible = Σ max(0, existencia − reservado)` de las filas asignables del almacén de la
+  OP (todas sus ubicaciones y lotes no vencidos), así que descuenta lo reservado por pedidos de la tienda y por otras
+  OP. Si un componente no alcanza, la OP no se libera y no se aparta nada (se informan todos los faltantes). No hay
+  «faltante autorizado».
+- **Iniciar** consume las reservas de la OP (`registrarSalidaRepartida(..., consumeReservasDe: $orden)`) y libera el
+  sobrante (redondeos u OP liberadas antes de existir las reservas).
+- **Cancelar** antes de iniciar libera las reservas (`liberarReservasDeOrden`).
+- Las salidas que no son de la OP (venta, mostrador, transferencia, consumo de otra OP) solo usan lo no reservado;
+  las bajas físicas (merma, ajuste negativo, producto dañado) no se bloquean por reservas.
+- Pendiente: reservar componentes al **confirmar** un pedido con productos fabricados y transferir esas reservas a
+  la OP al planificar. Pagos pendientes que expiran (tienda/SPEI) liberan reservas por nuestra regla de vencimiento
   (`docs/OPENPAY.md` §4.2), no por la de Openpay.
 
 ### 3.2 Movimientos
@@ -106,18 +115,26 @@ cancelada ◄───────┴─────────────┴�
 Todo cambio de existencias es un `movimiento_inventario` inmutable (reversa en lugar de edición) con
 `clave_idempotencia` única:
 
-| Evento                           | Movimiento                                                                     | Clave                             |
-| -------------------------------- | ------------------------------------------------------------------------------ | --------------------------------- |
-| Inicio de OP                     | `consumo_produccion` por componente (cantidad estimada)                        | `op:{id}:consumo:{componente_id}` |
-| Ajuste al cierre                 | `ajuste_consumo_produccion` (real − estimado; positivo o negativo)             | `op:{id}:ajuste:{componente_id}`  |
-| Terminación                      | `entrada_producto_terminado` (unidades aprobadas, al costo capitalizable §6.1) | `op:{id}:entrada`                 |
-| Rechazo / cancelación en proceso | `merma`                                                                        | `op:{id}:merma:{n}`               |
-| Entrega de la venta              | `salida_venta` (costo de ventas)                                               | `venta:{id}:linea:{linea_id}`     |
+| Evento                           | Movimiento                                                                     | Clave                                             |
+| -------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| Inicio de OP                     | `consumo_produccion` por componente (cantidad estimada)                        | `op:{id}:consumo:{componente_id}`, piezas `:p{n}` |
+| Ajuste al cierre                 | `ajuste_consumo_produccion` (real − estimado; positivo o negativo)             | `op:{id}:ajuste:{componente_id}`                  |
+| Terminación                      | `entrada_producto_terminado` (unidades aprobadas, al costo capitalizable §6.1) | `op:{id}:entrada`                                 |
+| Rechazo / cancelación en proceso | `merma`                                                                        | `op:{id}:merma:{n}`                               |
+| Entrega de la venta              | `salida_venta` (costo de ventas)                                               | `venta:{id}:linea:{linea_id}`                     |
 
 - `consumos_orden_produccion` guarda por componente: `cantidad_estimada`, `cantidad_real`,
   `costo_unitario_centavos` (`DECIMAL(18,6)`, CPP al momento del consumo) y `costo_total_centavos`.
 - La cantidad estimada = cantidad × unidades planeadas × (1 + merma%) de la versión congelada.
 - Existencias negativas **no se permiten** (rompen el costo promedio).
+- **Asignación por ubicación y lote**: cada consumo o ajuste de más se reparte entre las filas del almacén
+  (`registrarSalidaRepartida`): primero las filas con reservas de la OP, después FEFO (lote con caducidad más
+  próxima; los vencidos no se usan; dentro del lote, la fila sin ubicación y luego las ubicaciones). Cada fila es un
+  movimiento con su ubicación y lote; la primera pieza lleva la clave de la tabla y las demás `{clave}:p{n}`. Así un
+  material recibido en un estante o con control de lotes se consume sin indicar nada a mano.
+- **Reintegros** (sobrante al registrar el consumo real, cancelación en proceso) vuelven a las filas de las que salió
+  el material (`reintegrarEnOrigen`, de la más reciente a la más antigua), y la merma de lo no recuperable sale de
+  esas mismas filas.
 
 ## 4. Maquinaria y mantenimiento
 
@@ -396,9 +413,8 @@ Cambios en tablas propias de maquinaria: `maquinas.empleado_id` (operador respon
   existe, también en carreras por la llave única), `stock` y `retrabajo`. El origen `muestra` queda pendiente.
 - **Planificar** congela la versión activa (`marcarUsada`) y la instantánea de `CalculadoraCostoEstandar` para la
   cantidad; los consumos estimados se redondean half-up a 4 decimales.
-- **Liberar** exige existencia suficiente en el almacén y máquina asignada si la receta tiene tiempo de máquina.
-  No hay reservas (la tabla `reservas_inventario` es del agente de tienda); la exclusión real ocurre al iniciar,
-  porque `ServicioInventario` bloquea el artículo y rechaza existencias negativas.
+- **Liberar** exige máquina asignada si la receta tiene tiempo de máquina y aparta el material (§3.1): dos OP no
+  pueden liberarse con el mismo material, ni una OP con lo reservado por un pedido.
 - **Iniciar** exige que la máquina de la OP y las de las operaciones congeladas estén `operativa` (con bloqueo).
   Un mantenimiento iniciado o una incidencia que detiene la máquina **pausa** las OP en proceso de esa máquina
   (`PausarOrdenesPorMaquina`); no se puede reanudar mientras la máquina no esté disponible.
@@ -457,7 +473,7 @@ El rol sugerido `produccion` recibe todos menos `cancelar_en_proceso`.
 
 ### 11.5 Pendiente
 
-Origen `muestra`; reservas de inventario (dependen de `reservas_inventario`); botón «Crear orden» en el detalle
+Origen `muestra`; reservas de componentes al confirmar el pedido (§3.1); botón «Crear orden» en el detalle
 del pedido (pantalla del agente comercial; la ruta ya existe); tipos de movimiento específicos si el dueño de
 `ServicioInventario` los agrega.
 
