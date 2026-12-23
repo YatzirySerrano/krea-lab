@@ -207,28 +207,38 @@ class CrearNotaCredito
         return ['cantidad' => $cantidad, 'subtotal_centavos' => $subtotal, 'impuesto_centavos' => $total - $subtotal, 'total_centavos' => $total];
     }
 
+    /**
+     * Reingresa lo devuelto al almacén de la salida original. Un paquete reingresa sus componentes en la proporción en
+     * que salieron (`venta:{id}:linea:{linea}:componente:{componente}`).
+     */
     private function reingresar(Venta $venta, NotaCredito $nota, LineaVenta $lineaVenta, LineaNotaCredito $lineaNota, bool $revendible, User $usuario): void
     {
-        $salida = MovimientoInventario::query()->where('clave_idempotencia', "venta:{$venta->id}:linea:{$lineaVenta->id}")->first();
+        $prefijo = "venta:{$venta->id}:linea:{$lineaVenta->id}";
+        $salidas = MovimientoInventario::query()
+            ->where(fn ($consulta) => $consulta->where('clave_idempotencia', $prefijo)->orWhere('clave_idempotencia', 'like', "{$prefijo}:componente:%"))
+            ->orderBy('id')
+            ->get();
+        $vendida = Decimal::normalizar($lineaVenta->cantidad);
+        $devuelta = Decimal::normalizar($lineaNota->cantidad);
 
-        if ($salida === null) {
-            return;
-        }
+        foreach ($salidas as $salida) {
+            $sufijo = $salida->clave_idempotencia === $prefijo ? '' : ':'.substr((string) $salida->clave_idempotencia, strlen($prefijo) + 1);
+            $cantidad = $sufijo === ''
+                ? $devuelta
+                : Decimal::normalizar(Decimal::multiplicar($devuelta, Decimal::dividir(ltrim(Decimal::normalizar($salida->cantidad), '-'), $vendida)), Decimal::ESCALA_CANTIDAD);
+            $clave = "nota_credito:{$nota->id}:linea:{$lineaNota->id}{$sufijo}";
 
-        $articulo = $salida->articulo;
-        $almacen = $salida->almacen;
-        $clave = "nota_credito:{$nota->id}:linea:{$lineaNota->id}";
-
-        $this->inventario->registrar(
-            $articulo, $almacen, TipoMovimientoInventario::DevolucionCliente, $lineaNota->cantidad,
-            origen: $nota, motivo: "Devolución {$nota->folio}", claveIdempotencia: $clave, usuario: $usuario,
-        );
-
-        if (! $revendible) {
             $this->inventario->registrar(
-                $articulo, $almacen, TipoMovimientoInventario::Merma, $lineaNota->cantidad,
-                origen: $nota, motivo: "Devolución no revendible {$nota->folio}", claveIdempotencia: "{$clave}:merma", usuario: $usuario,
+                $salida->articulo, $salida->almacen, TipoMovimientoInventario::DevolucionCliente, $cantidad,
+                origen: $nota, motivo: "Devolución {$nota->folio}", claveIdempotencia: $clave, usuario: $usuario,
             );
+
+            if (! $revendible) {
+                $this->inventario->registrar(
+                    $salida->articulo, $salida->almacen, TipoMovimientoInventario::Merma, $cantidad,
+                    origen: $nota, motivo: "Devolución no revendible {$nota->folio}", claveIdempotencia: "{$clave}:merma", usuario: $usuario,
+                );
+            }
         }
     }
 }

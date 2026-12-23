@@ -1,9 +1,13 @@
 <?php
 
+use App\Actions\Comercial\CrearNotaCredito;
 use App\Actions\Comercial\EntregarPedido;
 use App\Actions\Comercial\RegistrarVentaContado;
+use App\Actions\Posventa\MovimientosInventarioPosventa;
+use App\Enums\CondicionDevolucion;
 use App\Enums\EstadoReservaInventario;
 use App\Enums\MetodoPago;
+use App\Enums\MotivoNotaCredito;
 use App\Enums\TipoMovimientoInventario;
 use App\Enums\TipoProducto;
 use App\Models\ComponentePaquete;
@@ -81,4 +85,48 @@ test('a counter sale of a package ships its components and the line cost is show
 
     $this->actingAs($administrador)->get(route('admin.comercial.ventas.show', $venta))->assertOk()
         ->assertInertia(fn ($page) => $page->where('lineas.0.costo_centavos', 30));
+});
+
+test('returning a package through a credit note restocks its components in the proportion they shipped', function () {
+    $administrador = User::factory()->conRol('administrador')->create();
+    $venta = app(RegistrarVentaContado::class)->ejecutar(
+        [['variante' => $this->variantePaquete, 'cantidad' => '2']],
+        CuentaFinanciera::factory()->caja()->create(), MetodoPago::Efectivo, $administrador, 'ticket-paquete-dev', almacen: almacenTienda(),
+    );
+    $linea = $venta->lineas()->sole();
+
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('2.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('8.0000');
+
+    $nota = app(CrearNotaCredito::class)->ejecutar($venta, MotivoNotaCredito::Devolucion, [
+        ['linea_venta_id' => $linea->id, 'cantidad' => '1', 'revendible' => true],
+    ], $administrador, 'devolucion-paquete');
+
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('4.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('9.0000')
+        ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::DevolucionCliente)->where('origen_id', $nota->id)->count())->toBe(2);
+
+    // Reintentar no duplica el reingreso.
+    app(CrearNotaCredito::class)->ejecutar($venta, MotivoNotaCredito::Devolucion, [
+        ['linea_venta_id' => $linea->id, 'cantidad' => '1', 'revendible' => true],
+    ], $administrador, 'devolucion-paquete');
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('4.0000');
+});
+
+test('posventa restocking and replacement of a package move its components', function () {
+    $administrador = User::factory()->conRol('administrador')->create();
+    $venta = app(RegistrarVentaContado::class)->ejecutar(
+        [['variante' => $this->variantePaquete, 'cantidad' => '1']],
+        CuentaFinanciera::factory()->caja()->create(), MetodoPago::Efectivo, $administrador, 'ticket-paquete-pv', almacen: almacenTienda(),
+    );
+    $linea = $venta->lineas()->sole();
+    $movimientos = app(MovimientosInventarioPosventa::class);
+
+    $movimientos->reingresar($linea, '1', CondicionDevolucion::Revendible, $venta, 'pv:prueba', $administrador, 'DEV-PRUEBA');
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('6.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('10.0000');
+
+    $movimientos->reponer($linea, '1', $venta, 'pv:prueba', $administrador, 'DEV-PRUEBA');
+    expect(existenciaComponente($this->taza)->cantidad)->toBe('4.0000')
+        ->and(existenciaComponente($this->playera)->cantidad)->toBe('9.0000');
 });
