@@ -424,3 +424,19 @@ Precisiones tomadas al implementar; donde difieren del texto anterior, prevalece
    el porcentaje de margen solo con `comercial.margenes.consultar`; costo por línea solo con
    `comercial.costos.consultar`. Los comprobantes nunca llevan costos.
 9. **Depreciación** devuelve 0 hasta que exista el módulo de maquinaria.
+10. **CxP de una recepción de compra** no se cancela (`CancelarDocumentoSaldo::esDeRecepcionCompra`): el inventario
+    recibido seguiría como activo sin pasivo. La vía correcta es una devolución al proveedor (salida
+    `devolucion_proveedor` + nota del proveedor como CxP negativa), **aún no implementada**; mientras tanto la CxP
+    solo se liquida con pagos.
+11. **Cobro desde el documento de una venta** (`DocumentoSaldoController::pagar`) pasa el pedido de la venta: el
+    estado de pago del pedido se actualiza y el excedente queda como anticipo del pedido (lo aplica la siguiente
+    entrega parcial), no como saldo a favor suelto.
+12. **Cierre de periodo** (§10) rechaza: pagos registrados del periodo con saldo sin aplicar que no sean anticipos
+    identificados (cobros sin pedido ni cliente, pagos de otro tipo sin aplicar) y eventos de la pasarela en error
+    fechados en el periodo.
+13. **Costo por línea en reportes de ventas**: se agregan todas las salidas `venta:{id}:linea:{linea}` y
+    `…:componente:{c}` (paquetes) por el prefijo de la línea; cuadra con `IndicadoresFinancieros::costoVentas`
+    salvo las reposiciones de garantía/devolución, que son costo de ventas sin línea de venta.
+14. **Garantías**: cantidad reclamable = garantizada − acreditada con nota de crédito (devoluciones, cancelación de
+    ticket, garantía resuelta con nota) − en devolución en curso − ya repuesta por garantía; una venta de mostrador
+    cancelada anula la garantía. Se calcula al reclamar y al resolver (no hay columna de estado en `garantias`).
