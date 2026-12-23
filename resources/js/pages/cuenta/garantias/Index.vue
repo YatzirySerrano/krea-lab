@@ -77,6 +77,7 @@ const elegida = ref<GarantiaFila | null>(null);
                         type="button"
                         variant="outline"
                         size="sm"
+                        class="min-h-11 md:min-h-0"
                         @click="elegida = garantia"
                     >
                         Reportar una falla

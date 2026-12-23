@@ -19,8 +19,7 @@ defineProps<{
         <Link
             v-if="paginador.prev_page_url"
             :href="paginador.prev_page_url"
-            preserve-scroll
-            class="rounded-md border px-3 py-1.5 hover:bg-accent"
+            class="inline-flex h-11 items-center rounded-md border border-input px-4 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             rel="prev"
             >Anterior</Link
         >
@@ -31,7 +30,7 @@ defineProps<{
         <Link
             v-if="paginador.next_page_url"
             :href="paginador.next_page_url"
-            class="rounded-md border px-3 py-1.5 hover:bg-accent"
+            class="inline-flex h-11 items-center rounded-md border border-input px-4 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             rel="next"
             >Siguiente</Link
         >

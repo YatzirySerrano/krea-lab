@@ -21,8 +21,8 @@ defineProps<{
 const abierto = defineModel<boolean>('abierto', { default: false });
 
 const page = usePage();
-const usuario = computed(() => page.props.auth.user);
-const accesoErp = computed(() => page.props.auth.accesoErp === true);
+const usuario = computed(() => page.props.auth?.user ?? null);
+const accesoErp = computed(() => page.props.auth?.accesoErp === true);
 
 const boton = ref<HTMLButtonElement | null>(null);
 const dialogo = ref<HTMLElement | null>(null);
@@ -119,7 +119,7 @@ const claseSecundaria =
                     @keydown="alTeclear"
                 >
                     <div
-                        class="contenedor-tienda flex h-(--altura-encabezado) shrink-0 items-center justify-between"
+                        class="contenedor-tienda flex h-18 shrink-0 items-center justify-between"
                     >
                         <Link
                             :href="home()"

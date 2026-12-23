@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
+import EstadoVacioTienda from '@/components/tienda/EstadoVacioTienda.vue';
 import ReferenciaPago from '@/components/tienda/ReferenciaPago.vue';
 import type { IntentoPagoCliente } from '@/types/tiendaEnLinea';
 
@@ -44,9 +45,11 @@ const historial = computed(() =>
             </div>
         </section>
 
-        <p v-if="pagos.length === 0" class="text-sm text-muted-foreground">
-            Aún no tienes pagos.
-        </p>
+        <EstadoVacioTienda
+            v-if="pagos.length === 0"
+            titulo="Aún no tienes pagos"
+            descripcion="Los pagos y las referencias de tus pedidos aparecerán aquí."
+        />
 
         <ul
             v-if="historial.length"

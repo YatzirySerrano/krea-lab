@@ -6,11 +6,14 @@ use App\Http\Middleware\AsignarIdentificadorCorrelacion;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ImpedirIndexacionPrivada;
+use App\Support\PaginasError;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Inertia\ExceptionResponse;
+use Inertia\Inertia;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -45,4 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Páginas de error con la marca (403, 404, 419, 429, 500 y 503): app/Support/PaginasError.php.
+        Inertia::handleExceptionsUsing(fn (ExceptionResponse $respuesta) => PaginasError::responder($respuesta));
     })->create();

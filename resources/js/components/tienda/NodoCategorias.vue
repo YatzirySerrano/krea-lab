@@ -11,11 +11,12 @@ defineProps<{
 </script>
 
 <template>
-    <ul class="flex flex-col gap-1.5">
-        <li v-for="nodo in nodos" :key="nodo.id" class="flex flex-col gap-1.5">
+    <ul class="flex flex-col">
+        <li v-for="nodo in nodos" :key="nodo.id" class="flex flex-col">
             <Link
                 :href="nodo.url"
-                class="hover:text-foreground hover:underline"
+                prefetch
+                class="inline-flex min-h-11 items-center rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring lg:min-h-8"
                 :class="
                     activa === nodo.slug
                         ? 'font-medium text-foreground'

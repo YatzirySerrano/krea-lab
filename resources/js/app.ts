@@ -15,6 +15,7 @@ void createInertiaApp({
     layout: (name, page) => {
         switch (true) {
             case name.startsWith('tienda/'):
+            case name.startsWith('errores/'):
                 return StoreLayout;
             case name.startsWith('cuenta/'):
                 return AccountLayout;

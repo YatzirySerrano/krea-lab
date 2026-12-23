@@ -2,7 +2,6 @@
 import { Link, setLayoutProps } from '@inertiajs/vue3';
 import AvisosPagina from '@/components/contenido/AvisosPagina.vue';
 import RenderizadorSecciones from '@/components/marca/RenderizadorSecciones.vue';
-import BarraTienda from '@/components/tienda/BarraTienda.vue';
 import MetaSeo from '@/components/tienda/MetaSeo';
 import { catalogo } from '@/routes/tienda';
 import type { PropsInicio } from '@/types/tienda';
@@ -21,7 +20,6 @@ setLayoutProps({ encabezadoTransparente: abreConHero });
 <template>
     <div class="flex flex-1 flex-col">
         <MetaSeo :seo="pagina.seo" />
-        <BarraTienda v-if="!abreConHero" />
         <AvisosPagina
             :vista-previa="vistaPrevia"
             :pendiente-aprobacion="pagina.pendienteAprobacion"
@@ -39,9 +37,13 @@ setLayoutProps({ encabezadoTransparente: abreConHero });
             <h1 class="titular text-seccion">
                 {{ pagina.titulo }}
             </h1>
+            <p class="max-w-xl text-comercial text-muted-foreground">
+                El contenido de esta página aún no está publicado.
+            </p>
             <Link
                 :href="catalogo()"
-                class="inline-flex h-11 w-fit items-center rounded-full bg-marino px-6 text-comercial font-medium text-crema transition-colors duration-200 hover:bg-marino-profundo focus-visible:ring-2 focus-visible:ring-verde-profundo focus-visible:ring-offset-2 focus-visible:outline-none"
+                prefetch
+                class="inline-flex h-11 w-fit items-center rounded-md bg-marino px-6 text-comercial font-medium text-crema transition-colors duration-(--duracion-micro) hover:bg-marino-profundo focus-visible:ring-2 focus-visible:ring-verde-profundo focus-visible:ring-offset-2 focus-visible:outline-none dark:bg-agua dark:text-marino dark:hover:bg-turquesa"
                 >Ver catálogo</Link
             >
         </section>

@@ -3,7 +3,6 @@ import { Link } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
 import AgregarAlCarrito from '@/components/tienda/AgregarAlCarrito.vue';
-import BarraTienda from '@/components/tienda/BarraTienda.vue';
 import ImagenMedio from '@/components/tienda/ImagenMedio.vue';
 import MetaSeo from '@/components/tienda/MetaSeo';
 import Migas from '@/components/tienda/Migas.vue';
@@ -156,10 +155,8 @@ const dimensiones = computed(() => {
 <template>
     <div class="flex flex-1 flex-col">
         <MetaSeo :seo="seo" />
-        <BarraTienda />
-
         <div
-            class="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-10 sm:px-6"
+            class="contenedor-tienda flex w-full flex-col gap-10 pt-8 pb-20 lg:pt-12"
         >
             <Migas :migas="migas" />
 
@@ -182,8 +179,9 @@ const dimensiones = computed(() => {
                             <ImagenMedio
                                 v-else
                                 :medio="elementoActivo.medio"
+                                :prioridad="indiceGaleria === 0"
                                 carga="eager"
-                                sizes="(min-width: 1024px) 58vw, 100vw"
+                                sizes="(min-width: 1360px) 760px, (min-width: 1024px) 56vw, 100vw"
                                 clase="h-full w-full"
                             />
                         </template>
@@ -198,7 +196,7 @@ const dimensiones = computed(() => {
                         >
                             <button
                                 type="button"
-                                class="size-16 overflow-hidden rounded-md border-2 bg-muted"
+                                class="size-16 overflow-hidden rounded-md border-2 bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                 :class="
                                     i === indiceGaleria
                                         ? 'border-foreground'
@@ -211,6 +209,16 @@ const dimensiones = computed(() => {
                                 <img
                                     v-if="elemento.medio.tipo === 'imagen'"
                                     :src="elemento.medio.url"
+                                    :srcset="elemento.medio.srcset ?? undefined"
+                                    :sizes="
+                                        elemento.medio.srcset
+                                            ? '64px'
+                                            : undefined
+                                    "
+                                    width="64"
+                                    height="64"
+                                    loading="lazy"
+                                    decoding="async"
                                     alt=""
                                     class="h-full w-full object-cover"
                                 />
@@ -228,18 +236,19 @@ const dimensiones = computed(() => {
                         <Link
                             v-if="producto.categoria"
                             :href="producto.categoria.url"
-                            class="text-xs text-muted-foreground hover:underline"
+                            prefetch
+                            class="inline-flex min-h-11 w-fit items-center font-mono text-tecnico tracking-wide text-muted-foreground uppercase outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-6"
                             >{{ producto.categoria.nombre }}</Link
                         >
                         <h1
                             id="titulo-producto"
-                            class="text-3xl font-semibold tracking-tight"
+                            class="titular text-subtitulo lg:text-[2.75rem] lg:leading-tight"
                         >
                             {{ producto.nombre }}
                         </h1>
                         <p
                             v-if="varianteSeleccionada?.sku ?? producto.sku"
-                            class="text-xs text-muted-foreground"
+                            class="font-mono text-xs text-muted-foreground"
                         >
                             SKU {{ varianteSeleccionada?.sku ?? producto.sku }}
                         </p>
@@ -291,7 +300,7 @@ const dimensiones = computed(() => {
                                 v-for="valor in atributo.valores"
                                 :key="valor.id"
                                 type="button"
-                                class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"
+                                class="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-10"
                                 :class="[
                                     seleccion[atributo.id] === valor.id
                                         ? 'border-foreground font-medium'
@@ -509,18 +518,24 @@ const dimensiones = computed(() => {
             <section
                 v-if="relacionados.length"
                 aria-labelledby="titulo-relacionados"
-                class="flex flex-col gap-6 border-t pt-10"
+                class="flex flex-col gap-6 border-t border-sup-borde pt-10"
             >
-                <h2 id="titulo-relacionados" class="text-xl font-semibold">
+                <h2 id="titulo-relacionados" class="titular text-subtitulo">
                     Productos relacionados
                 </h2>
-                <div class="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-4">
-                    <TarjetaProducto
+                <ul
+                    class="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-4 lg:gap-x-6"
+                >
+                    <li
                         v-for="relacionado in relacionados"
                         :key="relacionado.id"
-                        :producto="relacionado"
-                    />
-                </div>
+                    >
+                        <TarjetaProducto
+                            :producto="relacionado"
+                            sizes="(min-width: 1360px) 320px, (min-width: 640px) 24vw, 50vw"
+                        />
+                    </li>
+                </ul>
             </section>
         </div>
     </div>

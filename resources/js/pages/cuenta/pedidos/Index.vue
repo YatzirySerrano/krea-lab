@@ -2,6 +2,8 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { formatearCentavos } from '@/components/catalogo/importes';
 import IndicadorEstado from '@/components/admin/IndicadorEstado.vue';
+import EstadoVacioTienda from '@/components/tienda/EstadoVacioTienda.vue';
+import { catalogo } from '@/routes/tienda';
 import type { Paginado, PedidoResumenCliente } from '@/types/tiendaEnLinea';
 
 defineProps<{ pedidos: Paginado<PedidoResumenCliente> }>();
@@ -27,12 +29,17 @@ function tonoPago(valor: string): 'exito' | 'advertencia' | 'neutro' {
             Mis pedidos
         </h1>
 
-        <p
+        <EstadoVacioTienda
             v-if="pedidos.data.length === 0"
-            class="text-sm text-muted-foreground"
+            titulo="Aún no tienes pedidos"
+            descripcion="Cuando compres en la tienda en línea, aquí verás el pago, la fabricación y el envío de cada pedido."
         >
-            Aún no tienes pedidos.
-        </p>
+            <Link
+                :href="catalogo()"
+                class="inline-flex h-11 items-center rounded-md border border-input px-4 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >Ver catálogo</Link
+            >
+        </EstadoVacioTienda>
 
         <ul v-else class="divide-y rounded-md border bg-surface">
             <li v-for="pedido in pedidos.data" :key="pedido.id">
@@ -77,7 +84,7 @@ function tonoPago(valor: string): 'exito' | 'advertencia' | 'neutro' {
                 <Link
                     v-if="enlace.url"
                     :href="enlace.url"
-                    class="rounded-md border px-3 py-1.5"
+                    class="inline-flex h-11 min-w-11 items-center justify-center rounded-md border px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:min-w-9"
                     :class="
                         enlace.active ? 'bg-foreground text-background' : ''
                     "

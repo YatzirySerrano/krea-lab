@@ -21,7 +21,7 @@ import type { SeccionHero } from '@/types/contenido';
  *
  * - Escritorio con puntero fino: sección fijada ~90 % del viewport; la cámara sigue
  *   al desplazamiento y la escena sale con un fundido.
- * - Móvil: escena estática de calidad reducida, o `medioRespaldo` si existe.
+ * - Móvil y tableta (sin `esEscritorio()`): `medioRespaldo`; three no se descarga.
  * - Sin WebGL, con movimiento reducido o `efectos.escena3d === false`: `medioRespaldo`.
  * - DPR ≤ 1.75, pausa fuera de pantalla y con la pestaña oculta, liberación total al desmontar.
  *
@@ -71,6 +71,21 @@ function alMoverPuntero(evento: PointerEvent): void {
     );
 }
 
+/** Comprobación previa y barata de WebGL para no pedir el chunk de three sin soporte. */
+function hayWebgl(): boolean {
+    try {
+        const prueba = document.createElement('canvas');
+        const contexto =
+            prueba.getContext('webgl2') ?? prueba.getContext('webgl');
+
+        contexto?.getExtension('WEBGL_lose_context')?.loseContext();
+
+        return contexto !== null;
+    } catch {
+        return false;
+    }
+}
+
 async function iniciarEscena(): Promise<void> {
     const reducido = prefiereMovimientoReducido();
     const escritorio = esEscritorio();
@@ -80,7 +95,9 @@ async function iniciarEscena(): Promise<void> {
         return;
     }
 
-    if (!escritorio && respaldo) {
+    // Rendimiento: three (~140 kB gzip) solo se descarga en escritorio y con WebGL disponible.
+    // En móvil y tableta se usa `medioRespaldo` (o el fondo marino si no hay).
+    if (!escritorio || !hayWebgl()) {
         return;
     }
 

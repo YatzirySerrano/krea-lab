@@ -109,24 +109,28 @@ function cerrarSesion(): void {
                         :aria-current="
                             estaActivo(elemento) ? 'page' : undefined
                         "
-                        class="relative inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-(--duracion-rapida) outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        class="relative inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-(--duracion-rapida) outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-10"
                         :class="
                             estaActivo(elemento)
                                 ? 'bg-brand-subtle font-medium text-foreground md:shadow-[inset_2px_0_0_var(--brand)]'
                                 : 'text-muted-foreground hover:bg-accent hover:text-foreground'
                         "
                     >
-                        <component :is="elemento.icono" class="size-4" />
+                        <component
+                            :is="elemento.icono"
+                            class="size-4"
+                            aria-hidden="true"
+                        />
                         {{ elemento.titulo }}
                     </Link>
                     <Link
                         :href="logout()"
                         as="button"
-                        class="inline-flex h-10 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors duration-(--duracion-rapida) outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:mt-4"
+                        class="inline-flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors duration-(--duracion-rapida) outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:mt-4 md:h-10"
                         data-test="cuenta-cerrar-sesion"
                         @click="cerrarSesion"
                     >
-                        <LogOut class="size-4" />
+                        <LogOut class="size-4" aria-hidden="true" />
                         Cerrar sesión
                     </Link>
                 </nav>

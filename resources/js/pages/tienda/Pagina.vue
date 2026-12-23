@@ -2,8 +2,8 @@
 import { setLayoutProps } from '@inertiajs/vue3';
 import AvisosPagina from '@/components/contenido/AvisosPagina.vue';
 import RenderizadorSecciones from '@/components/marca/RenderizadorSecciones.vue';
-import BarraTienda from '@/components/tienda/BarraTienda.vue';
 import MetaSeo from '@/components/tienda/MetaSeo';
+import EstadoVacioTienda from '@/components/tienda/EstadoVacioTienda.vue';
 import Migas from '@/components/tienda/Migas.vue';
 import { formatearFecha } from '@/lib/tienda';
 import type { PropsPagina } from '@/types/tienda';
@@ -21,7 +21,6 @@ setLayoutProps({ encabezadoTransparente: tieneHero });
 <template>
     <div class="flex flex-1 flex-col">
         <MetaSeo :seo="pagina.seo" />
-        <BarraTienda v-if="!tieneHero" />
         <AvisosPagina
             :vista-previa="vistaPrevia"
             :pendiente-aprobacion="pagina.pendienteAprobacion"
@@ -29,7 +28,7 @@ setLayoutProps({ encabezadoTransparente: tieneHero });
 
         <header
             v-if="!tieneHero"
-            class="contenedor-tienda flex w-full flex-col gap-4 pt-10"
+            class="contenedor-tienda flex w-full flex-col gap-4 pt-8 lg:pt-12"
         >
             <Migas :migas="migas" />
             <h1 class="titular text-seccion">
@@ -43,6 +42,15 @@ setLayoutProps({ encabezadoTransparente: tieneHero });
             </p>
         </header>
 
-        <RenderizadorSecciones :secciones="pagina.secciones" />
+        <RenderizadorSecciones
+            v-if="pagina.secciones.length > 0"
+            :secciones="pagina.secciones"
+        />
+        <div v-else class="contenedor-tienda w-full pt-8 pb-20">
+            <EstadoVacioTienda
+                titulo="Contenido pendiente de publicar"
+                descripcion="Esta página todavía no tiene contenido publicado."
+            />
+        </div>
     </div>
 </template>
