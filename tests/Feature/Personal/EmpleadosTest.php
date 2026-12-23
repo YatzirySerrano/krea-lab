@@ -5,6 +5,7 @@ use App\Models\Departamento;
 use App\Models\Empleado;
 use App\Models\RegistroAuditoria;
 use App\Models\Rol;
+use App\Models\SolicitudAusencia;
 use App\Models\User;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Support\Permisos\CatalogoPermisos;
@@ -213,4 +214,60 @@ test('a terminated employee can be reactivated', function () {
 
     expect($empleado->fresh()->estado)->toBe(EstadoEmpleado::Activo)
         ->and($empleado->fresh()->fecha_baja)->toBeNull();
+});
+
+test('nobody links or unlinks their own account, so salary and absence self-checks cannot be bypassed', function () {
+    $rh = usuarioPersonalCon(['personal.empleados.consultar', 'personal.empleados.editar', 'personal.compensaciones.gestionar', 'personal.ausencias.aprobar']);
+    $propio = Empleado::factory()->create(['usuario_id' => $rh->id]);
+
+    $this->actingAs($rh)
+        ->put(route('admin.personal.empleados.update', $propio), datosEmpleado(['usuario_id' => null]))
+        ->assertSessionHasErrors('usuario_id');
+    expect($propio->fresh()->usuario_id)->toBe($rh->id);
+
+    $sinCuenta = Empleado::factory()->create();
+    $otro = usuarioPersonalCon(['personal.empleados.editar']);
+    $this->actingAs($otro)
+        ->put(route('admin.personal.empleados.update', $sinCuenta), datosEmpleado(['usuario_id' => $otro->id]))
+        ->assertSessionHasErrors('usuario_id');
+
+    // Aun si alguien con el permiso superior lo desliga, el historial lo sigue identificando como el titular.
+    $admin = usuarioPersonalCon(['personal.empleados.editar', 'seguridad.usuarios.asignar_roles']);
+    $this->actingAs($admin)
+        ->put(route('admin.personal.empleados.update', $propio), datosEmpleado(['usuario_id' => null]))
+        ->assertSessionHasNoErrors();
+    expect($propio->fresh()->usuario_id)->toBeNull()
+        ->and(RegistroAuditoria::query()->where('accion', 'vincular_usuario')->where('entidad_id', (string) $propio->id)->exists())->toBeTrue();
+
+    $this->actingAs($rh)
+        ->post(route('admin.personal.empleados.compensaciones.store', $propio->fresh()), ['sueldo_base' => '99999', 'periodicidad' => 'mensual', 'vigente_desde' => '2026-01-01'])
+        ->assertForbidden();
+    expect($rh->can('aprobar', SolicitudAusencia::query()->forceCreate([
+        'empleado_id' => $propio->id, 'tipo' => 'vacaciones', 'fecha_inicio' => '2027-02-01', 'fecha_fin' => '2027-02-02', 'dias' => 2, 'estado' => 'solicitada',
+    ])))->toBeFalse();
+});
+
+test('changing an existing link or linking an account with a previous record requires the superior permission', function () {
+    $cuenta = User::factory()->create();
+    $anterior = Empleado::factory()->create(['usuario_id' => $cuenta->id]);
+
+    $this->actingAs($this->rh)
+        ->put(route('admin.personal.empleados.update', $anterior), datosEmpleado(['usuario_id' => null]))
+        ->assertSessionHasErrors('usuario_id');
+
+    $admin = usuarioPersonalCon(['personal.empleados.editar', 'seguridad.usuarios.asignar_roles']);
+    $this->actingAs($admin)->put(route('admin.personal.empleados.update', $anterior), datosEmpleado(['usuario_id' => null]))->assertSessionHasNoErrors();
+
+    $nuevo = Empleado::factory()->create();
+    $this->actingAs($this->rh)
+        ->put(route('admin.personal.empleados.update', $nuevo), datosEmpleado(['usuario_id' => $cuenta->id]))
+        ->assertSessionHasErrors('usuario_id');
+    $this->actingAs($admin)
+        ->put(route('admin.personal.empleados.update', $nuevo), datosEmpleado(['usuario_id' => $cuenta->id]))
+        ->assertSessionHasNoErrors();
+
+    $libre = User::factory()->create();
+    $this->actingAs($this->rh)
+        ->put(route('admin.personal.empleados.update', Empleado::factory()->create()), datosEmpleado(['usuario_id' => $libre->id]))
+        ->assertSessionHasNoErrors();
 });
