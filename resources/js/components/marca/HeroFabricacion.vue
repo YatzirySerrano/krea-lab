@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
         >
             <div
                 ref="escenario"
-                class="absolute inset-x-0 top-0 -z-10 h-[56svh] lg:inset-y-0 lg:right-0 lg:left-[46%] lg:h-auto"
+                class="absolute inset-x-0 top-0 -z-10 h-[56svh] lg:top-(--altura-encabezado) lg:right-0 lg:bottom-0 lg:left-[46%] lg:h-auto"
                 aria-hidden="true"
                 data-sin-parallax
             >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { ChevronDown, Search, ShoppingBag, X } from '@lucide/vue';
+import { ChevronDown, Search, ShoppingBag, UserRound, X } from '@lucide/vue';
 import {
     computed,
     nextTick,
@@ -18,11 +18,11 @@ import {
 } from '@/composables/useSiteMotion';
 import {
     accesosPublicos,
+    construirNavegacionPublica,
     estaActivoPublico,
-    navegacionPublica,
 } from '@/lib/navegacionPublica';
 import type { ElementoNavegacionPublica } from '@/lib/navegacionPublica';
-import { home, login, register } from '@/routes';
+import { home, login } from '@/routes';
 // Acción del controlador (archivo propio): el índice `@/routes/admin` arrastraría todas las rutas del ERP.
 import panel from '@/actions/App/Http/Controllers/Admin/PanelController';
 import { inicio as inicioCuenta } from '@/routes/cuenta';
@@ -43,7 +43,8 @@ const props = withDefaults(
         ocultable?: boolean;
         /** Páginas de compra: encabezado siempre visible. */
         compra?: boolean;
-        elementos?: ElementoNavegacionPublica[];
+        /** Por omisión: base + páginas editoriales publicadas (`construirNavegacionPublica`). */
+        elementos?: ElementoNavegacionPublica[] | null;
         busquedaUrl?: string | null;
         carritoUrl?: string | null;
         carritoCantidad?: number | null;
@@ -53,7 +54,7 @@ const props = withDefaults(
         transparente: false,
         ocultable: true,
         compra: false,
-        elementos: () => navegacionPublica,
+        elementos: null,
         busquedaUrl: accesosPublicos.busqueda,
         carritoUrl: accesosPublicos.carrito,
         carritoCantidad: null,
@@ -66,6 +67,9 @@ const page = usePage();
 const usuario = computed(() => page.props.auth?.user ?? null);
 const accesoErp = computed(() => page.props.auth?.accesoErp === true);
 const urlActual = computed(() => page.url);
+const elementosNavegacion = computed(
+    () => props.elementos ?? construirNavegacionPublica(page.props.tienda?.pie),
+);
 
 const encabezado = ref<HTMLElement | null>(null);
 const desplazado = ref(false);
@@ -309,10 +313,10 @@ const claseEnlace =
 
             <nav
                 aria-label="Principal"
-                class="hidden flex-1 items-center gap-7 pl-6 lg:flex"
+                class="hidden flex-1 items-center gap-5 pl-6 lg:flex xl:gap-7"
             >
                 <template
-                    v-for="(elemento, indice) in elementos"
+                    v-for="(elemento, indice) in elementosNavegacion"
                     :key="elemento.href"
                 >
                     <div
@@ -446,34 +450,28 @@ const claseEnlace =
 
                 <nav
                     aria-label="Cuenta"
-                    class="hidden items-center gap-5 lg:flex"
+                    class="hidden items-center gap-1 lg:flex"
                 >
-                    <template v-if="usuario">
-                        <Link
-                            v-if="accesoErp"
-                            :href="panel()"
-                            :class="claseEnlace"
-                            >ERP</Link
-                        >
-                        <Link :href="inicioCuenta()" :class="claseEnlace"
-                            >Mi cuenta</Link
-                        >
-                    </template>
-                    <template v-else>
-                        <Link :href="login()" :class="claseEnlace"
-                            >Ingresar</Link
-                        >
-                        <Link
-                            :href="register()"
-                            class="inline-flex h-10 items-center rounded-md border border-crema/30 px-4 text-sm text-crema transition-colors duration-(--duracion-micro) outline-none hover:border-agua hover:text-agua focus-visible:ring-2 focus-visible:ring-agua"
-                            >Crear cuenta</Link
-                        >
-                    </template>
+                    <Link
+                        v-if="usuario && accesoErp"
+                        :href="panel()"
+                        :class="claseEnlace"
+                        class="px-2"
+                        >ERP</Link
+                    >
+                    <Link
+                        :href="usuario ? inicioCuenta() : login()"
+                        class="inline-flex size-11 items-center justify-center rounded-sm text-crema-tenue outline-none hover:text-crema focus-visible:ring-2 focus-visible:ring-agua"
+                        :aria-label="usuario ? 'Mi cuenta' : 'Ingresar'"
+                        data-acceso-cuenta
+                    >
+                        <UserRound class="size-5" aria-hidden="true" />
+                    </Link>
                 </nav>
 
                 <MenuMovilPublico
                     v-model:abierto="menuAbierto"
-                    :elementos="elementos"
+                    :elementos="elementosNavegacion"
                     :url-actual="urlActual"
                     class="lg:hidden"
                 />

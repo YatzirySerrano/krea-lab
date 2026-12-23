@@ -7,6 +7,7 @@ import PiePublico from '@/components/publico/PiePublico.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useSiteMotion } from '@/composables/useSiteMotion';
 import { useTransicionesPagina } from '@/composables/useTransicionesPagina';
+import { ESLOGAN_MARCA } from '@/lib/marca';
 import { accesosPublicos } from '@/lib/navegacionPublica';
 import type { DatosTienda } from '@/types/tienda';
 
@@ -39,7 +40,7 @@ const props = withDefaults(
         encabezadoTransparente: false,
         compra: false,
         progresoLectura: true,
-        eslogan: 'Hecho para ti',
+        eslogan: ESLOGAN_MARCA,
         busquedaUrl: accesosPublicos.busqueda,
         carritoUrl: accesosPublicos.carrito,
         carritoCantidad: null,
