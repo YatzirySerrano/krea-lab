@@ -48,6 +48,10 @@ final class ClasificadorDatosAuditoria
             'margen_centavos' => CategoriaDatoAuditoria::Costo,
             'margen_porcentaje' => CategoriaDatoAuditoria::Costo,
         ],
+        'configuracion' => [
+            // RFC de la propia empresa (datos fiscales que se imprimen en comprobantes).
+            'rfc' => CategoriaDatoAuditoria::Publico,
+        ],
         'catalogo' => [
             // Sobreprecio de venta de una opción de personalización: lo paga el cliente y es público.
             'costo_adicional_centavos' => CategoriaDatoAuditoria::Publico,
