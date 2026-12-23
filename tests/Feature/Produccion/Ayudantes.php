@@ -1,7 +1,11 @@
 <?php
 
+use App\Actions\Produccion\GestionarVersionesReceta;
 use App\Enums\ClaveTarifaCosteo;
 use App\Enums\TipoComponenteReceta;
+use App\Enums\TipoMovimientoInventario;
+use App\Enums\TipoProducto;
+use App\Models\Almacen;
 use App\Models\ArticuloInventario;
 use App\Models\Maquina;
 use App\Models\Material;
@@ -11,7 +15,9 @@ use App\Models\Rol;
 use App\Models\TarifaCosteo;
 use App\Models\UnidadMedida;
 use App\Models\User;
+use App\Models\VarianteProducto;
 use App\Models\VersionReceta;
+use App\Services\Inventario\ServicioInventario;
 use App\Support\Permisos\CatalogoPermisos;
 use Illuminate\Support\Str;
 
@@ -70,5 +76,42 @@ if (! function_exists('escenarioEjemploCosteo')) {
         }
 
         return ['version' => $version->fresh() ?? $version, 'filamento' => $filamento, 'maquina' => $maquina];
+    }
+}
+
+if (! function_exists('mundoProduccion')) {
+    /**
+     * Receta activa del ejemplo §5.2 (120 g de filamento con 5 % de merma, una caja, 180 min de máquina y 15 min de
+     * mano de obra por pieza) para una variante con inventario, con existencias reales en un almacén predeterminado
+     * (filamento a 0.35 c/g y cajas a 800 c). Valores ilustrativos, no comerciales.
+     *
+     * @return array{version: VersionReceta, variante: VarianteProducto, almacen: Almacen, filamento: ArticuloInventario, caja: ArticuloInventario, maquina: Maquina, usuario: User}
+     */
+    function mundoProduccion(string $filamentoGramos = '10000', string $cajas = '100', TipoProducto $tipo = TipoProducto::BajoPedido): array
+    {
+        $datos = escenarioEjemploCosteo();
+        $usuario = User::factory()->conRol(CatalogoPermisos::ROL_SUPERADMINISTRADOR)->create();
+        $almacen = Almacen::factory()->create(['es_predeterminado' => true]);
+        $version = $datos['version'];
+        $producto = $version->receta->producto;
+        $producto->forceFill(['tipo' => $tipo])->save();
+        $variante = VarianteProducto::factory()->conInventario()->create(['producto_id' => $producto->id]);
+        $caja = $version->componentes->firstWhere('tipo', TipoComponenteReceta::Empaque)->articulo;
+
+        $inventario = app(ServicioInventario::class);
+        $inventario->registrar($datos['filamento'], $almacen, TipoMovimientoInventario::InventarioInicial, $filamentoGramos, '0.35');
+        $inventario->registrar($caja, $almacen, TipoMovimientoInventario::InventarioInicial, $cajas, '800');
+
+        app(GestionarVersionesReceta::class)->activar($version, $usuario);
+
+        return [
+            'version' => $version->fresh() ?? $version,
+            'variante' => $variante,
+            'almacen' => $almacen,
+            'filamento' => $datos['filamento']->fresh() ?? $datos['filamento'],
+            'caja' => $caja->fresh() ?? $caja,
+            'maquina' => $datos['maquina'],
+            'usuario' => $usuario,
+        ];
     }
 }

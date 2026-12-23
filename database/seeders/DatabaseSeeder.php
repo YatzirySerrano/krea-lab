@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             FinanzasSeeder::class,
             PuntoVentaSeeder::class,
             MaquinariaSeeder::class,
+            ProduccionSeeder::class,
             PersonalSeeder::class,
             ContenidoSeeder::class,
             PosventaSeeder::class,

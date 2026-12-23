@@ -2,8 +2,11 @@
 
 use App\Actions\Compras\GestionarOrdenesCompra;
 use App\Actions\Compras\RegistrarRecepcionCompra;
+use App\Actions\Finanzas\RegistrarDocumentoCompra;
 use App\Enums\EstadoOrdenCompra;
+use App\Enums\NaturalezaDocumento;
 use App\Models\Almacen;
+use App\Models\DocumentoSaldo;
 use App\Models\Impuesto;
 use App\Models\Material;
 use App\Models\MovimientoInventario;
@@ -61,6 +64,26 @@ test('partial and final receptions create inventory entries at real acquisition 
     expect($orden->fresh()->estado)->toBe(EstadoOrdenCompra::Recibida)
         ->and(MovimientoInventario::query()->count())->toBe(2)
         ->and($this->material->articulo->fresh()->costo_promedio)->toBe('35.400000');
+});
+
+test('each reception creates its payable in the same transaction, once', function () {
+    $orden = ordenDePrueba($this);
+    $this->ordenes->enviar($orden);
+    $linea = $orden->lineas()->sole();
+
+    $recepcion = $this->recepciones->ejecutar($orden, [['linea_orden_compra_id' => $linea->id, 'cantidad' => '400', 'costo_unitario' => '36']], $this->almacen, '2026-12-03', $this->actor);
+    $documento = DocumentoSaldo::query()->sole();
+
+    expect($documento->naturaleza)->toBe(NaturalezaDocumento::PorPagar)
+        ->and($documento->origen_id)->toBe($recepcion->id)
+        ->and([$documento->subtotal_centavos, $documento->impuesto_centavos, $documento->total_centavos])->toBe([14400, 2304, 16704])
+        ->and(app(RegistrarDocumentoCompra::class)->ejecutar($recepcion, $this->actor)->id)->toBe($documento->id)
+        ->and(DocumentoSaldo::query()->count())->toBe(1);
+
+    expect(fn () => $this->recepciones->ejecutar($orden, [['linea_orden_compra_id' => $linea->id, 'cantidad' => '601']], $this->almacen, '2026-12-04', $this->actor))
+        ->toThrow(ValidationException::class);
+
+    expect(DocumentoSaldo::query()->count())->toBe(1);
 });
 
 test('receiving more than pending is rejected without side effects', function () {

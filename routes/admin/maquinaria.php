@@ -43,6 +43,7 @@ Route::prefix('maquinaria')->name('maquinaria.')->group(function () {
     Route::post('maquinas/{maquina}/incidencias', [MantenimientoController::class, 'incidencia'])->name('incidencias.store');
     Route::post('mantenimientos/{mantenimiento}/iniciar', [MantenimientoController::class, 'iniciar'])->name('mantenimientos.iniciar');
     Route::post('mantenimientos/{mantenimiento}/completar', [MantenimientoController::class, 'completar'])->name('mantenimientos.completar');
+    Route::post('mantenimientos/{mantenimiento}/cuenta-por-pagar', [MantenimientoController::class, 'cuentaPorPagar'])->name('mantenimientos.cuenta_por_pagar');
     Route::post('mantenimientos/{mantenimiento}/cancelar', [MantenimientoController::class, 'cancelar'])->name('mantenimientos.cancelar');
 
     Route::get('alertas', [AlertaMantenimientoController::class, 'index'])->name('alertas.index');

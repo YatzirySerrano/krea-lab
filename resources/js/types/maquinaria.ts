@@ -42,6 +42,8 @@ export type MaquinaDatos = {
     almacen_id: number | null;
     ubicacion: string | null;
     usuario_id: number | null;
+    /** Empleado operador responsable (catálogo de personal). */
+    empleado_id: number | null;
     estado: EstadoMaquina;
     horometro_inicial_horas: string;
     horometro_horas: string;
@@ -59,6 +61,7 @@ export type MaquinaDetalle = MaquinaDatos & {
     tipo: string;
     almacen: string | null;
     responsable: string | null;
+    empleado_responsable: string | null;
     estado_etiqueta: string;
     disponible: boolean;
     garantia_vigente: boolean | null;
@@ -98,6 +101,8 @@ export type MantenimientoFila = {
     motivo_cancelacion: string | null;
     costo_refacciones_centavos: number | null;
     costo_servicio_centavos: number | null;
+    /** El costo de servicio ya generó su documento por pagar en finanzas. */
+    tiene_cuenta_por_pagar: boolean;
 };
 
 export type PlanMantenimiento = {
@@ -182,4 +187,5 @@ export type OpcionesFormularioMaquina = {
     tipos: OpcionSelector[];
     almacenes: OpcionSelector[];
     responsables: OpcionSelector[];
+    empleados: OpcionSelector[];
 };

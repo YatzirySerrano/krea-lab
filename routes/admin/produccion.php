@@ -1,17 +1,21 @@
 <?php
 
+use App\Http\Controllers\Admin\Produccion\CicloOrdenProduccionController;
 use App\Http\Controllers\Admin\Produccion\ComponenteRecetaController;
 use App\Http\Controllers\Admin\Produccion\CosteoController;
 use App\Http\Controllers\Admin\Produccion\OperacionRecetaController;
+use App\Http\Controllers\Admin\Produccion\OrdenProduccionController;
 use App\Http\Controllers\Admin\Produccion\RecetaController;
+use App\Http\Controllers\Admin\Produccion\TableroProduccionController;
 use App\Http\Controllers\Admin\Produccion\TarifaCosteoController;
+use App\Http\Controllers\Admin\Produccion\TiempoOrdenProduccionController;
 use App\Http\Controllers\Admin\Produccion\VersionRecetaController;
 use Illuminate\Support\Facades\Route;
 
 /*
 | Módulo «produccion» del ERP. Se carga dentro del grupo `admin.` (auth, verified, erp) de routes/admin.php.
 | Cada ruta se autoriza además con su permiso o policy.
-| Este bloque cubre recetas, tarifas y costeo; las órdenes de producción las agregará un bloque posterior.
+| Recetas, tarifas, costeo, órdenes de producción (ciclo, tiempos, hoja de taller), tablero y pantalla de taller.
 */
 
 Route::prefix('produccion')->name('produccion.')->group(function () {
@@ -39,4 +43,31 @@ Route::prefix('produccion')->name('produccion.')->group(function () {
 
     Route::get('costeo', [CosteoController::class, 'index'])->name('costeo.index');
     Route::get('costeo/{receta}', [CosteoController::class, 'show'])->name('costeo.show');
+
+    Route::get('tablero', [TableroProduccionController::class, 'index'])->name('tablero');
+    Route::get('taller', [TableroProduccionController::class, 'taller'])->name('taller');
+
+    Route::resource('ordenes', OrdenProduccionController::class)
+        ->only(['index', 'create', 'store', 'show'])
+        ->parameters(['ordenes' => 'orden']);
+    Route::get('ordenes/{orden}/hoja-trabajo', [OrdenProduccionController::class, 'hojaTrabajo'])->name('ordenes.hoja');
+    Route::post('lineas-pedido/{linea}/orden', [OrdenProduccionController::class, 'desdeLinea'])->name('ordenes.desde_linea');
+
+    Route::controller(CicloOrdenProduccionController::class)->prefix('ordenes/{orden}')->name('ordenes.')->group(function () {
+        Route::post('planificar', 'planificar')->name('planificar');
+        Route::post('liberar', 'liberar')->name('liberar');
+        Route::post('maquina', 'asignarMaquina')->name('maquina');
+        Route::post('iniciar', 'iniciar')->name('iniciar');
+        Route::post('pausar', 'pausar')->name('pausar');
+        Route::post('reanudar', 'reanudar')->name('reanudar');
+        Route::post('consumo-real', 'consumoReal')->name('consumo');
+        Route::post('control-calidad', 'controlCalidad')->name('calidad');
+        Route::post('terminar', 'terminar')->name('terminar');
+        Route::post('cancelar', 'cancelar')->name('cancelar');
+        Route::post('dividir', 'dividir')->name('dividir');
+        Route::post('retrabajo', 'retrabajo')->name('retrabajo');
+    });
+
+    Route::post('ordenes/{orden}/tiempos', [TiempoOrdenProduccionController::class, 'store'])->name('tiempos.store');
+    Route::post('ordenes/{orden}/tiempos/{tiempo}/anular', [TiempoOrdenProduccionController::class, 'anular'])->name('tiempos.anular');
 });

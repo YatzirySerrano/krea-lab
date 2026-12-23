@@ -7,7 +7,7 @@ use Tests\Feature\Finanzas\MundoFinanciero;
 /*
 | FINANCIAL_SCENARIOS §4 y §5. Cada escenario se ejecuta con las Actions reales, compara registros y deltas de
 | `IndicadoresFinancieros` contra su tabla y termina verificando las invariantes globales (G2, G3, G4).
-| Los escenarios de producción (E05, E07-B, E19-T2, E20, E21-B, E22-producción, R11) esperan ese módulo.
+| Los escenarios de producción (E05, E07-B, E19-T2, E20, E21-B, E22, R11) usan las Actions de producción y maquinaria.
 */
 
 afterEach(fn () => Carbon::setTestNow());
@@ -42,6 +42,13 @@ test('escenario financiero', function (string $escenario) {
     'prestamo_recepcion_intereses_y_abono',
     'compra_de_maquinaria',
     'merma_de_almacen',
+    'pedido_pagado_antes_de_fabricar',
+    'cancelacion_con_produccion_en_proceso',
+    'compra_de_maquinaria_y_depreciacion',
+    'consumo_de_inventario_en_produccion',
+    'merma_de_almacen_y_de_produccion',
+    'produccion_terminada',
+    'costo_de_produccion_capitalizable',
 ]);
 
 test('conciliación entre escenarios', function (array $cadena, array $esperado) {
@@ -65,5 +72,6 @@ test('conciliación entre escenarios', function (array $cadena, array $esperado)
     'conciliacion_r8' => [['reembolso_parcial_antes_de_entregar'], ['VN' => 70000, 'Cob' => 81200, 'Fop' => 81200, 'UB' => 30000, 'Inv' => -40000]],
     'conciliacion_r9' => [['liquidacion_openpay_a_banco'], ['VN' => 100000, 'Cob' => 116000, 'Fop' => 111808, 'UB' => 60000, 'GO' => 3614, 'Inv' => -40000]],
     'conciliacion_r10' => [['pago_posterior_al_proveedor'], ['Fop' => -406000, 'Inv' => 350000]],
+    'conciliacion_r11' => [['consumo_de_inventario_en_produccion', 'produccion_terminada'], []],
     'conciliacion_r12' => [['transferencia_interna'], []],
 ]);

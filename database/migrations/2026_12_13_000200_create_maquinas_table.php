@@ -10,7 +10,7 @@ return new class extends Migration
      * Máquinas del taller. Se dan de baja (estado `baja`), nunca se eliminan.
      * `horometro_horas` = `horometro_inicial_horas` + Σ minutos de usos vigentes / 60 (lo mantiene RegistrarUsoMaquina).
      * Costos en centavos; tarifa operativa por hora DECIMAL(18,6); potencia nominal en watts.
-     * El vínculo con `empleados` (responsable) lo agregará el líder: hoy el responsable es un usuario.
+     * Responsable: `empleado_id` (personal del taller); `usuario_id` se conserva como usuario del ERP a cargo.
      */
     public function up(): void
     {
@@ -31,6 +31,7 @@ return new class extends Migration
             $table->string('ubicacion', 160)->nullable();
             $table->string('estado', 30)->default('operativa')->index();
             $table->foreignId('usuario_id')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('empleado_id')->nullable()->constrained('empleados')->restrictOnDelete();
             $table->decimal('horometro_inicial_horas', 14, 4)->default(0);
             $table->decimal('horometro_horas', 14, 4)->default(0);
             $table->decimal('potencia_watts', 14, 4)->nullable();

@@ -9,7 +9,8 @@ return new class extends Migration
     /**
      * Mantenimientos preventivos y correctivos. Las incidencias (fallas) son correctivos con
      * `es_incidencia = true`. Se cancelan por estado, nunca se eliminan.
-     * `documento_saldo_id` (gasto real en finanzas) lo agregará el líder al integrar finanzas.
+     * Los costos son informativos; el gasto real del servicio es el documento por pagar `documento_saldo_id`
+     * (FINANCIAL_RULES §2.2), creado con `RegistrarGasto` una sola vez por mantenimiento.
      */
     public function up(): void
     {
@@ -33,6 +34,7 @@ return new class extends Migration
             $table->text('notas')->nullable();
             $table->string('estado_maquina_anterior', 30)->nullable();
             $table->string('motivo_cancelacion', 500)->nullable();
+            $table->foreignId('documento_saldo_id')->nullable()->constrained('documentos_saldo')->restrictOnDelete();
             $table->foreignId('creado_por')->nullable()->constrained('users')->restrictOnDelete();
             $table->foreignId('completado_por')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamps();

@@ -34,6 +34,7 @@ use LogicException;
  * @property string|null $notas
  * @property EstadoMaquina|null $estado_maquina_anterior
  * @property string|null $motivo_cancelacion
+ * @property int|null $documento_saldo_id
  * @property int|null $creado_por
  * @property int|null $completado_por
  * @property CarbonImmutable|null $created_at
@@ -95,5 +96,15 @@ class MantenimientoMaquina extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(PlanMantenimiento::class, 'plan_mantenimiento_id');
+    }
+
+    /**
+     * Documento por pagar del costo de servicio (gasto real en finanzas).
+     *
+     * @return BelongsTo<DocumentoSaldo, $this>
+     */
+    public function documentoSaldo(): BelongsTo
+    {
+        return $this->belongsTo(DocumentoSaldo::class, 'documento_saldo_id');
     }
 }

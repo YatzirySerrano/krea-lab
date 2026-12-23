@@ -779,5 +779,22 @@ Implementada en `tests/Feature/Finanzas/EscenariosTest.php` (datasets por escena
 - E13 (pago posterior al proveedor) usa los documentos por recepción parcial que genera `RegistrarDocumentoCompra`.
 - Inventario previo de filamento y acrílico se registra en 2025, fuera del rango medido, para que R10 y G4 midan
   solo los hechos del escenario.
-- Sin probar por depender de producción/maquinaria (módulos aún no implementados): E05, E07-B, E19-T2, E20,
-  E21-B, la parte de producción de E22 y R11.
+- Producción y maquinaria (ola 2, agente de producción): todos probados con las Actions reales.
+    - `MundoFinanciero` agrega en 2025 dos productos fabricados sobre pedido con receta activa: **P** (material
+      32000 + empaque 8000 = 40000 por pieza) y **Q** (120 g de filamento a CPP 35 con 5 % de merma + empaque 800).
+    - E05 `'pedido_pagado_antes_de_fabricar'` ✔ — la OP de la línea es idempotente; terminarla no crea venta.
+    - E07-B `'cancelacion_con_produccion_en_proceso'` ✔ — se cancela con `CancelarPedidoConProduccion`
+      (cancela la OP en proceso y luego el pedido); merma −40000 con clave `op:{id}:merma:1`.
+    - E19-T2 `'compra_de_maquinaria_y_depreciacion'` ✔ — 6 000 min de uso registrados = GO +27000, sin documento,
+      pago ni movimiento financiero.
+    - E20 `'consumo_de_inventario_en_produccion'` ✔ — no existe el tipo `ajuste_consumo_produccion`: el ajuste es un
+      `consumo_produccion` con clave `op:{id}:ajuste:{componente}`. El consumo real (1 300 g) se registra con la OP
+      en proceso (`registrarConsumoReal`), no al cierre, para que E21-B pueda cancelarla.
+    - E21-B `'merma_de_almacen_y_de_produccion'` ✔ (incluye A) — la cancelación reintegra lo consumido y lo da de
+      baja como `merma` desde el almacén (PRODUCTION.md §10); GO +53500, Inv −53500.
+    - E22 `'produccion_terminada'` (terminación) y `'costo_de_produccion_capitalizable'` (terminación + venta) ✔ —
+      no existe `entrada_producto_terminado`: la entrada es `entrada_produccion` con clave `op:{id}:entrada`,
+      costo unitario 5350.000000.
+    - R11 `'conciliacion_r11'` (E20 + terminación de E22) ✔ — todos los deltas en cero.
+    - El inventario (`Inv`) incluye la producción en proceso (`IndicadoresFinancieros::produccionEnProceso`):
+      consumir material no cambia el total.

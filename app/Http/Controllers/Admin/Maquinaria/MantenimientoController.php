@@ -10,9 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Maquinaria\CompletarMantenimientoRequest;
 use App\Http\Requests\Admin\Maquinaria\ProgramarMantenimientoRequest;
 use App\Models\AlertaMantenimiento;
+use App\Models\CategoriaFinanciera;
 use App\Models\MantenimientoMaquina;
 use App\Models\Maquina;
 use App\Models\User;
+use App\Support\Decimal;
 use App\Support\Formato;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -148,8 +150,38 @@ class MantenimientoController extends Controller
     {
         /** @var User $usuario */
         $usuario = $request->user();
-        $accion->completar($mantenimiento, $request->datos(), $usuario);
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Mantenimiento completado.']);
+        $cuentaPorPagar = $request->cuentaPorPagar();
+
+        if ($cuentaPorPagar !== null) {
+            Gate::authorize('finanzas.gastos.registrar');
+        }
+
+        $completado = $accion->completar($mantenimiento, $request->datos(), $usuario, $cuentaPorPagar);
+        $mensaje = $completado->documento_saldo_id !== null ? 'Mantenimiento completado; cuenta por pagar registrada.' : 'Mantenimiento completado.';
+        Inertia::flash('toast', ['type' => 'success', 'message' => $mensaje]);
+
+        return back();
+    }
+
+    /**
+     * Cuenta por pagar del costo de servicio de un mantenimiento ya completado (idempotente).
+     */
+    public function cuentaPorPagar(Request $request, MantenimientoMaquina $mantenimiento, GestionarMantenimientos $accion): RedirectResponse
+    {
+        Gate::authorize('maquinaria.mantenimientos.registrar');
+        Gate::authorize('finanzas.gastos.registrar');
+
+        $datos = $request->validate([
+            'categoria_financiera_id' => ['required', 'integer', Rule::exists('categorias_financieras', 'id')->where('activa', true)],
+            'impuesto' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
+            'fecha_vencimiento' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        /** @var User $usuario */
+        $usuario = $request->user();
+        $impuesto = isset($datos['impuesto']) ? Decimal::redondearEntero(Decimal::multiplicar(Decimal::normalizar((string) $datos['impuesto'], 2), '100', 2)) : 0;
+
+        $accion->registrarCuentaPorPagar($mantenimiento, CategoriaFinanciera::query()->findOrFail((int) $datos['categoria_financiera_id']), $impuesto, $usuario, $datos['fecha_vencimiento'] ?? null);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cuenta por pagar registrada.']);
 
         return back();
     }
@@ -193,6 +225,7 @@ class MantenimientoController extends Controller
             'motivo_cancelacion' => $m->motivo_cancelacion,
             'costo_refacciones_centavos' => $verCostos ? $m->costo_refacciones_centavos : null,
             'costo_servicio_centavos' => $verCostos ? $m->costo_servicio_centavos : null,
+            'tiene_cuenta_por_pagar' => $m->documento_saldo_id !== null,
         ];
     }
 }

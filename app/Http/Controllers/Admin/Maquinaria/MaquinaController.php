@@ -5,16 +5,20 @@ namespace App\Http\Controllers\Admin\Maquinaria;
 use App\Actions\Maquinaria\CambiarEstadoMaquina;
 use App\Actions\Maquinaria\EvaluarAlertasMantenimiento;
 use App\Enums\EstadoAlertaMantenimiento;
+use App\Enums\EstadoEmpleado;
 use App\Enums\EstadoMaquina;
 use App\Enums\TipoDocumentoMaquina;
 use App\Enums\TipoMantenimiento;
 use App\Enums\TipoRefaccion;
+use App\Enums\TipoResultado;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\Maquinaria\GuardarMaquinaRequest;
 use App\Models\AlertaMantenimiento;
 use App\Models\Almacen;
 use App\Models\ArticuloInventario;
+use App\Models\CategoriaFinanciera;
 use App\Models\DocumentoMaquina;
+use App\Models\Empleado;
 use App\Models\MantenimientoMaquina;
 use App\Models\Maquina;
 use App\Models\PlanMantenimiento;
@@ -123,7 +127,7 @@ class MaquinaController extends Controller
         $verCostosMantenimiento = $verCostos || $usuario->can('maquinaria.mantenimientos.registrar');
         $gestionaDocumentos = $usuario->can('maquinaria.documentos.gestionar');
 
-        $maquina->load(['tipo', 'almacen', 'responsable']);
+        $maquina->load(['tipo', 'almacen', 'responsable', 'empleadoResponsable:id,nombres,apellidos']);
 
         $usos = $maquina->usos()->with('registrador:id,name')->latest('inicio')->latest('id')
             ->paginate(15, pageName: 'pagina_usos')->withQueryString()
@@ -145,6 +149,7 @@ class MaquinaController extends Controller
                 'tipo' => $maquina->tipo->nombre,
                 'almacen' => $maquina->almacen?->nombre,
                 'responsable' => $maquina->responsable?->name,
+                'empleado_responsable' => $maquina->empleadoResponsable?->nombre_completo,
                 'estado_etiqueta' => $maquina->estado->etiqueta(),
                 'disponible' => $maquina->estaDisponible(),
                 'garantia_vigente' => $maquina->garantia_hasta !== null ? $maquina->garantia_hasta->endOfDay()->isFuture() : null,
@@ -199,7 +204,13 @@ class MaquinaController extends Controller
                 'verMantenimientos' => $verMantenimientos,
                 'gestionarDocumentos' => $gestionaDocumentos,
                 'verCostos' => $verCostos,
+                'registrarCuentaPorPagar' => $usuario->can('finanzas.gastos.registrar'),
             ],
+            'categoriasGasto' => $usuario->can('finanzas.gastos.registrar') ? CategoriaFinanciera::query()
+                ->where('activa', true)
+                ->whereIn('tipo_resultado', array_map(fn (TipoResultado $t): string => $t->value, TipoResultado::registrablesComoGasto()))
+                ->orderBy('nombre')->get(['id', 'nombre', 'clave'])
+                ->map(fn (CategoriaFinanciera $c): array => ['valor' => (string) $c->id, 'etiqueta' => $c->nombre, 'clave' => $c->clave])->values()->all() : [],
         ]);
     }
 
@@ -268,6 +279,7 @@ class MaquinaController extends Controller
             'almacen_id' => $maquina->almacen_id,
             'ubicacion' => $maquina->ubicacion,
             'usuario_id' => $maquina->usuario_id,
+            'empleado_id' => $maquina->empleado_id,
             'estado' => $maquina->estado->value,
             'horometro_inicial_horas' => $maquina->horometro_inicial_horas,
             'horometro_horas' => $maquina->horometro_horas,
@@ -336,6 +348,8 @@ class MaquinaController extends Controller
             'responsables' => User::query()->where('activo', true)->orderBy('name')->get(['id', 'name'])
                 ->filter(fn (User $u): bool => $u->can('erp.acceder'))
                 ->map(fn (User $u): array => ['valor' => (string) $u->id, 'etiqueta' => $u->name])->values()->all(),
+            'empleados' => Empleado::query()->where('estado', EstadoEmpleado::Activo->value)->orderBy('nombres')->get(['id', 'nombres', 'apellidos'])
+                ->map(fn (Empleado $e): array => ['valor' => (string) $e->id, 'etiqueta' => $e->nombre_completo])->values()->all(),
         ];
     }
 
