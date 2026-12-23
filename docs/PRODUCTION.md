@@ -45,17 +45,17 @@ borrador ──► planificada ──► en_cola ──► en_proceso ──► 
 cancelada ◄───────┴─────────────┴───────────┘
 ```
 
-| Desde                                | Hacia                                | Condición / efecto                                                                              |
-| ------------------------------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `borrador`                           | `planificada`                        | Tiene versión de receta activa; se congela `version_receta_id` y se calculan consumos estimados |
-| `planificada`                        | `en_cola`                            | Material apartado en `reservas_inventario` (todo o nada, sin faltante autorizado); máquina asignada |
+| Desde                                | Hacia                                | Condición / efecto                                                                                            |
+| ------------------------------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `borrador`                           | `planificada`                        | Tiene versión de receta activa; se congela `version_receta_id` y se calculan consumos estimados               |
+| `planificada`                        | `en_cola`                            | Material apartado en `reservas_inventario` (todo o nada, sin faltante autorizado); máquina asignada           |
 | `en_cola`                            | `en_proceso`                         | Se registra `iniciada_en`, operador y máquina; los consumos (§3) consumen las reservas; el sobrante se libera |
-| `en_proceso`                         | `pausada` / `pausada` → `en_proceso` | Motivo obligatorio (falla, falta material, cambio de turno)                                     |
-| `en_proceso`                         | `control_calidad`                    | Se capturan unidades producidas y consumo real                                                  |
-| `control_calidad`                    | `terminada`                          | Unidades aprobadas > 0; entrada de producto terminado; costo real calculado                     |
-| `control_calidad`                    | `rechazada`                          | Todas las unidades rechazadas; merma; puede generar OP de `retrabajo`                           |
-| `borrador`, `planificada`, `en_cola` | `cancelada`                          | Libera las reservas de material (solo `en_cola` las tiene); sin consumos                        |
-| `en_proceso`, `pausada`              | `cancelada`                          | Permiso `produccion.ordenes.cancelar_en_proceso`; el material consumido se registra como merma  |
+| `en_proceso`                         | `pausada` / `pausada` → `en_proceso` | Motivo obligatorio (falla, falta material, cambio de turno)                                                   |
+| `en_proceso`                         | `control_calidad`                    | Se capturan unidades producidas y consumo real                                                                |
+| `control_calidad`                    | `terminada`                          | Unidades aprobadas > 0; entrada de producto terminado; costo real calculado                                   |
+| `control_calidad`                    | `rechazada`                          | Todas las unidades rechazadas; merma; puede generar OP de `retrabajo`                                         |
+| `borrador`, `planificada`, `en_cola` | `cancelada`                          | Libera las reservas de material (solo `en_cola` las tiene); sin consumos                                      |
+| `en_proceso`, `pausada`              | `cancelada`                          | Permiso `produccion.ordenes.cancelar_en_proceso`; el material consumido se registra como merma                |
 
 - `terminada`, `rechazada` y `cancelada` son finales. Cualquier otra transición se rechaza.
 - Las transiciones viven en un enum `EstadoOrdenProduccion` con método `puedeTransicionarA()` y se
@@ -115,13 +115,13 @@ Implementado (ola 3, corrección de inventario):
 Todo cambio de existencias es un `movimiento_inventario` inmutable (reversa en lugar de edición) con
 `clave_idempotencia` única:
 
-| Evento                           | Movimiento                                                                     | Clave                             |
-| -------------------------------- | ------------------------------------------------------------------------------ | --------------------------------- |
+| Evento                           | Movimiento                                                                     | Clave                                             |
+| -------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------- |
 | Inicio de OP                     | `consumo_produccion` por componente (cantidad estimada)                        | `op:{id}:consumo:{componente_id}`, piezas `:p{n}` |
-| Ajuste al cierre                 | `ajuste_consumo_produccion` (real − estimado; positivo o negativo)             | `op:{id}:ajuste:{componente_id}`  |
-| Terminación                      | `entrada_producto_terminado` (unidades aprobadas, al costo capitalizable §6.1) | `op:{id}:entrada`                 |
-| Rechazo / cancelación en proceso | `merma`                                                                        | `op:{id}:merma:{n}`               |
-| Entrega de la venta              | `salida_venta` (costo de ventas)                                               | `venta:{id}:linea:{linea_id}`     |
+| Ajuste al cierre                 | `ajuste_consumo_produccion` (real − estimado; positivo o negativo)             | `op:{id}:ajuste:{componente_id}`                  |
+| Terminación                      | `entrada_producto_terminado` (unidades aprobadas, al costo capitalizable §6.1) | `op:{id}:entrada`                                 |
+| Rechazo / cancelación en proceso | `merma`                                                                        | `op:{id}:merma:{n}`                               |
+| Entrega de la venta              | `salida_venta` (costo de ventas)                                               | `venta:{id}:linea:{linea_id}`                     |
 
 - `consumos_orden_produccion` guarda por componente: `cantidad_estimada`, `cantidad_real`,
   `costo_unitario_centavos` (`DECIMAL(18,6)`, CPP al momento del consumo) y `costo_total_centavos`.
