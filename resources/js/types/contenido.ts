@@ -186,6 +186,52 @@ export type SeccionTextoLargo = SeccionBase<
     }
 >;
 
+/** Fotografía editorial: composición asimétrica de 1 a 5 imágenes con pie opcional. */
+export type SeccionGaleria = SeccionBase<
+    'galeria',
+    {
+        titulo: string | null;
+        texto: string | null;
+        imagenes: { medio: Medio; pie: string | null }[];
+        /** Barrido láser sobre la imagen principal (solo si representa grabado). */
+        barridoLaser: boolean;
+    }
+>;
+
+/** Personalización: cómo funciona pedir una pieza a medida. Pasos editables, sin plazos ni precios inventados. */
+export type SeccionPersonalizacion = SeccionBase<
+    'personalizacion',
+    {
+        titulo: string;
+        texto: string | null;
+        pasos: { titulo: string; texto: string }[];
+        medio: Medio | null;
+        ctaPrimario: Enlace | null;
+        ctaSecundario: Enlace | null;
+    }
+>;
+
+/**
+ * Envíos: texto editable más los métodos de envío activos que el ERP tiene configurados (nunca valores fijos).
+ * `costoCentavos`/`tiempo` llegan null si el método no los define o dependen de la dirección.
+ */
+export type SeccionEnvios = SeccionBase<
+    'envios',
+    {
+        titulo: string;
+        texto: string | null;
+        metodos: {
+            id: number;
+            nombre: string;
+            descripcion: string | null;
+            tipo: 'paqueteria' | 'recoger_en_tienda' | 'entrega_local' | string;
+            costoDesdeCentavos: number | null;
+            tiempo: string | null;
+        }[];
+        enlace: Enlace | null;
+    }
+>;
+
 export type SeccionContenido =
     | SeccionHero
     | SeccionManifiesto
@@ -198,7 +244,10 @@ export type SeccionContenido =
     | SeccionCapas
     | SeccionPreguntas
     | SeccionLlamado
-    | SeccionTextoLargo;
+    | SeccionTextoLargo
+    | SeccionGaleria
+    | SeccionPersonalizacion
+    | SeccionEnvios;
 
 export type TipoSeccion = SeccionContenido['tipo'];
 

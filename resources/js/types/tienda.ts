@@ -241,4 +241,16 @@ export type DatosTienda = {
         mapa: string | null;
     };
     redes: { red: string; url: string }[];
+    /**
+     * Pie de página administrable: columnas de enlaces (páginas publicadas, catálogo, cuenta), datos de contacto y
+     * horario si están configurados, y leyenda legal. Lo no configurado llega vacío o null (nunca inventado).
+     */
+    pie: {
+        descripcion: string | null;
+        columnas: { titulo: string; enlaces: { texto: string; url: string }[] }[];
+        correo: string | null;
+        telefono: string | null;
+        horario: string | null;
+        leyenda: string | null;
+    };
 };
