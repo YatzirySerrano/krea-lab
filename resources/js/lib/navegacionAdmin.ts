@@ -58,7 +58,10 @@ export function filtrarNavegacion(
         .map((grupo) => ({
             ...grupo,
             elementos: grupo.elementos.filter((elemento) =>
-                puede(elemento.permiso),
+                (Array.isArray(elemento.permiso)
+                    ? elemento.permiso
+                    : [elemento.permiso]
+                ).some(puede),
             ),
         }))
         .filter((grupo) => grupo.elementos.length > 0);

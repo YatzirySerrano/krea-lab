@@ -4,7 +4,8 @@ export type ElementoNavegacion = {
     titulo: string;
     href: string;
     icono: LucideIcon;
-    permiso: string;
+    /** Permiso requerido; con una lista basta cualquiera de ellos. La autorización real vive en el servidor. */
+    permiso: string | string[];
 };
 
 export type GrupoNavegacion = {

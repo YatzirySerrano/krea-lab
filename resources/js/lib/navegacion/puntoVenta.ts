@@ -26,7 +26,10 @@ export const elementosPuntoVenta: ElementoNavegacion[] = [
         titulo: 'Sesiones de caja',
         href: sesionesIndex.url(),
         icono: Wallet,
-        permiso: 'punto_venta.sesiones.operar',
+        permiso: [
+            'punto_venta.sesiones.operar',
+            'punto_venta.cortes.consultar',
+        ],
     },
     {
         titulo: 'Reporte de mostrador',
