@@ -284,11 +284,9 @@ estado. Catálogos se desactivan (`activo`) en lugar de borrarse.
 | `alertas_mantenimiento`     | `plan_mantenimiento_id`, `maquina_id`, `motivo`, `estado` (`abierta`, `atendida`, `descartada`), `atendida_por`                                                                                                                                                                                                                      | restrict                                                                                                     |
 | `tarifas_costeo`            | `clave` (`energia_kwh`, `mano_obra_hora`, `indirectos_porcentaje`, `indirectos_hora`, `comision_pasarela_porcentaje`, `comision_pasarela_fija`…), `valor` (18,6), `vigente_desde`, `vigente_hasta`                                                                                                                                   | sin FK; nunca se editan valores pasados, se crea vigencia nueva                                              |
 
-Permisos previstos para OP: `produccion.ordenes.consultar`, `produccion.ordenes.crear`,
-`produccion.ordenes.operar` (cambiar estado), `produccion.ordenes.dividir`,
-`produccion.ordenes.cancelar_en_proceso` (sensible). Los permisos ya implementados de recetas,
-costos, tarifas y maquinaria están en §10.3 (la maquinaria usa el módulo `maquinaria.*`, no
-`produccion.maquinas.*`).
+Permisos de OP implementados en §11.4 (`produccion.ordenes.*`). Los de recetas, costos, tarifas y maquinaria
+están en §10.3 (la maquinaria usa el módulo `maquinaria.*`, no `produccion.maquinas.*`). `reservas_inventario`
+no existe todavía (pertenece al agente de tienda); ver §11.2.
 
 ## 9. Pruebas obligatorias
 
@@ -373,4 +371,101 @@ privado `local`, descarga autorizada por `DocumentoMaquinaPolicy` y auditada.
 
 §9 pruebas 3 (parte de recetas), 9, 11 (horómetro y alertas) y 13 cubiertas en
 `tests/Feature/Produccion` y `tests/Feature/Maquinaria`; la prueba 10 queda cubierta en lo que toca al
-costeo (la instantánea no cambia con tarifas nuevas). La parte de OP se completará con su bloque.
+costeo (la instantánea no cambia con tarifas nuevas). La parte de OP está en §11.6.
+
+## 11. Implementado en la ola 2: órdenes de producción
+
+### 11.1 Esquema
+
+| Tabla (migración `2026_12_22_*`) | Notas                                                                                                                                                                                                                                                |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ordenes_produccion`             | Lo de §8 más `variante_producto_id`, `receta_id`, `almacen_id`, `cantidad_producida`, `motivo_*`, `instantanea_costo_estandar` (JSON), `costo_merma_centavos`, `planificada_en`, `liberada_en`, `finalizada_en` (corte de la producción en proceso). |
+| `eventos_orden_produccion`       | Bitácora inmutable de transiciones.                                                                                                                                                                                                                  |
+| `consumos_orden_produccion`      | Una fila por componente (único `orden`, `componente`); `costo_estimado_unitario_centavos` (CPP de la instantánea), `cantidad_recuperada` (cancelación).                                                                                              |
+| `tiempos_orden_produccion`       | Tiempos de `maquina` (ligados a `registros_uso_maquina`) y `mano_obra` (ligados a `actividades_empleado` con `asignable` = OP). Se anulan, no se editan.                                                                                             |
+
+Cambios en tablas propias de maquinaria: `maquinas.empleado_id` (operador responsable, catálogo de personal) y
+`mantenimientos_maquina.documento_saldo_id` (cuenta por pagar del servicio). Serie de folios `orden_produccion`
+(`OP-`) en `ProduccionSeeder`.
+
+### 11.2 Ciclo y decisiones
+
+- Estados exactamente los de §1.2 (`en_cola` se muestra como «Liberada (en cola)»). Transiciones en
+  `EstadoOrdenProduccion`; cada cambio escribe un evento y se audita.
+- **Origen**: `linea_pedido` (idempotente por `linea_pedido_id` + `numero_division`; la división 1 se devuelve si ya
+  existe, también en carreras por la llave única), `stock` y `retrabajo`. El origen `muestra` queda pendiente.
+- **Planificar** congela la versión activa (`marcarUsada`) y la instantánea de `CalculadoraCostoEstandar` para la
+  cantidad; los consumos estimados se redondean half-up a 4 decimales.
+- **Liberar** exige existencia suficiente en el almacén y máquina asignada si la receta tiene tiempo de máquina.
+  No hay reservas (la tabla `reservas_inventario` es del agente de tienda); la exclusión real ocurre al iniciar,
+  porque `ServicioInventario` bloquea el artículo y rechaza existencias negativas.
+- **Iniciar** exige que la máquina de la OP y las de las operaciones congeladas estén `operativa` (con bloqueo).
+  Un mantenimiento iniciado o una incidencia que detiene la máquina **pausa** las OP en proceso de esa máquina
+  (`PausarOrdenesPorMaquina`); no se puede reanudar mientras la máquina no esté disponible.
+- **Movimientos** (no existen `ajuste_consumo_produccion` ni `entrada_producto_terminado` en
+  `TipoMovimientoInventario`; no se agregaron porque el servicio de inventario es de otro agente):
+  consumo `consumo_produccion` `op:{id}:consumo:{componente}`; ajuste de más `consumo_produccion`
+  `op:{id}:ajuste:{componente}[:n]`; devolución de sobrante `entrada_produccion` al costo con el que salió;
+  producto terminado `entrada_produccion` `op:{id}:entrada`; mermas `merma` `op:{id}:merma:{n}`.
+- **Capitalización**: solo materiales, insumos y empaque. La entrada se registra por las piezas **producidas** al
+  costo C / producidas y las rechazadas salen enseguida como `merma` del producto terminado (equivale a §6.1:
+  las aprobadas quedan al costo capitalizable / producidas y el exceso es gasto del periodo).
+- **Cancelación en proceso** (`produccion.ordenes.cancelar_en_proceso`): reintegra todo lo consumido por
+  componente (`op:{id}:reintegro:{componente}`, al costo de salida) y da de baja como `merma` lo no recuperable.
+  Así el inventario no recalcula el CPP con costos ajenos y GO = −ΔInv. Si el CPP del almacén cambió entre el
+  consumo y la cancelación, la merma usa el CPP vigente (diferencia de centavos posible, la identidad se
+  mantiene).
+- **Pedido**: `GestionarPedidos::cambiarFabricacion` pasa a `en_proceso` al iniciar la primera OP y a `terminada`
+  cuando todas las líneas fabricables tienen aprobado ≥ cantidad. `GestionarPedidos::cancelar` no cancela las OP;
+  `CancelarPedidoConProduccion` cancela primero las OP activas (falla si alguna está en control de calidad).
+- **Costo real y varianzas** (`CostoRealOrdenProduccion`): material = Σ costo de consumos; máquina y mano de obra =
+  minutos reales × tarifas de la **instantánea**, por lo que sus varianzas son puramente de eficiencia;
+  indirectos según la instantánea. Varianzas de cantidad y precio de material, tiempo de máquina, mano de obra,
+  rendimiento (rechazos) y total, en BCMath (escala 8, redondeo half-up al final); sin tarifa → `null`.
+- **Depreciación** (`IndicadoresFinancieros::depreciacion`): por máquina, horas de `registros_uso_maquina` no
+  anulados contadas por `inicio`; acumulado = min(costo − residual, round(horas × (costo − residual) / vida
+  útil)) y la del rango es la diferencia de acumulados (nunca supera el monto depreciable). Máquinas sin costo o
+  vida útil no deprecian. No crea documentos ni movimientos financieros.
+- **Producción en proceso** (`IndicadoresFinancieros::produccionEnProceso`): −Σ movimientos con origen OP de
+  órdenes no finalizadas al corte (`finalizada_en`); `inventario()` la incluye.
+- **Mantenimiento**: completar con costo de servicio puede generar la cuenta por pagar (`RegistrarGasto`,
+  idempotente `mantenimiento_maquina:{id}`, categoría elegida, por omisión `gastos_operativos`); requiere
+  `finanzas.gastos.registrar`. Las refacciones siguen siendo informativas.
+- **Recepción de compra**: `RegistrarRecepcionCompra` crea su documento por pagar con `RegistrarDocumentoCompra`
+  en la misma transacción.
+
+### 11.3 Pantallas
+
+`/admin/produccion/tablero` (cola por estado, máquinas ocupadas y fuera de operación), `/admin/produccion/ordenes`
+(lista, alta para stock, detalle con consumos, tiempos, historial y, con `produccion.costos.consultar`, costos y
+varianzas), `/admin/produccion/ordenes/{id}/hoja-trabajo` (imprimible, sin costos) y `/admin/produccion/taller`
+(tableta: iniciar, pausar, reanudar y registrar minutos). Crear la OP de una línea:
+`POST /admin/produccion/lineas-pedido/{linea}/orden`.
+
+### 11.4 Permisos
+
+| Permiso                                  | Descripción                                                             | Sensible |
+| ---------------------------------------- | ----------------------------------------------------------------------- | -------- |
+| `produccion.ordenes.consultar`           | Tablero, órdenes y hoja de trabajo (sin costos)                         | no       |
+| `produccion.ordenes.planificar`          | Crear, planificar (congela receta y costo), asignar máquina, liberar    | no       |
+| `produccion.ordenes.dividir`             | Dividir órdenes y crear divisiones nuevas de una línea                  | no       |
+| `produccion.ordenes.ejecutar`            | Iniciar, pausar, reanudar, tiempos, consumo real, calidad y terminación | no       |
+| `produccion.ordenes.cancelar`            | Cancelar órdenes que aún no inician                                     | no       |
+| `produccion.ordenes.cancelar_en_proceso` | Cancelar órdenes en proceso (el material consumido pasa a merma)        | sí       |
+
+El rol sugerido `produccion` recibe todos menos `cancelar_en_proceso`.
+
+### 11.5 Pendiente
+
+Origen `muestra`; reservas de inventario (dependen de `reservas_inventario`); botón «Crear orden» en el detalle
+del pedido (pantalla del agente comercial; la ruta ya existe); tipos de movimiento específicos si el dueño de
+`ServicioInventario` los agrega.
+
+### 11.6 Pruebas
+
+`tests/Feature/Produccion/OrdenesProduccionTest.php` (ciclo completo desde pedido hasta entrega, idempotencia de
+creación y consumos, competencia por el último material, máquina en mantenimiento, versión congelada, varianzas
+exactas, cancelación en proceso, depreciación), `OrdenesProduccionHttpTest.php` (autorización y costos ocultos),
+`tests/Feature/Maquinaria/MantenimientoCuentaPorPagarTest.php`, `tests/Feature/Compras/RecepcionCompraTest.php`
+(CxP desde recepción), los escenarios de `docs/FINANCIAL_SCENARIOS.md` §7 y
+`tests/Concurrencia/ProduccionConcurrenteTest.php` (dos procesos reales en MySQL).

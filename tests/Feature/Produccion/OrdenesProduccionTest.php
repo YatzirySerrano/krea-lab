@@ -276,7 +276,7 @@ test('cancelling in process requires the sensitive permission and turns consumpt
 
     expect($orden->estado)->toBe(EstadoOrdenProduccion::Cancelada)
         ->and($orden->costo_merma_centavos)->toBe(441)
-        ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::Merma)->sum('costo_total_centavos'))->toBe(-441)
+        ->and((int) MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::Merma)->sum('costo_total_centavos'))->toBe(-441)
         ->and($indicadores->produccionEnProceso())->toBe(0)
         ->and($indicadores->inventario() - $inventarioAntes)->toBe(-441)
         ->and(app(ServicioInventario::class)->existenciaEnAlmacen($this->mundo['caja'], $this->mundo['almacen']))->toBe('100.0000');
