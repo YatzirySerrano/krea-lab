@@ -106,7 +106,13 @@ class MostradorController extends Controller
             ->limit(20)
             ->get()
             ->sortBy(fn (VarianteProducto $v): int => $esExacta($v) ? 0 : 1)
-            ->values()
+            ->values();
+        // Lo vendible en mostrador: existencias de la caja menos lo apartado para pedidos y órdenes de producción.
+        $disponibles = $inventario->disponiblesParaReserva(
+            $variantes->pluck('articulo_inventario_id')->filter()->map(fn ($id): int => (int) $id)->values()->all(),
+            $sesion->caja->almacen,
+        );
+        $variantes = $variantes
             ->map(fn (VarianteProducto $v): array => [
                 'id' => $v->id,
                 'nombre' => trim(($v->producto->nombre ?? '').($v->nombre ? " · {$v->nombre}" : '')),
@@ -115,7 +121,7 @@ class MostradorController extends Controller
                 'codigo_barras' => $v->codigo_barras,
                 'exacta' => $esExacta($v),
                 'precio_centavos' => $v->precio_centavos,
-                'existencia' => $v->articulo !== null ? Decimal::normalizar($inventario->existenciaEnAlmacen($v->articulo, $sesion->caja->almacen)) : null,
+                'existencia' => $v->articulo_inventario_id !== null ? ($disponibles[(int) $v->articulo_inventario_id] ?? Decimal::normalizar('0')) : null,
             ]);
 
         return response()->json(['resultados' => $variantes]);
