@@ -78,3 +78,18 @@ test('a cash refund from a register goes through its open session, checks the ca
         ->and($enCaja->tipo)->toBe(TipoPagoMostrador::Reembolso)
         ->and($this->sesiones->saldoActual($this->mundo->finanzas->caja))->toBe(0);
 });
+
+test('the manual refund form rejects a credit note of another sale before recording anything', function () {
+    $sesion = $this->mundo->abrir();
+    $venta = $this->mundo->vender($sesion, MundoMostrador::efectivo(116000));
+    $otraVenta = $this->mundo->vender($sesion, MundoMostrador::efectivo(116000));
+    $notaAjena = notaDeVentaMostrador($otraVenta, $this->mundo);
+    $cobro = PagoSesionCaja::query()->where('venta_sesion_caja_id', $venta->id)->sole()->pago;
+
+    $this->actingAs($this->mundo->finanzas->usuario)->post(route('admin.finanzas.pagos.reembolsar', $cobro), [
+        'monto' => '1160.00', 'motivo' => MotivoReembolso::Devolucion->value, 'nota_credito_id' => $notaAjena->id,
+        'descripcion' => 'Devolución', 'clave_idempotencia' => (string) Str::uuid(),
+    ])->assertSessionHasErrors(['nota_credito_id' => 'La nota de crédito no corresponde a la venta del cobro.']);
+
+    expect(Reembolso::query()->count())->toBe(0);
+});
