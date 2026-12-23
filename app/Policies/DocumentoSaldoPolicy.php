@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Actions\Finanzas\CancelarDocumentoSaldo;
 use App\Enums\EstadoDocumentoSaldo;
 use App\Enums\NaturalezaDocumento;
 use App\Models\DocumentoSaldo;
@@ -38,6 +39,7 @@ class DocumentoSaldoPolicy
         return $documento->naturaleza === NaturalezaDocumento::PorPagar
             && $documento->revierte_a_id === null
             && $documento->estado !== EstadoDocumentoSaldo::Cancelado
+            && ! CancelarDocumentoSaldo::esDeRecepcionCompra($documento)
             && $actor->can('finanzas.gastos.cancelar');
     }
 }

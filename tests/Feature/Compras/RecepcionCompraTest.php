@@ -2,7 +2,9 @@
 
 use App\Actions\Compras\GestionarOrdenesCompra;
 use App\Actions\Compras\RegistrarRecepcionCompra;
+use App\Actions\Finanzas\CancelarDocumentoSaldo;
 use App\Actions\Finanzas\RegistrarDocumentoCompra;
+use App\Enums\EstadoDocumentoSaldo;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\NaturalezaDocumento;
 use App\Models\Almacen;
@@ -107,4 +109,23 @@ test('draft orders cannot be received and received orders cannot be cancelled', 
     $this->recepciones->ejecutar($orden, [['linea_orden_compra_id' => $orden->lineas()->sole()->id, 'cantidad' => '1']], $this->almacen, '2026-12-03', $this->actor);
 
     expect(fn () => $this->ordenes->cancelar($orden->fresh(), 'Ya no se requiere'))->toThrow(ValidationException::class);
+});
+
+test('the payable of a purchase reception cannot be cancelled while its inventory stays', function () {
+    $orden = ordenDePrueba($this);
+    $this->ordenes->enviar($orden);
+    $this->recepciones->ejecutar($orden, [['linea_orden_compra_id' => $orden->lineas()->sole()->id, 'cantidad' => '10']], $this->almacen, '2026-12-03', $this->actor);
+    $documento = DocumentoSaldo::query()->sole();
+
+    $this->actingAs($this->actor)->get(route('admin.finanzas.documentos.show', $documento))
+        ->assertInertia(fn ($pagina) => $pagina->where('permisos.cancelar', false));
+
+    $this->actingAs($this->actor)->post(route('admin.finanzas.documentos.cancelar', $documento), ['motivo' => 'Error de captura'])
+        ->assertForbidden();
+
+    expect(fn () => app(CancelarDocumentoSaldo::class)->ejecutar($documento, 'Error de captura', $this->actor))
+        ->toThrow(ValidationException::class);
+
+    expect($documento->fresh()->estado)->toBe(EstadoDocumentoSaldo::Pendiente)
+        ->and(DocumentoSaldo::query()->count())->toBe(1);
 });
