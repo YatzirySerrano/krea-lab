@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { House, LogOut, Palette, ShieldCheck, UserRound } from '@lucide/vue';
+import {
+    FileText,
+    House,
+    LogOut,
+    Palette,
+    RotateCcw,
+    ShieldCheck,
+    ShieldPlus,
+    UserRound,
+} from '@lucide/vue';
 import EncabezadoPublico from '@/components/publico/EncabezadoPublico.vue';
 import PiePublico from '@/components/publico/PiePublico.vue';
 import { Toaster } from '@/components/ui/sonner';
@@ -8,6 +17,9 @@ import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { logout } from '@/routes';
 import { edit as editarApariencia } from '@/routes/appearance';
 import { inicio } from '@/routes/cuenta';
+import { index as cotizaciones } from '@/routes/cuenta/cotizaciones';
+import { index as devoluciones } from '@/routes/cuenta/devoluciones';
+import { index as garantias } from '@/routes/cuenta/garantias';
 import { edit as editarPerfil } from '@/routes/profile';
 import { edit as editarSeguridad } from '@/routes/security';
 
@@ -15,6 +27,24 @@ const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
 const navegacion = [
     { titulo: 'Inicio', href: inicio(), icono: House, exacto: true },
+    {
+        titulo: 'Cotizaciones',
+        href: cotizaciones(),
+        icono: FileText,
+        exacto: false,
+    },
+    {
+        titulo: 'Devoluciones',
+        href: devoluciones(),
+        icono: RotateCcw,
+        exacto: false,
+    },
+    {
+        titulo: 'Garantías',
+        href: garantias(),
+        icono: ShieldPlus,
+        exacto: false,
+    },
     { titulo: 'Perfil', href: editarPerfil(), icono: UserRound, exacto: false },
     {
         titulo: 'Seguridad',
