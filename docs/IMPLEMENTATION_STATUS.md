@@ -68,8 +68,11 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 - Autoservicio del empleado en el portal; nómina (fuera de alcance).
 - Dominios de Openpay para la CSP: verificar en sandbox con `CSP_SOLO_REPORTE` (SECURITY.md §3).
 - RFC de clientes persona física visible con `comercial.clientes.consultar`: decisión del propietario si exige permiso adicional.
-- Si la promoción vence entre checkout y pago, el pedido queda en borrador y el cliente rehace el carrito.
-- El ERP de pedidos no muestra el desglose de promociones (solo el descuento por línea y los eventos).
+- Devolución a proveedor (corregir la CxP de una recepción) no existe todavía.
+- Gastos y transferencias manuales hacia/desde la cuenta de efectivo de una caja no pasan por la sesión de caja.
+- Reembolso confirmado por la pasarela que no puede completarse porque la venta se reconoció en medio: queda
+  `solicitado` con rastro; cerrarlo requiere permitir ligar la nota de crédito después (decisión de esquema).
+- Entrada de producto terminado con control de lotes; reservar componentes al confirmar un pedido fabricado.
 - Revisión visual humana de las capturas (`tests/Browser/CapturasTest.php`, grupo `capturas`), lector de pantalla real y zoom 200/400 %.
 - Límites locales de PHP (`upload_max_filesize=2M`, `post_max_size=8M`) impiden subir imágenes de 8 MB o videos de 50 MB
   localmente; ajustar `php.ini` del entorno (no se modificó la configuración global de la máquina).
@@ -86,10 +89,20 @@ servidor, tipos, compilación y navegador automatizado (sin errores de JavaScrip
 
 | Verificación                               | Resultado                                                                                                                 |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Suite en SQLite                            | 739 pruebas: 731 en verde, 8 omitidas (concurrencia, solo MySQL)                                                          |
-| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 739/739 en verde, incluidas concurrencia de inventario, pagos, reservas, caja y cupones                                   |
+| Suite en SQLite                            | 783 pruebas: 773 en verde, 10 omitidas (concurrencia, solo MySQL)                                                         |
+| Suite en MySQL 8.0.44 (`krea_lab_pruebas`) | 783/783 en verde, incluidas concurrencia de inventario, pagos, reembolsos, reservas, caja, cupones y liberación de OP     |
 | Navegador (`--group=browser`)              | 26/26 (marca, accesibilidad axe, foco, 390 px, movimiento reducido, CSP sin violaciones, compra en línea con y sin cupón) |
 | Pint, Larastan, vue-tsc, vp check, build   | Sin errores                                                                                                               |
+
+## Revisión independiente y correcciones (bloque 4)
+
+Un agente revisor (solo lectura) encontró 22 defectos en uniones entre módulos; tres agentes los corrigieron con
+pruebas que los reproducen: reembolsos de pasarela en dos fases y sin doble envío, intentos de pago bajo bloqueo,
+pedidos del checkout protegidos en el ERP, notas de crédito y efectivo de caja en reembolsos; consumo por ubicación y
+lote (FEFO), reservas de material por OP, salidas que respetan reservas, bloqueo durante conteos, disponibilidad
+única; garantías sobre ventas acreditadas, CxP de recepciones no cancelables, cobros desde documento ligados al
+pedido, vínculo empleado–usuario, eliminación de cuenta de cliente con anonimización, costo de paquetes en reportes,
+escalación de privilegios al editar usuarios, cierre de periodo con cobros por conciliar, revalidación de exportaciones.
 
 ## Agentes utilizados (bloque 4, ola 3)
 

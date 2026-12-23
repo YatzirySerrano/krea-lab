@@ -160,6 +160,13 @@ un periodo y sin periodos abiertos con ventas; no se implementa en la primera ve
     - Después → requiere nota de crédito previa por el mismo importe; reduce ventas netas.
 - Openpay: solo tarjeta y, hasta verificar en sandbox, un reembolso por cargo (`docs/OPENPAY.md`
   §6.1). Tienda/SPEI se reembolsan por transferencia fuera de la pasarela, registrada igual.
+- Reembolso por pasarela en dos fases: `RegistrarReembolso::reservar()` valida todo localmente (mismas reglas,
+  nota de crédito incluida) con pedido y cobro bloqueados y deja el reembolso `solicitado` **sin** pago de salida;
+  después se llama a Openpay, se anota su id y `completar()` crea el pago de salida (`procesado`). Rechazo
+  definitivo → `fallido`; confirmado por la pasarela pero no registrable → queda `solicitado` con el id, auditoría
+  `reembolso_pendiente_registro` y se completa desde el ERP o con el webhook `charge.refunded`, sin reembolsar dos veces.
+- La nota de crédito de un reembolso debe ser del mismo cliente y de la misma venta que el cobro.
+- Reembolso en efectivo de una caja: exige su sesión abierta, valida el efectivo disponible y queda en la sesión.
 - Contracargo aceptado = reembolso forzado con `motivo = contracargo`; su comisión es gasto.
 
 ## 6. Comisiones de Openpay y envío

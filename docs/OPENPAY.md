@@ -214,6 +214,8 @@ Eventos relevantes — [API] `#objeto-webhook`, [WH]:
 - La respuesta es el cargo con un objeto `refund` (`transaction_type: "refund"`) — [API] `#devolver-un-cargo`.
 - Varios reembolsos parciales sobre el mismo cargo: **NO VERIFICADO**. Hasta probarlo en sandbox, permitir uno solo por cargo.
 - Devolución de pagos en tienda o SPEI: no hay método documentado; se resuelve fuera de Openpay.
+- Implementación: el reembolso se reserva localmente (`solicitado`, bajo bloqueo; cuenta para «uno por cargo») antes
+  de llamar a la pasarela; clave idempotente por solicitud (`openpay:reembolso:{uuid}`). Ver FINANCIAL_RULES §5.3.
 
 ### 6.2 Idempotencia
 

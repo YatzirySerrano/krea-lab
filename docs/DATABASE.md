@@ -150,6 +150,14 @@ Migraciones `2026_12_03_004832` … `2026_12_03_004906`, en orden de dependencia
 
 - Reservas: `ServicioInventario::reservar/confirmarReservas/extenderReservas/liberarReservas` actualizan
   `existencias.cantidad_reservada` con bloqueo; `krea:liberar-reservas` (cada minuto) y `krea:conciliar-pagos` (cada 15 min).
+  `reservas_inventario.orden_produccion_id` (nullable, sin FK porque `ordenes_produccion` se crea después; solo la
+  escribe el servicio): material apartado al liberar una OP (`reservarParaOrden`), consumido al iniciar.
+- Salidas: venta, transferencia, consumo de producción y devolución a proveedor solo usan lo no reservado más las
+  reservas de su dueño (`consumeReservasDe`). `registrarSalidaRepartida` reparte por ubicación y lote (FEFO, piezas
+  `{clave}:p{n}`); `reintegrarEnOrigen` devuelve a la fila de salida. Disponibilidad en línea:
+  `consultaDisponibleParaReserva` (almacén predeterminado, todas sus ubicaciones y lotes vigentes, menos reservado).
+  Las filas en conteo físico abierto no admiten movimientos.
+- `reembolsos.clave_idempotencia` (única): una solicitud de reembolso por clave.
 - Pago confirmado solo tras consultar el cargo (order_id, monto, moneda); `eventos_pasarela` idempotente.
 
 ## Punto de venta y promociones (`2026_12_21_*`)
