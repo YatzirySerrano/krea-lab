@@ -81,6 +81,8 @@ class ServicioInventario
      * @param  string|null  $costoUnitario  Centavos por unidad. Requerido en entradas que recalculan el costo promedio.
      * @param  Pedido|OrdenProduccion|null  $consumeReservasDe  Dueño cuyas reservas de esta fila consume la salida. Si
      *                                                          se omite, una `salida_venta` cuyo origen es una venta de pedido usa ese pedido.
+     * @param  CarbonInterface|null  $fecha  Fecha del hecho (p. ej. la de una recepción): resuelve el periodo financiero, que
+     *                                       debe estar abierto, y se guarda como `created_at` del movimiento. Por omisión, ahora.
      */
     public function registrar(
         ArticuloInventario $articulo,
@@ -96,6 +98,7 @@ class ServicioInventario
         ?UbicacionAlmacen $ubicacion = null,
         ?LoteInventario $lote = null,
         Pedido|OrdenProduccion|null $consumeReservasDe = null,
+        ?CarbonInterface $fecha = null,
     ): MovimientoInventario {
         $cantidad = Decimal::normalizar($cantidad);
 
@@ -110,7 +113,7 @@ class ServicioInventario
         $consumeReservasDe ??= $this->duenoImplicito($tipo, $origen);
 
         try {
-            $movimiento = $this->registrarEnTransaccion($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario, $ubicacion, $lote, $consumeReservasDe);
+            $movimiento = $this->registrarEnTransaccion($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario, $ubicacion, $lote, $consumeReservasDe, $fecha);
         } catch (UniqueConstraintViolationException $excepcion) {
             // Dos solicitudes simultáneas con la misma clave: la segunda revierte y devuelve el movimiento ya registrado.
             $existente = $claveIdempotencia === null
@@ -146,8 +149,9 @@ class ServicioInventario
         ?UbicacionAlmacen $ubicacion,
         ?LoteInventario $lote,
         Pedido|OrdenProduccion|null $consumeReservasDe,
+        ?CarbonInterface $fecha = null,
     ): MovimientoInventario {
-        return DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario, $ubicacion, $lote, $consumeReservasDe): MovimientoInventario {
+        return DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $costoUnitario, $origen, $motivo, $claveIdempotencia, $grupo, $usuario, $ubicacion, $lote, $consumeReservasDe, $fecha): MovimientoInventario {
             /** @var ArticuloInventario $articulo */
             $articulo = ArticuloInventario::query()->whereKey($articulo->getKey())->lockForUpdate()->firstOrFail();
 
@@ -164,7 +168,7 @@ class ServicioInventario
                 throw ValidationException::withMessages(['articulo' => 'El artículo está inactivo.']);
             }
 
-            $periodo = $this->periodos->ejecutar(CarbonImmutable::now(), 'fecha');
+            $periodo = $this->periodos->ejecutar($fecha ?? CarbonImmutable::now(), 'fecha');
 
             $this->validarUbicacionYLote($articulo, $almacen, $tipo, $ubicacion, $lote);
 
@@ -234,6 +238,7 @@ class ServicioInventario
                 'motivo' => $motivo,
                 'usuario_id' => ($usuario ?? Auth::user())?->getKey(),
                 'periodo_financiero_id' => $periodo->id,
+                ...($fecha !== null ? ['created_at' => CarbonImmutable::instance($fecha)->utc()] : []),
             ]);
         });
     }
@@ -288,6 +293,7 @@ class ServicioInventario
         ?User $usuario = null,
         Pedido|OrdenProduccion|null $consumeReservasDe = null,
         ?string $grupo = null,
+        ?CarbonInterface $fecha = null,
     ): array {
         $cantidad = Decimal::normalizar($cantidad);
 
@@ -302,7 +308,7 @@ class ServicioInventario
         $consumeReservasDe ??= $this->duenoImplicito($tipo, $origen);
 
         try {
-            $piezas = DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $claveIdempotencia, $origen, $motivo, $usuario, $consumeReservasDe, $grupo): array {
+            $piezas = DB::transaction(function () use ($articulo, $almacen, $tipo, $cantidad, $claveIdempotencia, $origen, $motivo, $usuario, $consumeReservasDe, $grupo, $fecha): array {
                 /** @var ArticuloInventario $bloqueado */
                 $bloqueado = ArticuloInventario::query()->whereKey($articulo->getKey())->lockForUpdate()->firstOrFail();
                 $previas = $this->piezasRegistradas($claveIdempotencia);
@@ -320,7 +326,7 @@ class ServicioInventario
                 foreach ($this->asignarSalida($bloqueado, $almacen, $tipo, $cantidad, $consumeReservasDe) as $indice => [$fila, $porcion]) {
                     $piezas[] = $this->registrarEnTransaccion(
                         $bloqueado, $almacen, $tipo, $porcion, null, $origen, $motivo,
-                        $this->clavePieza($claveIdempotencia, $indice), $grupo, $usuario, $fila->ubicacion, $fila->lote, $consumeReservasDe,
+                        $this->clavePieza($claveIdempotencia, $indice), $grupo, $usuario, $fila->ubicacion, $fila->lote, $consumeReservasDe, $fecha,
                     );
                 }
 
@@ -363,6 +369,7 @@ class ServicioInventario
         ?Model $origen = null,
         ?string $motivo = null,
         ?User $usuario = null,
+        ?CarbonInterface $fecha = null,
     ): array {
         $cantidad = Decimal::normalizar($cantidad);
 
@@ -382,7 +389,7 @@ class ServicioInventario
 
         $reparto = $this->repartoDeReintegro($movimientos, $cantidad);
 
-        return DB::transaction(function () use ($reparto, $tipo, $claveIdempotencia, $costoUnitario, $origen, $motivo, $usuario): array {
+        return DB::transaction(function () use ($reparto, $tipo, $claveIdempotencia, $costoUnitario, $origen, $motivo, $usuario, $fecha): array {
             $piezas = [];
 
             foreach ($reparto as $indice => [$grupo, $porcion]) {
@@ -393,6 +400,7 @@ class ServicioInventario
                     usuario: $usuario,
                     ubicacion: $grupo['ubicacion'] === null ? null : UbicacionAlmacen::query()->findOrFail($grupo['ubicacion']),
                     lote: $grupo['lote'] === null ? null : LoteInventario::query()->findOrFail($grupo['lote']),
+                    fecha: $fecha,
                 );
             }
 

@@ -13,9 +13,11 @@ use App\Models\OrdenCompra;
 use App\Models\RecepcionCompra;
 use App\Models\UbicacionAlmacen;
 use App\Models\User;
+use App\Services\Finanzas\RangoComercial;
 use App\Services\Folios\GeneradorFolios;
 use App\Services\Inventario\ServicioInventario;
 use App\Support\Decimal;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -56,6 +58,9 @@ class RegistrarRecepcionCompra
             if ($lineas === []) {
                 throw ValidationException::withMessages(['lineas' => 'Indica al menos una cantidad recibida.']);
             }
+
+            // Mismo instante que la cuenta por pagar (`RegistrarDocumentoCompra`): inventario y CxP caen en el mismo periodo.
+            $fechaMovimiento = RangoComercial::instanteDe(CarbonImmutable::parse($fecha)->toDateString());
 
             $recepcion = RecepcionCompra::query()->create([
                 'folio' => $this->folios->siguiente('recepcion_compra'),
@@ -111,6 +116,7 @@ class RegistrarRecepcionCompra
                     usuario: $actor,
                     ubicacion: $ubicacionId === null ? null : UbicacionAlmacen::query()->findOrFail($ubicacionId),
                     lote: $lote,
+                    fecha: $fechaMovimiento,
                 );
 
                 $lineaOrden->forceFill(['cantidad_recibida' => Decimal::sumar(Decimal::normalizar($lineaOrden->cantidad_recibida), $cantidad)])->save();
