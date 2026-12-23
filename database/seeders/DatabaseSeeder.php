@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             MaquinariaSeeder::class,
             PersonalSeeder::class,
             ContenidoSeeder::class,
+            PosventaSeeder::class,
         ]);
     }
 }

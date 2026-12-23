@@ -37,6 +37,12 @@ final class Comercial implements ModuloPermisos
             'comercial.notas_credito.crear' => ['descripcion' => 'Emitir notas de crédito internas (devoluciones y bonificaciones)', 'sensible' => true],
             'comercial.costos.consultar' => ['descripcion' => 'Ver costos de pedidos y ventas', 'sensible' => true],
             'comercial.margenes.consultar' => ['descripcion' => 'Ver utilidad bruta y márgenes de pedidos y ventas', 'sensible' => true],
+            // Cotizaciones a clientes (agente de posventa y cotizaciones).
+            'comercial.cotizaciones.consultar' => ['descripcion' => 'Consultar cotizaciones a clientes y sus versiones'],
+            'comercial.cotizaciones.crear' => ['descripcion' => 'Crear y editar borradores, nuevas versiones y cancelar cotizaciones'],
+            'comercial.cotizaciones.enviar' => ['descripcion' => 'Enviar cotizaciones al cliente con enlace de consulta pública'],
+            'comercial.cotizaciones.autorizar_descuentos' => ['descripcion' => 'Otorgar descuentos por línea o globales en cotizaciones', 'sensible' => true],
+            'comercial.cotizaciones.convertir' => ['descripcion' => 'Convertir una cotización aceptada en pedido confirmado'],
         ];
     }
 
@@ -48,6 +54,8 @@ final class Comercial implements ModuloPermisos
                 'comercial.pedidos.consultar', 'comercial.pedidos.crear', 'comercial.pedidos.editar',
                 'comercial.pedidos.confirmar', 'comercial.pedidos.entregar', 'comercial.ventas.consultar',
                 'comercial.notas_credito.consultar',
+                'comercial.cotizaciones.consultar', 'comercial.cotizaciones.crear', 'comercial.cotizaciones.enviar',
+                'comercial.cotizaciones.convertir',
             ],
             'finanzas' => [
                 'comercial.clientes.consultar', 'comercial.pedidos.consultar', 'comercial.ventas.consultar',
@@ -56,6 +64,7 @@ final class Comercial implements ModuloPermisos
             'atencion_cliente' => [
                 'comercial.clientes.consultar', 'comercial.clientes.editar', 'comercial.pedidos.consultar',
                 'comercial.ventas.consultar', 'comercial.notas_credito.consultar',
+                'comercial.cotizaciones.consultar', 'comercial.cotizaciones.crear', 'comercial.cotizaciones.enviar',
             ],
         ];
     }
