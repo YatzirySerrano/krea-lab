@@ -224,7 +224,7 @@ export type SeccionEnvios = SeccionBase<
             id: number;
             nombre: string;
             descripcion: string | null;
-            tipo: 'paqueteria' | 'recoger_en_tienda' | 'entrega_local' | string;
+            tipo: 'paqueteria' | 'recoger_en_tienda';
             costoDesdeCentavos: number | null;
             tiempo: string | null;
         }[];
