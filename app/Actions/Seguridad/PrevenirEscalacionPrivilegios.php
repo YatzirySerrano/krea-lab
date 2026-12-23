@@ -63,6 +63,33 @@ class PrevenirEscalacionPrivilegios
     }
 
     /**
+     * Si el actor puede administrar los datos de la cuenta: un superadministrador siempre; nadie más edita a un
+     * superadministrador ni a quien tiene permisos que el actor no posee.
+     */
+    public function puedeAdministrar(User $actor, User $usuario): bool
+    {
+        if ($actor->esSuperadministrador()) {
+            return true;
+        }
+
+        if ($usuario->esSuperadministrador()) {
+            return false;
+        }
+
+        return array_diff($this->permisosEfectivos($usuario), $this->permisosEfectivos($actor)) === [];
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    public function asegurarPuedeAdministrar(User $actor, User $usuario, string $campo = 'usuario'): void
+    {
+        if (! $this->puedeAdministrar($actor, $usuario)) {
+            throw ValidationException::withMessages([$campo => 'No puedes editar una cuenta con permisos que tú no tienes.']);
+        }
+    }
+
+    /**
      * @return list<string>
      */
     public function permisosEfectivos(User $usuario): array
