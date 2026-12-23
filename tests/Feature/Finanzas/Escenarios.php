@@ -14,9 +14,15 @@ use App\Actions\Finanzas\RegistrarDocumentoCompra;
 use App\Actions\Finanzas\RegistrarFinanciamiento;
 use App\Actions\Finanzas\RegistrarGasto;
 use App\Actions\Finanzas\RegistrarReembolso;
+use App\Actions\Maquinaria\RegistrarUsoMaquina;
+use App\Actions\Produccion\CancelarPedidoConProduccion;
+use App\Actions\Produccion\CrearOrdenProduccion;
+use App\Actions\Produccion\GestionarOrdenesProduccion;
+use App\Enums\CanalPedido;
 use App\Enums\ConceptoLinea;
 use App\Enums\EstadoDocumentoSaldo;
 use App\Enums\EstadoEntregaPedido;
+use App\Enums\EstadoOrdenProduccion;
 use App\Enums\EstadoPagoPedido;
 use App\Enums\EstadoPedido;
 use App\Enums\EstadoPeriodoFinanciero;
@@ -24,17 +30,21 @@ use App\Enums\MetodoPago;
 use App\Enums\MotivoNotaCredito;
 use App\Enums\MotivoReembolso;
 use App\Enums\NaturalezaDocumento;
+use App\Enums\OrigenOrdenProduccion;
+use App\Enums\TipoComponenteReceta;
 use App\Enums\TipoMovimientoInventario;
 use App\Models\AplicacionPago;
 use App\Models\CategoriaFinanciera;
 use App\Models\DocumentoSaldo;
 use App\Models\Impuesto;
 use App\Models\LineaVenta;
+use App\Models\Maquina;
 use App\Models\Material;
 use App\Models\MovimientoFinanciero;
 use App\Models\MovimientoInventario;
 use App\Models\NotaCredito;
 use App\Models\OrdenCompra;
+use App\Models\OrdenProduccion;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\PeriodoFinanciero;
@@ -503,6 +513,163 @@ final class Escenarios
         $m->paso(['GO' => 12000, 'Inv' => -12000], fn () => app(ServicioInventario::class)->registrar($acrilico->articulo, $m->almacen, TipoMovimientoInventario::Merma, '1', motivo: 'Lámina rayada'));
 
         expect(DocumentoSaldo::query()->count() + MovimientoFinanciero::query()->count())->toBe(0);
+    }
+
+    /** E05 */
+    public static function pedidoPagadoAntesDeFabricar(MundoFinanciero $m): void
+    {
+        $pedido = self::pedidoFabricado($m);
+        $pago = $m->paso(['Cob' => 116000, 'Fop' => 116000, 'Ant' => 116000], fn (): Pago => $m->cobrar($pedido, 116000, $m->openpay, MetodoPago::Tarjeta, 'openpay:intento-p'));
+        $linea = $pedido->lineas()->sole();
+
+        $orden = $m->paso([], function () use ($m, $linea): OrdenProduccion {
+            $crear = app(CrearOrdenProduccion::class);
+            $ordenes = app(GestionarOrdenesProduccion::class);
+            $orden = $crear->desdeLineaPedido($linea, $m->usuario);
+            $ordenes->planificar($orden, $m->usuario);
+            $ordenes->liberar($orden, $m->usuario);
+            $ordenes->iniciar($orden, $m->usuario);
+            $ordenes->enviarAControlCalidad($orden, '1', [], $m->usuario);
+
+            return $ordenes->terminar($orden, '1', $m->usuario);
+        });
+
+        expect(app(CrearOrdenProduccion::class)->desdeLineaPedido($linea, $m->usuario)->id)->toBe($orden->id)
+            ->and([$orden->origen, $orden->linea_pedido_id, $orden->numero_division, $orden->estado])->toBe([OrigenOrdenProduccion::LineaPedido, $linea->id, 1, EstadoOrdenProduccion::Terminada])
+            ->and((int) $orden->consumos()->sum('costo_total_centavos'))->toBe(40000)
+            ->and((int) MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::ConsumoProduccion)->sum('costo_total_centavos'))->toBe(-40000)
+            ->and(MovimientoInventario::query()->where('clave_idempotencia', "op:{$orden->id}:entrada")->sole()->costo_total_centavos)->toBe(40000)
+            ->and(Venta::query()->count() + DocumentoSaldo::query()->count())->toBe(0)
+            ->and($pago->fresh()->saldo_no_aplicado_centavos)->toBe(116000);
+
+        $venta = $m->paso(['VN' => 100000, 'UB' => 60000, 'Ant' => -116000, 'Inv' => -40000], fn () => $m->entregar($pedido->fresh()));
+
+        expect($m->documentoDe($venta)->estado)->toBe(EstadoDocumentoSaldo::Liquidado)
+            ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::SalidaVenta)->sole()->costo_total_centavos)->toBe(-40000);
+    }
+
+    /** E07-B */
+    public static function cancelacionConProduccionEnProceso(MundoFinanciero $m): void
+    {
+        $pedido = self::pedidoFabricado($m);
+        $ordenes = app(GestionarOrdenesProduccion::class);
+
+        $orden = $m->paso([], function () use ($m, $pedido, $ordenes): OrdenProduccion {
+            $orden = app(CrearOrdenProduccion::class)->desdeLineaPedido($pedido->lineas()->sole(), $m->usuario);
+            $ordenes->planificar($orden, $m->usuario);
+            $ordenes->liberar($orden, $m->usuario);
+
+            return $ordenes->iniciar($orden, $m->usuario);
+        });
+
+        expect(app(IndicadoresFinancieros::class)->produccionEnProceso())->toBe(40000);
+
+        $m->paso(['GO' => 40000, 'Inv' => -40000], fn () => app(CancelarPedidoConProduccion::class)->ejecutar($pedido, 'Cliente desistió', $m->usuario));
+
+        expect($pedido->fresh()->estado)->toBe(EstadoPedido::Cancelado)
+            ->and($orden->fresh()->estado)->toBe(EstadoOrdenProduccion::Cancelada)
+            ->and((int) MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::Merma)->sum('costo_total_centavos'))->toBe(-40000)
+            ->and(MovimientoInventario::query()->where('clave_idempotencia', "op:{$orden->id}:merma:1")->exists())->toBeTrue()
+            ->and(Venta::query()->count() + DocumentoSaldo::query()->count() + Pago::query()->count() + MovimientoFinanciero::query()->count())->toBe(0);
+    }
+
+    /** E19 T1 + T2: 6 000 min de uso = 100 h × (1350000 / 5000). */
+    public static function compraDeMaquinariaYDepreciacion(MundoFinanciero $m): void
+    {
+        self::compraDeMaquinaria($m);
+        $maquina = Maquina::factory()->create(['costo_adquisicion_centavos' => 1500000, 'valor_residual_centavos' => 150000, 'vida_util_horas' => '5000']);
+        $conteo = DocumentoSaldo::query()->count() + Pago::query()->count() + MovimientoFinanciero::query()->count();
+
+        $m->paso(['GO' => 27000], fn () => app(RegistrarUsoMaquina::class)->ejecutar($maquina, CarbonImmutable::now()->subMinutes(6000), CarbonImmutable::now()));
+
+        expect(app(IndicadoresFinancieros::class)->depreciacion($m->rango()))->toBe(27000)
+            ->and(DocumentoSaldo::query()->count() + Pago::query()->count() + MovimientoFinanciero::query()->count())->toBe($conteo);
+    }
+
+    /** E20: la OP de 10 Q consume 1 260 g × 35 + 10 × 800 al iniciar y registra 1 300 g reales antes del cierre. */
+    public static function consumoDeInventarioEnProduccion(MundoFinanciero $m): void
+    {
+        $ordenes = app(GestionarOrdenesProduccion::class);
+
+        $orden = $m->paso([], function () use ($m, $ordenes): OrdenProduccion {
+            $orden = app(CrearOrdenProduccion::class)->paraStock($m->fabricadoQ, '10', $m->almacen, $m->usuario);
+            $ordenes->planificar($orden, $m->usuario);
+            $ordenes->liberar($orden, $m->usuario);
+
+            return $ordenes->iniciar($orden, $m->usuario);
+        });
+        $filamento = $orden->consumos()->where('tipo', TipoComponenteReceta::Material)->sole();
+
+        expect(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::ConsumoProduccion)->orderBy('id')->pluck('costo_total_centavos')->all())->toBe([-44100, -8000])
+            ->and([$filamento->cantidad_estimada, $filamento->costo_unitario_centavos, $filamento->costo_total_centavos])->toBe(['1260.0000', '35.000000', 44100])
+            ->and(fn () => $ordenes->iniciar($orden, $m->usuario))->toThrow(ValidationException::class);
+
+        $m->paso([], fn () => $ordenes->registrarConsumoReal($orden, [$filamento->id => '1300'], $m->usuario));
+
+        expect(MovimientoInventario::query()->where('clave_idempotencia', "op:{$orden->id}:ajuste:{$filamento->componente_receta_id}")->sole()->costo_total_centavos)->toBe(-1400)
+            ->and([$filamento->fresh()->cantidad_real, $filamento->fresh()->costo_total_centavos])->toBe(['1300.0000', 45500])
+            ->and(app(IndicadoresFinancieros::class)->produccionEnProceso())->toBe(53500)
+            ->and(DocumentoSaldo::query()->count() + MovimientoFinanciero::query()->count())->toBe(0);
+
+        $m->memoria['orden_q'] = $orden;
+    }
+
+    /** E21 A + B: además de la lámina, la OP de E20 se cancela en proceso con 53500 consumidos. */
+    public static function mermaDeAlmacenYDeProduccion(MundoFinanciero $m): void
+    {
+        self::mermaDeAlmacen($m);
+        self::consumoDeInventarioEnProduccion($m);
+        /** @var OrdenProduccion $orden */
+        $orden = $m->memoria['orden_q'];
+
+        $m->paso(['GO' => 53500, 'Inv' => -53500], fn () => app(GestionarOrdenesProduccion::class)->cancelar($orden, 'Falla de calidad irrecuperable', $m->usuario));
+
+        expect($orden->fresh()->costo_merma_centavos)->toBe(53500)
+            ->and(app(IndicadoresFinancieros::class)->produccionEnProceso())->toBe(0)
+            ->and(DocumentoSaldo::query()->count() + MovimientoFinanciero::query()->count())->toBe(0);
+    }
+
+    /** E22 (terminación): entra el producto terminado al costo capitalizable real; con E20 forma R11. */
+    public static function produccionTerminada(MundoFinanciero $m): void
+    {
+        if (! isset($m->memoria['orden_q'])) {
+            self::consumoDeInventarioEnProduccion($m);
+        }
+
+        /** @var OrdenProduccion $orden */
+        $orden = $m->memoria['orden_q'];
+        $ordenes = app(GestionarOrdenesProduccion::class);
+        $m->paso([], function () use ($m, $orden, $ordenes): OrdenProduccion {
+            $ordenes->enviarAControlCalidad($orden, '10', [], $m->usuario);
+
+            return $ordenes->terminar($orden, '10', $m->usuario);
+        });
+        $entrada = MovimientoInventario::query()->where('clave_idempotencia', "op:{$orden->id}:entrada")->sole();
+
+        expect([$entrada->tipo, $entrada->cantidad, $entrada->costo_unitario, $entrada->costo_total_centavos])->toBe([TipoMovimientoInventario::EntradaProduccion, '10.0000', '5350.000000', 53500])
+            ->and([$orden->fresh()->estado, $orden->fresh()->cantidad_aprobada])->toBe([EstadoOrdenProduccion::Terminada, '10.0000'])
+            ->and(app(IndicadoresFinancieros::class)->produccionEnProceso())->toBe(0);
+    }
+
+    /** E22 completo: terminación y venta de 1 Q de contado en CAJA (como E01). */
+    public static function costoDeProduccionCapitalizable(MundoFinanciero $m): void
+    {
+        self::produccionTerminada($m);
+
+        $venta = $m->paso(['VN' => 10000, 'Cob' => 11600, 'Fop' => 11600, 'UB' => 4650, 'Inv' => -5350], fn (): Venta => app(RegistrarVentaContado::class)->ejecutar(
+            [['variante' => $m->fabricadoQ, 'cantidad' => '1']], $m->caja, MetodoPago::Efectivo, $m->usuario, 'ticket-q',
+        ));
+
+        expect([$venta->subtotal_centavos, $venta->impuesto_centavos, $venta->total_centavos])->toBe([10000, 1600, 11600])
+            ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::SalidaVenta)->sole()->costo_total_centavos)->toBe(-5350);
+    }
+
+    /** Pedido confirmado de 1 P (fabricado sobre pedido). */
+    private static function pedidoFabricado(MundoFinanciero $m): Pedido
+    {
+        $pedidos = app(GestionarPedidos::class);
+
+        return $pedidos->confirmar($pedidos->crear($m->cliente, CanalPedido::TiendaEnLinea, [['variante' => $m->fabricadoP, 'cantidad' => '1']], 0, $m->usuario), $m->usuario);
     }
 
     /** E12 de apoyo: 10 000 g a 35 centavos/g con impuesto de 16 %. */

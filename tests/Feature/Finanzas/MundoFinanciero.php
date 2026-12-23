@@ -5,6 +5,7 @@ namespace Tests\Feature\Finanzas;
 use App\Actions\Comercial\EntregarPedido;
 use App\Actions\Comercial\GestionarPedidos;
 use App\Actions\Finanzas\RegistrarCobroCliente;
+use App\Actions\Produccion\GestionarVersionesReceta;
 use App\Enums\CanalPedido;
 use App\Enums\DireccionPago;
 use App\Enums\EstadoAplicacion;
@@ -12,8 +13,10 @@ use App\Enums\EstadoPago;
 use App\Enums\EstadoProducto;
 use App\Enums\EstadoReembolso;
 use App\Enums\MetodoPago;
+use App\Enums\TipoComponenteReceta;
 use App\Enums\TipoMovimientoInventario;
 use App\Enums\TipoPago;
+use App\Enums\TipoProducto;
 use App\Models\Almacen;
 use App\Models\Cliente;
 use App\Models\CuentaFinanciera;
@@ -24,10 +27,13 @@ use App\Models\MovimientoFinanciero;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\Producto;
+use App\Models\Receta;
 use App\Models\TransferenciaInterna;
+use App\Models\UnidadMedida;
 use App\Models\User;
 use App\Models\VarianteProducto;
 use App\Models\Venta;
+use App\Models\VersionReceta;
 use App\Services\Finanzas\IndicadoresFinancieros;
 use App\Services\Finanzas\RangoComercial;
 use App\Services\Inventario\ServicioInventario;
@@ -70,6 +76,12 @@ final class MundoFinanciero
     /** Lámina de acrílico con 1 pieza a CPP 12000 (E21-A). */
     public Material $acrilico;
 
+    /** P: fabricado sobre pedido a 116000; receta con material 32000 + empaque 8000 = 40000 por pieza (E05, E07-B). */
+    public VarianteProducto $fabricadoP;
+
+    /** Q: fabricado a 11600; 120 g de filamento (CPP 35) con 5 % de merma + un empaque de 800 por pieza (E20–E22). */
+    public VarianteProducto $fabricadoQ;
+
     /** @var array<string, mixed> */
     public array $memoria = [];
 
@@ -99,10 +111,43 @@ final class MundoFinanciero
         $inventario->registrar($mundo->filamento->articulo, $mundo->almacen, TipoMovimientoInventario::InventarioInicial, '2000', '40');
         $mundo->acrilico = Material::factory()->create();
         $inventario->registrar($mundo->acrilico->articulo, $mundo->almacen, TipoMovimientoInventario::InventarioInicial, '1', '12000');
+        $mundo->fabricadoP = $mundo->fabricado('Placa personalizada', 116000, [[TipoComponenteReceta::Material, '1', '0', '32000', '5'], [TipoComponenteReceta::Empaque, '1', '0', '8000', '5']]);
+        $mundo->fabricadoQ = $mundo->fabricado('Figura impresa', 11600, [[TipoComponenteReceta::Material, '120', '5', '35', '5000'], [TipoComponenteReceta::Empaque, '1', '0', '800', '100']]);
 
         $mundo->viajar(self::AHORA);
 
         return $mundo;
+    }
+
+    /**
+     * Producto fabricado sobre pedido con receta activa (sin operaciones) y existencias de sus componentes.
+     *
+     * @param  list<array{TipoComponenteReceta, string, string, string, string}>  $componentes  tipo, cantidad por pieza, % de merma, CPP, existencia
+     */
+    private function fabricado(string $nombre, int $precio, array $componentes): VarianteProducto
+    {
+        $producto = Producto::factory()->create([
+            'nombre' => $nombre,
+            'tipo' => TipoProducto::BajoPedido,
+            'estado' => EstadoProducto::Publicado,
+            'impuesto_id' => $this->iva->id,
+            'precio_incluye_impuestos' => true,
+        ]);
+        $variante = VarianteProducto::factory()->conInventario()->create(['producto_id' => $producto->id, 'precio_centavos' => $precio]);
+        $unidad = UnidadMedida::query()->firstOrCreate(['clave' => 'pza'], ['nombre' => 'Pieza', 'magnitud' => 'unidad', 'factor_base' => '1']);
+        $receta = Receta::query()->create(['producto_id' => $producto->id, 'nombre' => $nombre]);
+        $version = VersionReceta::query()->create(['receta_id' => $receta->id, 'numero' => 1]);
+
+        foreach ($componentes as [$tipo, $cantidad, $merma, $costo, $existencia]) {
+            $articulo = Material::factory()->create()->articulo()->firstOrFail();
+            $articulo->forceFill(['unidad_medida_id' => $unidad->id])->save();
+            app(ServicioInventario::class)->registrar($articulo, $this->almacen, TipoMovimientoInventario::InventarioInicial, $existencia, $costo);
+            $version->componentes()->create(['tipo' => $tipo, 'articulo_inventario_id' => $articulo->id, 'cantidad' => $cantidad, 'unidad_medida_id' => $unidad->id, 'merma_porcentaje' => $merma]);
+        }
+
+        app(GestionarVersionesReceta::class)->activar($version, $this->usuario);
+
+        return $variante;
     }
 
     public function viajar(string $instanteUtc): void
