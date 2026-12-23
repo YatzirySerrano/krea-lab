@@ -28,6 +28,9 @@ return new class extends Migration
             $table->unsignedBigInteger('impuesto_centavos')->default(0);
             $table->unsignedBigInteger('total_centavos')->default(0);
             $table->json('direccion_entrega')->nullable();
+            $table->json('contacto')->nullable();
+            $table->timestamp('terminos_aceptados_en')->nullable();
+            $table->string('huella_terminos', 64)->nullable();
             $table->text('notas')->nullable();
             $table->text('notas_internas')->nullable();
             $table->timestamp('confirmado_en')->nullable();

@@ -11,6 +11,7 @@ use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -31,6 +32,9 @@ use Illuminate\Support\Carbon;
  * @property int $impuesto_centavos
  * @property int $total_centavos
  * @property array<string, mixed>|null $direccion_entrega
+ * @property array{nombre?: string|null, correo?: string|null, telefono?: string|null}|null $contacto
+ * @property Carbon|null $terminos_aceptados_en
+ * @property string|null $huella_terminos
  * @property string|null $notas
  * @property string|null $notas_internas
  * @property Carbon|null $confirmado_en
@@ -74,6 +78,8 @@ class Pedido extends Model
             'impuesto_centavos' => 'integer',
             'total_centavos' => 'integer',
             'direccion_entrega' => 'array',
+            'contacto' => 'array',
+            'terminos_aceptados_en' => 'datetime',
             'confirmado_en' => 'datetime',
             'entregado_en' => 'datetime',
             'cancelado_en' => 'datetime',
@@ -128,6 +134,24 @@ class Pedido extends Model
     public function intentosPago(): HasMany
     {
         return $this->hasMany(IntentoPago::class, 'pedido_id');
+    }
+
+    /**
+     * Envío del pedido de la tienda (módulo tienda en línea).
+     *
+     * @return HasOne<Envio, $this>
+     */
+    public function envio(): HasOne
+    {
+        return $this->hasOne(Envio::class, 'pedido_id');
+    }
+
+    /**
+     * @return HasMany<ReservaInventario, $this>
+     */
+    public function reservasInventario(): HasMany
+    {
+        return $this->hasMany(ReservaInventario::class, 'pedido_id');
     }
 
     /**

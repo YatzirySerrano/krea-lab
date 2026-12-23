@@ -31,6 +31,7 @@ use LogicException;
  * @property string|null $clave_idempotencia
  * @property string|null $motivo
  * @property int|null $usuario_id
+ * @property int|null $periodo_financiero_id
  * @property Carbon $created_at
  */
 class MovimientoInventario extends Model
