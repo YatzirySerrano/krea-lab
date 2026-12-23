@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\Admin\Maquinaria;
 
+use App\Models\CategoriaFinanciera;
 use App\Support\Decimal;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
- * Cierre de un mantenimiento. Costos capturados en pesos, guardados en centavos.
+ * Cierre de un mantenimiento. Costos capturados en pesos, guardados en centavos. Opcionalmente genera la cuenta
+ * por pagar del costo de servicio (las refacciones siguen siendo informativas).
  */
 class CompletarMantenimientoRequest extends FormRequest
 {
@@ -37,6 +40,30 @@ class CompletarMantenimientoRequest extends FormRequest
             'refacciones_usadas' => ['nullable', 'string', 'max:2000'],
             'notas' => ['nullable', 'string', 'max:2000'],
             'horometro_horas' => ['nullable', 'numeric', 'decimal:0,4', 'min:0', 'max:9999999999'],
+            'cuenta_por_pagar' => ['nullable', 'boolean'],
+            'categoria_financiera_id' => ['nullable', 'required_if_accepted:cuenta_por_pagar', 'integer', Rule::exists('categorias_financieras', 'id')->where('activa', true)],
+            'impuesto' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
+            'fecha_vencimiento' => ['nullable', 'date_format:Y-m-d'],
+        ];
+    }
+
+    /**
+     * Datos de la cuenta por pagar del costo de servicio, si se pidió (requiere `finanzas.gastos.registrar`).
+     *
+     * @return array{categoria: CategoriaFinanciera, impuesto_centavos: int, fecha_vencimiento: string|null}|null
+     */
+    public function cuentaPorPagar(): ?array
+    {
+        if (! $this->boolean('cuenta_por_pagar')) {
+            return null;
+        }
+
+        $fecha = $this->validated('fecha_vencimiento');
+
+        return [
+            'categoria' => CategoriaFinanciera::query()->findOrFail((int) $this->validated('categoria_financiera_id')),
+            'impuesto_centavos' => $this->centavos($this->validated('impuesto')) ?? 0,
+            'fecha_vencimiento' => is_string($fecha) ? $fecha : null,
         ];
     }
 

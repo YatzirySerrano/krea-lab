@@ -211,3 +211,170 @@ export type CosteoFila = {
     costo_unitario_centavos: number | null;
     variantes: VarianteConMargen[];
 };
+
+/* Órdenes de producción (PRODUCTION.md §1–§5). Cantidades como cadenas decimales; costos en centavos. */
+
+export type EstadoOrdenProduccion =
+    | 'borrador'
+    | 'planificada'
+    | 'en_cola'
+    | 'en_proceso'
+    | 'pausada'
+    | 'control_calidad'
+    | 'terminada'
+    | 'rechazada'
+    | 'cancelada';
+
+export type OrdenProduccionFila = {
+    id: number;
+    folio: string;
+    estado: EstadoOrdenProduccion;
+    estado_etiqueta: string;
+    origen_etiqueta: string;
+    prioridad_etiqueta: string;
+    producto: string;
+    variante: string | null;
+    pedido: string | null;
+    maquina: string | null;
+    cantidad_planeada: string;
+    cantidad_aprobada: string;
+    fecha_compromiso: string | null;
+    creada_en: string | null;
+    /** Solo con permiso de costos; de lo contrario null. */
+    costo_real_total_centavos: number | null;
+};
+
+export type OrdenProduccionResumen = {
+    id: number;
+    folio: string;
+    estado: EstadoOrdenProduccion;
+    estado_etiqueta: string;
+    origen: string;
+    origen_etiqueta: string;
+    prioridad: number;
+    prioridad_etiqueta: string;
+    producto: string;
+    variante: string | null;
+    sku: string | null;
+    almacen: string;
+    maquina: {
+        id: number;
+        nombre: string;
+        disponible: boolean;
+        estado_etiqueta: string;
+    } | null;
+    pedido: { id: number; folio: string } | null;
+    numero_division: number;
+    version_receta: number | null;
+    cantidad_planeada: string;
+    cantidad_producida: string;
+    cantidad_aprobada: string;
+    cantidad_rechazada: string;
+    fecha_compromiso: string | null;
+    planificada_en: string | null;
+    liberada_en: string | null;
+    iniciada_en: string | null;
+    terminada_en: string | null;
+    motivo_pausa: string | null;
+    motivo_rechazo: string | null;
+    motivo_cancelacion: string | null;
+    notas: string | null;
+    es_final: boolean;
+};
+
+export type ConsumoOrdenProduccion = {
+    id: number;
+    articulo: string;
+    tipo_etiqueta: string;
+    unidad: string;
+    cantidad_estimada: string;
+    cantidad_real: string | null;
+    cantidad_recuperada: string;
+    /** Presentes solo con permiso de costos. */
+    costo_estimado_unitario?: string;
+    costo_unitario?: string;
+    costo_total_centavos?: number;
+};
+
+export type TiempoOrdenProduccion = {
+    id: number;
+    tipo: 'maquina' | 'mano_obra';
+    tipo_etiqueta: string;
+    operacion: string | null;
+    maquina: string | null;
+    empleado: string | null;
+    inicio: string | null;
+    fin: string | null;
+    minutos: string;
+    anulado: boolean;
+    motivo_anulacion: string | null;
+};
+
+export type EventoOrdenProduccion = {
+    id: number;
+    estado_anterior: string | null;
+    estado_nuevo: string;
+    motivo: string | null;
+    usuario: string | null;
+    ocurrio_en: string | null;
+};
+
+export type OperacionCongelada = {
+    id: number;
+    nombre: string;
+    maquina: string | null;
+    tipo_maquina: string | null;
+    horas_maquina: string;
+    horas_mano_obra: string;
+};
+
+export type CostosOrdenProduccion = {
+    estimado: Record<string, number>;
+    real: Record<string, number | null>;
+    varianzas: Record<string, number | null>;
+    merma_centavos: number;
+    minutos: Record<string, string>;
+};
+
+export type OpcionId = { id: number; nombre: string };
+
+export type PermisosOrdenProduccion = {
+    planificar: boolean;
+    dividir: boolean;
+    ejecutar: boolean;
+    cancelar: boolean;
+    cancelarEnProceso: boolean;
+    verCostos: boolean;
+};
+
+export type TarjetaTablero = {
+    id: number;
+    folio: string;
+    producto: string;
+    variante: string | null;
+    cantidad_planeada: string;
+    prioridad: number;
+    prioridad_etiqueta: string;
+    fecha_compromiso: string | null;
+    pedido: string | null;
+    maquina: string | null;
+    motivo_pausa: string | null;
+};
+
+export type ColumnaTablero = {
+    estado: EstadoOrdenProduccion;
+    etiqueta: string;
+    ordenes: TarjetaTablero[];
+};
+
+export type MaquinaTablero = {
+    id: number;
+    nombre: string;
+    estado: 'operativa' | 'en_mantenimiento' | 'fuera_de_servicio' | 'baja';
+    estado_etiqueta: string;
+    orden_en_proceso: string | null;
+};
+
+export type OrdenTaller = OrdenProduccionResumen & {
+    operaciones: OperacionCongelada[];
+};

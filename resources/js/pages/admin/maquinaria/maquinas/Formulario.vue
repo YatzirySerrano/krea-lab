@@ -79,6 +79,7 @@ const formulario = useForm({
     almacen_id: texto(m?.almacen_id),
     ubicacion: m?.ubicacion ?? '',
     usuario_id: texto(m?.usuario_id),
+    empleado_id: texto(m?.empleado_id),
     horometro_inicial_horas: texto(m?.horometro_inicial_horas ?? '0'),
     potencia_watts: texto(m?.potencia_watts),
     factor_uso_potencia: texto(m?.factor_uso_potencia ?? '1'),
@@ -239,6 +240,29 @@ function guardar(): void {
                                 :value="usuario.valor"
                             >
                                 {{ usuario.etiqueta }}
+                            </option>
+                        </select>
+                    </CampoFormulario>
+                    <CampoFormulario
+                        v-slot="{ id, invalido, describedBy }"
+                        etiqueta="Operador responsable"
+                        :error="formulario.errors.empleado_id"
+                        opcional
+                    >
+                        <select
+                            :id="id"
+                            v-model="formulario.empleado_id"
+                            :aria-invalid="invalido || undefined"
+                            :aria-describedby="describedBy"
+                            :class="claseSelect"
+                        >
+                            <option value="">Sin operador asignado</option>
+                            <option
+                                v-for="empleado in opciones.empleados"
+                                :key="empleado.valor"
+                                :value="empleado.valor"
+                            >
+                                {{ empleado.etiqueta }}
                             </option>
                         </select>
                     </CampoFormulario>

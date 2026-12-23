@@ -101,7 +101,9 @@ const props = defineProps<{
         verMantenimientos: boolean;
         gestionarDocumentos: boolean;
         verCostos: boolean;
+        registrarCuentaPorPagar: boolean;
     };
+    categoriasGasto: (OpcionSelector & { clave: string })[];
 }>();
 
 defineOptions({
@@ -213,6 +215,10 @@ const formularioCompletar = useForm({
     refacciones_usadas: '',
     horometro_horas: '',
     notas: '',
+    cuenta_por_pagar: false,
+    categoria_financiera_id: '',
+    impuesto: '',
+    fecha_vencimiento: '',
 });
 function abrirCompletar(mantenimiento: MantenimientoFila): void {
     mantenimientoActual.value = mantenimiento;
@@ -221,6 +227,9 @@ function abrirCompletar(mantenimiento: MantenimientoFila): void {
     formularioCompletar.proveedor_servicio =
         mantenimiento.proveedor_servicio ?? '';
     formularioCompletar.horometro_horas = props.maquina.horometro_horas;
+    formularioCompletar.categoria_financiera_id =
+        props.categoriasGasto.find((c) => c.clave === 'gastos_operativos')
+            ?.valor ?? '';
     dialogo.value = 'completar';
 }
 
@@ -478,6 +487,12 @@ const garantia = computed(() => {
                     <div>
                         <dt class="text-muted-foreground">Responsable</dt>
                         <dd>{{ maquina.responsable ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-muted-foreground">
+                            Operador responsable
+                        </dt>
+                        <dd>{{ maquina.empleado_responsable ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-muted-foreground">Ubicación</dt>
@@ -1492,8 +1507,9 @@ const garantia = computed(() => {
                             }}»</DialogTitle
                         >
                         <DialogDescription>
-                            Los costos son informativos para el historial de la
-                            máquina; los pagos se registran en finanzas.
+                            Las refacciones son informativas. El costo del
+                            servicio puede generar su cuenta por pagar en
+                            finanzas; el pago se registra allá.
                         </DialogDescription>
                     </DialogHeader>
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -1562,6 +1578,89 @@ const garantia = computed(() => {
                             />
                         </CampoFormulario>
                     </div>
+                    <fieldset
+                        v-if="permisos.registrarCuentaPorPagar"
+                        class="flex flex-col gap-3 border-t border-border pt-3"
+                    >
+                        <label
+                            class="flex items-center gap-2 text-compacto text-foreground"
+                        >
+                            <input
+                                v-model="formularioCompletar.cuenta_por_pagar"
+                                type="checkbox"
+                                class="size-4 accent-primary"
+                            />
+                            Registrar la cuenta por pagar del servicio
+                        </label>
+                        <div
+                            v-if="formularioCompletar.cuenta_por_pagar"
+                            class="grid gap-4 sm:grid-cols-3"
+                        >
+                            <CampoFormulario
+                                v-slot="{ id, invalido, describedBy }"
+                                etiqueta="Categoría de gasto"
+                                :error="
+                                    formularioCompletar.errors
+                                        .categoria_financiera_id
+                                "
+                            >
+                                <select
+                                    :id="id"
+                                    v-model="
+                                        formularioCompletar.categoria_financiera_id
+                                    "
+                                    :aria-invalid="invalido || undefined"
+                                    :aria-describedby="describedBy"
+                                    :class="claseSelect"
+                                >
+                                    <option
+                                        v-for="categoria in categoriasGasto"
+                                        :key="categoria.valor"
+                                        :value="categoria.valor"
+                                    >
+                                        {{ categoria.etiqueta }}
+                                    </option>
+                                </select>
+                            </CampoFormulario>
+                            <CampoFormulario
+                                v-slot="{ id, invalido, describedBy }"
+                                etiqueta="Impuesto (MXN)"
+                                :error="formularioCompletar.errors.impuesto"
+                                opcional
+                            >
+                                <Input
+                                    :id="id"
+                                    v-model="formularioCompletar.impuesto"
+                                    inputmode="decimal"
+                                    :aria-invalid="invalido || undefined"
+                                    :aria-describedby="describedBy"
+                                    :class="[
+                                        claseInput,
+                                        'text-right tabular-nums',
+                                    ]"
+                                />
+                            </CampoFormulario>
+                            <CampoFormulario
+                                v-slot="{ id, invalido, describedBy }"
+                                etiqueta="Vencimiento"
+                                :error="
+                                    formularioCompletar.errors.fecha_vencimiento
+                                "
+                                opcional
+                            >
+                                <Input
+                                    :id="id"
+                                    v-model="
+                                        formularioCompletar.fecha_vencimiento
+                                    "
+                                    type="date"
+                                    :aria-invalid="invalido || undefined"
+                                    :aria-describedby="describedBy"
+                                    :class="claseInput"
+                                />
+                            </CampoFormulario>
+                        </div>
+                    </fieldset>
                     <CampoFormulario
                         v-slot="{ id, invalido, describedBy }"
                         etiqueta="Refacciones usadas"
