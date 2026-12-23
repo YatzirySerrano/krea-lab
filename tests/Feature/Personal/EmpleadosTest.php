@@ -135,16 +135,16 @@ test('read-only users cannot create, edit or terminate employees', function () {
 
 test('the directory filters by department, status and search', function () {
     $diseno = Departamento::query()->create(['nombre' => 'Diseño']);
-    Empleado::factory()->create(['nombres' => 'Carla', 'departamento_id' => $diseno->id]);
-    Empleado::factory()->create(['nombres' => 'Mario']);
-    Empleado::factory()->deBaja()->create(['nombres' => 'Rosa', 'departamento_id' => $diseno->id]);
+    Empleado::factory()->create(['nombres' => 'Carla', 'apellidos' => 'Ibarra Soto', 'departamento_id' => $diseno->id]);
+    Empleado::factory()->create(['nombres' => 'Mario', 'apellidos' => 'Quintero Luna']);
+    Empleado::factory()->deBaja()->create(['nombres' => 'Rosa', 'apellidos' => 'Ortega Paz', 'departamento_id' => $diseno->id]);
 
     $this->actingAs($this->consulta)
         ->get(route('admin.personal.empleados.index', ['departamento' => $diseno->id, 'estado' => 'activo']))
         ->assertInertia(fn (Assert $pagina) => $pagina->has('empleados.data', 1)->where('empleados.data.0.nombre', fn (string $n) => str_starts_with($n, 'Carla')));
 
     $this->actingAs($this->consulta)
-        ->get(route('admin.personal.empleados.index', ['buscar' => 'Mario']))
+        ->get(route('admin.personal.empleados.index', ['buscar' => 'Quintero']))
         ->assertInertia(fn (Assert $pagina) => $pagina->has('empleados.data', 1));
 });
 
