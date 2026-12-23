@@ -32,6 +32,10 @@ use Illuminate\Validation\ValidationException;
  * Todo ocurre en una transacción con el carrito bloqueado: un doble envío no crea dos pedidos. El pedido queda en
  * borrador hasta que la pasarela confirme el pago (entonces se confirma).
  *
+ * Promociones: el carrito se recalcula con promociones y cupones bloqueados; el precio nunca viene del cliente. Un
+ * cupón capturado que ya no aplica detiene el checkout (el cliente decide si continúa sin él). Los usos quedan
+ * `reservado` en esta misma transacción (`PromocionesPedidoTienda::reservar`).
+ *
  * @phpstan-type DatosCheckout array{telefono: string, metodo_envio_id: int, direccion_id?: int|null, direccion?: array<string, mixed>|null, guardar_direccion?: bool, notas?: string|null}
  */
 class CrearPedidoTienda
@@ -44,6 +48,7 @@ class CrearPedidoTienda
         private readonly CotizadorEnvios $envios,
         private readonly ReservarExistenciasPedido $reservas,
         private readonly DocumentosLegalesCompra $legales,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     /**
@@ -60,13 +65,17 @@ class CrearPedidoTienda
                 throw ValidationException::withMessages(['carrito' => 'Tu carrito ya se convirtió en un pedido o no está disponible.']);
             }
 
-            $resumen = $this->calcular->ejecutar($carrito);
+            // El cliente existe antes de evaluar promociones: los límites por cliente necesitan identificarlo.
+            $cliente = $this->clienteDeUsuario->obtenerOCrear($usuario);
+            $resumen = $this->calcular->ejecutar($carrito, bloquear: true);
 
             if (! $resumen['puedeComprar']) {
                 throw ValidationException::withMessages(['carrito' => 'Revisa tu carrito: hay productos que ya no se pueden comprar.']);
             }
 
-            $cliente = $this->clienteDeUsuario->obtenerOCrear($usuario);
+            if ($resumen['cupon'] !== null && ! $resumen['cupon']['aplicado']) {
+                throw ValidationException::withMessages(['cupon' => "El cupón {$resumen['cupon']['codigo']} no se puede aplicar: ".($resumen['cupon']['mensaje'] ?? 'no está disponible.').' Quítalo de tu carrito para continuar.']);
+            }
             $metodo = MetodoEnvio::query()->where('activo', true)->find($datos['metodo_envio_id']);
 
             if ($metodo === null) {
@@ -101,7 +110,11 @@ class CrearPedidoTienda
             $pedido = $this->pedidos->crear($cliente, CanalPedido::TiendaEnLinea, $lineas, 0, $usuario, [
                 'notas' => $datos['notas'] ?? null,
                 'direccion' => $direccion,
-            ]);
+            ], descuentosDePromocion: true);
+
+            if ($resumen['resultadoPromociones'] !== null) {
+                $this->promociones->reservar($pedido, $resumen['resultadoPromociones'], $cliente);
+            }
 
             $pedido->forceFill([
                 'contacto' => ['nombre' => $usuario->name, 'correo' => $usuario->email, 'telefono' => $datos['telefono']],

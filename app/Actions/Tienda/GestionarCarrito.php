@@ -6,6 +6,7 @@ use App\Actions\Catalogo\ValidarPersonalizacion;
 use App\Enums\EstadoCarrito;
 use App\Enums\EstadoProducto;
 use App\Models\Carrito;
+use App\Models\Cupon;
 use App\Models\LineaCarrito;
 use App\Models\User;
 use App\Models\VarianteProducto;
@@ -164,10 +165,40 @@ class GestionarCarrito
                 }
             }
 
+            if ($destino->codigo_cupon === null && $origen->codigo_cupon !== null) {
+                $destino->forceFill(['codigo_cupon' => $origen->codigo_cupon])->save();
+            }
+
             $origen->lineas()->delete();
             $origen->forceFill(['estado' => EstadoCarrito::Fusionado, 'ultima_actividad_en' => CarbonImmutable::now()])->save();
             $this->tocar($destino);
         });
+    }
+
+    /**
+     * Guarda el cupón del carrito normalizado. Un código inexistente o inactivo se rechaza sin guardarse (mismo
+     * mensaje en ambos casos para no revelar códigos); la ruta limita los intentos.
+     *
+     * @throws ValidationException
+     */
+    public function aplicarCupon(Carrito $carrito, string $codigo): void
+    {
+        $this->asegurarActivo($carrito);
+        $normalizado = Cupon::normalizarCodigo($codigo);
+        $cupon = $normalizado === '' ? null : Cupon::query()->with('promocion')->where('codigo', $normalizado)->first();
+
+        if ($cupon === null || ! $cupon->activo || ! $cupon->promocion->activa || ! $cupon->promocion->canal_tienda_en_linea) {
+            throw ValidationException::withMessages(['codigo' => 'Este cupón no existe o ya no está disponible.']);
+        }
+
+        $carrito->forceFill(['codigo_cupon' => $normalizado])->save();
+        $this->tocar($carrito);
+    }
+
+    public function quitarCupon(Carrito $carrito): void
+    {
+        $carrito->forceFill(['codigo_cupon' => null])->save();
+        $this->tocar($carrito);
     }
 
     /**

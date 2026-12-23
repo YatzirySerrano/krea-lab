@@ -5,6 +5,7 @@ namespace App\Actions\Tienda;
 use App\Enums\EstadoIntentoPago;
 use App\Enums\EstadoPedido;
 use App\Enums\EstadoReservaInventario;
+use App\Models\ConfiguracionPasarela;
 use App\Models\IntentoPago;
 use App\Models\Pedido;
 use App\Models\ReservaInventario;
@@ -23,12 +24,16 @@ use Illuminate\Validation\ValidationException;
  *   con fecha exacta; si después llega el pago se aplica igual, porque `expirado → completado` está permitido).
  * - `liberarReservasVencidas()`: antes de liberar, concilia los intentos del pedido; si sigue sin pago, las reservas
  *   activas pasan a `expirada`. También libera reservas que quedaron de pedidos ya completados o cancelados.
+ *   Los usos `reservado` de promociones y cupones se liberan con la misma regla: pedido cancelado, o sin pago
+ *   confirmado y sin nada vigente (reserva de existencias activa, intento pendiente no vencido, o pedido / último
+ *   intento más recientes que `minutos_reserva`).
  */
 class ConciliarIntentosPendientes
 {
     public function __construct(
         private readonly ConfirmarIntentoPago $confirmar,
         private readonly ServicioInventario $inventario,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     /**
@@ -103,6 +108,51 @@ class ConciliarIntentosPendientes
 
         foreach (Pedido::query()->whereKey($cerrados->all())->get() as $pedido) {
             $liberadas += $this->inventario->liberarReservas($pedido, EstadoReservaInventario::Liberada, "Pedido {$pedido->estado->etiqueta()}");
+        }
+
+        $this->liberarPromocionesVencidas();
+
+        return $liberadas;
+    }
+
+    /**
+     * @return int Filas de usos de promoción y cupón liberadas.
+     */
+    public function liberarPromocionesVencidas(): int
+    {
+        $liberadas = 0;
+        $limite = CarbonImmutable::now()->subMinutes(ConfiguracionPasarela::vigente()->minutosReserva());
+
+        foreach ($this->promociones->pedidosConUsosReservados() as $pedidoId) {
+            $pedido = Pedido::query()->find($pedidoId);
+
+            if ($pedido === null) {
+                continue;
+            }
+
+            if ($pedido->estado === EstadoPedido::Cancelado) {
+                $liberadas += $this->promociones->revertir($pedido, 'pedido cancelado');
+
+                continue;
+            }
+
+            if ($pedido->estado !== EstadoPedido::Borrador || $pedido->created_at?->gt($limite)) {
+                continue;
+            }
+
+            $this->conciliar($pedidoId);
+
+            $vigente = $pedido->intentosPago()->where('estado', EstadoIntentoPago::Completado)->exists()
+                || ReservaInventario::query()->where('pedido_id', $pedidoId)->where('estado', EstadoReservaInventario::Activa)->exists()
+                || $pedido->intentosPago()->where('created_at', '>', $limite)->exists()
+                || $pedido->intentosPago()
+                    ->whereIn('estado', [EstadoIntentoPago::Pendiente->value, EstadoIntentoPago::RequiereAutenticacion->value])
+                    ->where('vence_en', '>', CarbonImmutable::now())
+                    ->exists();
+
+            if (! $vigente) {
+                $liberadas += $this->promociones->revertir($pedido, 'venció sin pago confirmado');
+            }
         }
 
         return $liberadas;

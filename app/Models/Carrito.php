@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $usuario_id
  * @property EstadoCarrito $estado
  * @property int|null $pedido_id
+ * @property string|null $codigo_cupon
  * @property Carbon|null $ultima_actividad_en
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at

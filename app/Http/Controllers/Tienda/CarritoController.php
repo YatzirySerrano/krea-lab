@@ -35,10 +35,14 @@ class CarritoController extends Controller
         return Inertia::render('tienda/carrito/Index', [
             'carrito' => [
                 'lineas' => $resumen['lineas'],
+                'subtotalCentavos' => $resumen['subtotalCentavos'],
+                'descuentoCentavos' => $resumen['descuentoCentavos'],
                 'totalCentavos' => $resumen['totalCentavos'],
                 'impuestoCentavos' => $resumen['impuestoCentavos'],
                 'cantidad' => $resumen['cantidad'],
                 'puedeComprar' => $resumen['puedeComprar'],
+                'promociones' => $resumen['promociones'],
+                'cupon' => $resumen['cupon'],
             ],
             'checkoutUrl' => route('tienda.checkout.show'),
             'catalogoUrl' => route('tienda.catalogo'),
@@ -73,6 +77,31 @@ class CarritoController extends Controller
     {
         $this->carritos->eliminar($this->lineaPropia($request, $linea));
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Producto retirado del carrito.']);
+
+        return back();
+    }
+
+    /**
+     * Guarda el código de cupón del carrito (uno a la vez). Solo se acepta si existe y está activo; si aplica o no
+     * a lo que hay en el carrito lo decide el motor de promociones en cada cálculo.
+     */
+    public function aplicarCupon(Request $request): RedirectResponse
+    {
+        $datos = $request->validate(['codigo' => ['required', 'string', 'max:40']], [], ['codigo' => 'código del cupón']);
+        /** @var Carrito $carrito */
+        $carrito = $this->resolutor->actual($request, crear: true);
+        $this->carritos->aplicarCupon($carrito, (string) $datos['codigo']);
+
+        return back();
+    }
+
+    public function quitarCupon(Request $request): RedirectResponse
+    {
+        $carrito = $this->resolutor->actual($request);
+
+        if ($carrito !== null) {
+            $this->carritos->quitarCupon($carrito);
+        }
 
         return back();
     }

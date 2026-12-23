@@ -10,7 +10,8 @@ return new class extends Migration
      * Carrito de compra. De invitado (identificado por `uuid` en una cookie cifrada) o de un usuario autenticado
      * (a lo sumo uno `activo` por usuario, garantizado por `GestionarCarrito`). Al iniciar sesión el carrito de
      * invitado se fusiona y queda `fusionado`; al crear el pedido queda `convertido` con `pedido_id`.
-     * No guarda precios: los importes se recalculan siempre en el servidor.
+     * No guarda precios: los importes se recalculan siempre en el servidor. `codigo_cupon` es el código capturado
+     * (normalizado); su validez y su descuento se evalúan en cada cálculo con el motor de promociones.
      */
     public function up(): void
     {
@@ -20,6 +21,7 @@ return new class extends Migration
             $table->foreignId('usuario_id')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('estado', 20)->default('activo');
             $table->foreignId('pedido_id')->nullable()->constrained('pedidos')->restrictOnDelete();
+            $table->string('codigo_cupon', 40)->nullable();
             $table->timestamp('ultima_actividad_en')->nullable();
             $table->timestamps();
 

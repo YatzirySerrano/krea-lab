@@ -2,6 +2,7 @@
 
 namespace App\Actions\Comercial;
 
+use App\Actions\Tienda\PromocionesPedidoTienda;
 use App\Enums\CanalPedido;
 use App\Enums\ConceptoLinea;
 use App\Enums\EstadoEntregaPedido;
@@ -43,20 +44,23 @@ class GestionarPedidos
         private readonly ReconocerVenta $reconocer,
         private readonly GeneradorFolios $folios,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     /**
-     * Crea un pedido en borrador con importes calculados en el servidor.
+     * Crea un pedido en borrador con importes calculados en el servidor. Con `descuentosDePromocion = true` los
+     * descuentos de línea vienen de `MotorPromociones` evaluado en el servidor (checkout de la tienda) y no requieren
+     * el permiso de descuentos manuales; el descuento global siempre lo requiere.
      *
      * @param  list<LineaEntrada>  $lineas
      * @param  array{notas?: string|null, notas_internas?: string|null, direccion?: DireccionCliente|null}  $datos
      *
      * @throws ValidationException
      */
-    public function crear(Cliente $cliente, CanalPedido $canal, array $lineas, int $descuentoGlobalCentavos, User $usuario, array $datos = []): Pedido
+    public function crear(Cliente $cliente, CanalPedido $canal, array $lineas, int $descuentoGlobalCentavos, User $usuario, array $datos = [], bool $descuentosDePromocion = false): Pedido
     {
         $importes = $this->calcular->ejecutar($lineas, $descuentoGlobalCentavos);
-        $this->asegurarAutorizacionDescuentos($importes, $usuario);
+        $this->asegurarAutorizacionDescuentos($importes, $usuario, incluirLineas: ! $descuentosDePromocion);
 
         return DB::transaction(function () use ($cliente, $canal, $importes, $usuario, $datos): Pedido {
             $pedido = Pedido::query()->forceCreate([
@@ -150,7 +154,8 @@ class GestionarPedidos
     /**
      * Cancela un pedido sin entregas. Los cobros quedan como saldo a favor (o se reembolsan con
      * `RegistrarReembolso`); nunca se convierten en ingreso. Un cargo por cancelación autorizado se reconoce como
-     * venta explícita de concepto `cargo_cancelacion` y se cubre con los anticipos (§4).
+     * venta explícita de concepto `cargo_cancelacion` y se cubre con los anticipos (§4). Libera los usos de promociones
+     * y cupones del pedido (tienda en línea).
      *
      * @param  array{total_centavos: int, impuesto?: Impuesto|null}|null  $cargoCancelacion  Importe con impuesto incluido.
      *
@@ -212,6 +217,7 @@ class GestionarPedidos
             ])->save();
 
             $this->eventos->ejecutar($pedido, 'estado', "Pedido cancelado: {$motivo}", $usuario, 'general', $anterior->value, EstadoPedido::Cancelado->value);
+            $this->promociones->revertir($pedido, 'pedido cancelado');
             $this->auditoria->registrar('cancelar', 'comercial', $pedido, ['estado' => $anterior->value], ['estado' => 'cancelado', 'cargo_cancelacion_centavos' => $cargoCancelacion['total_centavos'] ?? 0], "Pedido {$pedido->folio} cancelado", $motivo, usuario: $usuario);
             $this->estadoPago->ejecutar($pedido, $usuario);
 
@@ -318,10 +324,10 @@ class GestionarPedidos
      *
      * @throws ValidationException
      */
-    private function asegurarAutorizacionDescuentos(array $importes, User $usuario): void
+    private function asegurarAutorizacionDescuentos(array $importes, User $usuario, bool $incluirLineas = true): void
     {
         $conDescuento = $importes['descuento_global_centavos'] > 0
-            || array_sum(array_column($importes['lineas'], 'descuento_linea_centavos')) > 0;
+            || ($incluirLineas && array_sum(array_column($importes['lineas'], 'descuento_linea_centavos')) > 0);
 
         if ($conDescuento && ! $usuario->can('comercial.pedidos.autorizar_descuentos')) {
             throw ValidationException::withMessages(['descuento_global' => 'No tienes autorización para otorgar descuentos.']);

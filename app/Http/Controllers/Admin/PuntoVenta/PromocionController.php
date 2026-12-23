@@ -48,7 +48,7 @@ class PromocionController extends Controller
             ->whereIn('promocion_id', $promociones->getCollection()->modelKeys())
             ->where('estado', EstadoUsoPromocion::Aplicado)
             ->groupBy('promocion_id')
-            ->selectRaw('promocion_id, COUNT(DISTINCT venta_id) AS usos')
+            ->selectRaw('promocion_id, COUNT(DISTINCT venta_id) + COUNT(DISTINCT pedido_id) AS usos')
             ->pluck('usos', 'promocion_id');
         $promociones = $promociones
             ->through(fn (Promocion $p): array => [

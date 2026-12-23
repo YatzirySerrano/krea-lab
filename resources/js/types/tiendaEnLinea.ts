@@ -16,15 +16,35 @@ export type LineaCarritoPublica = {
     maximo: number;
     precioUnitarioCentavos: number | null;
     totalCentavos: number | null;
+    /** Descuento por promociones de la línea (ya restado del total del carrito, no de `totalCentavos`). */
+    descuentoCentavos: number;
     personalizacion: { etiqueta: string; valor: string }[];
     error: string | null;
 };
 
+export type PromocionAplicada = {
+    nombre: string;
+    descuentoCentavos: number;
+    codigoCupon: string | null;
+};
+
+export type CuponCarrito = {
+    codigo: string;
+    aplicado: boolean;
+    mensaje: string | null;
+};
+
 export type ResumenCarritoPublico = {
     lineas: LineaCarritoPublica[];
+    /** Σ importes de lista de las líneas, antes de promociones. */
+    subtotalCentavos: number;
+    descuentoCentavos: number;
+    /** Con promociones aplicadas. */
     totalCentavos: number;
     impuestoCentavos: number;
     cantidad: number;
+    promociones: PromocionAplicada[];
+    cupon: CuponCarrito | null;
 };
 
 export type OpcionEnvioPublica = {

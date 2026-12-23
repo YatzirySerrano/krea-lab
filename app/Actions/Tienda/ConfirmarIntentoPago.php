@@ -33,8 +33,8 @@ use Illuminate\Validation\ValidationException;
  * 2. Verifica `order_id`, monto (en centavos) y moneda contra el intento; cualquier diferencia lanza
  *    `DiscrepanciaPagoPasarela` y no aplica nada.
  * 3. Aplica la transición con el intento bloqueado, solo hacia adelante. Solo `completed` registra el cobro
- *    (`RegistrarCobroCliente`, idempotente por `intento_pago_id` y `{pasarela}:{uuid}`), confirma el pedido y fija
- *    sus reservas.
+ *    (`RegistrarCobroCliente`, idempotente por `intento_pago_id` y `{pasarela}:{uuid}`), confirma el pedido, registra
+ *    como `aplicado` el uso de sus promociones y cupones y fija sus reservas.
  *
  * Reembolsos y contracargos no cambian el intento: se devuelven en el resultado para que quien llama los marque para
  * conciliación manual (los reembolsos se registran con `ReembolsarPagoEnPasarela`).
@@ -63,6 +63,7 @@ class ConfirmarIntentoPago
         private readonly ServicioInventario $inventario,
         private readonly ReservarExistenciasPedido $reservas,
         private readonly RegistradorAuditoria $auditoria,
+        private readonly PromocionesPedidoTienda $promociones,
     ) {}
 
     /**
@@ -214,6 +215,9 @@ class ConfirmarIntentoPago
         if ($pedido->estado === EstadoPedido::Borrador && $comprador !== null) {
             $this->pedidos->confirmar($pedido, $comprador);
         }
+
+        // En la misma transacción que confirma el pedido: los usos de promociones y cupones pasan a `aplicado`.
+        $this->promociones->confirmar($pedido);
 
         try {
             $this->reservas->ejecutar($pedido, null);

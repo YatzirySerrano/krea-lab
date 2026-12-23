@@ -9,12 +9,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Uso de un cupón en una venta. Solo cambia el estado (revertido al cancelar la venta).
+ * Uso de un cupón en una venta de mostrador o en un pedido de la tienda en línea. Solo cambia el estado
+ * (`reservado` → `aplicado` → `revertido`).
  *
  * @property int $id
  * @property int $cupon_id
  * @property int $promocion_id
- * @property int $venta_id
+ * @property int|null $venta_id
+ * @property int|null $pedido_id
  * @property int|null $cliente_id
  * @property int $descuento_centavos
  * @property EstadoUsoPromocion $estado
@@ -50,6 +52,7 @@ class UsoCupon extends Model
             'cupon_id' => 'integer',
             'promocion_id' => 'integer',
             'venta_id' => 'integer',
+            'pedido_id' => 'integer',
             'cliente_id' => 'integer',
             'descuento_centavos' => 'integer',
             'estado' => EstadoUsoPromocion::class,
