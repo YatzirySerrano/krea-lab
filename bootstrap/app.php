@@ -7,6 +7,7 @@ use App\Http\Middleware\CabecerasSeguridad;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ImpedirIndexacionPrivada;
+use App\Http\Middleware\LimitarAbuso;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -43,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             ImpedirIndexacionPrivada::class,
+            LimitarAbuso::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

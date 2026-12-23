@@ -103,16 +103,18 @@ class GestionarUsuarios
                 ]);
             }
 
-            if ($this->esUltimoSuperadministradorActivo($usuario)) {
-                throw ValidationException::withMessages([
-                    'roles' => 'No es posible retirar el rol al último superadministrador activo.',
-                ]);
-            }
         }
 
         $this->escalacion->asegurarPuedeOtorgarRoles($actor, $usuario, $agregados);
 
         DB::transaction(function () use ($usuario, $nuevos, $anteriores, $agregados, $retirados): void {
+            // Dentro de la transacción y con bloqueo: dos retiros simultáneos no pueden dejar el sistema sin superadministrador.
+            if (in_array(CatalogoPermisos::ROL_SUPERADMINISTRADOR, $retirados, true) && $this->esUltimoSuperadministradorActivo($usuario)) {
+                throw ValidationException::withMessages([
+                    'roles' => 'No es posible retirar el rol al último superadministrador activo.',
+                ]);
+            }
+
             $usuario->syncRoles($nuevos);
 
             $this->auditoria->registrar(
@@ -137,11 +139,11 @@ class GestionarUsuarios
             throw ValidationException::withMessages(['activo' => 'No puedes desactivar tu propia cuenta.']);
         }
 
-        if (! $activo && $this->esUltimoSuperadministradorActivo($usuario)) {
-            throw ValidationException::withMessages(['activo' => 'No es posible desactivar al último superadministrador activo.']);
-        }
-
         DB::transaction(function () use ($usuario, $activo, $motivo): void {
+            if (! $activo && $this->esUltimoSuperadministradorActivo($usuario)) {
+                throw ValidationException::withMessages(['activo' => 'No es posible desactivar al último superadministrador activo.']);
+            }
+
             $usuario->forceFill(['activo' => $activo])->saveQuietly();
 
             $sesionesCerradas = $activo ? 0 : $this->eliminarSesiones($usuario);
@@ -186,10 +188,13 @@ class GestionarUsuarios
             return false;
         }
 
+        // Bloquea las filas de los superadministradores activos (incluido el propio) hasta el fin de la transacción.
         return User::role(CatalogoPermisos::ROL_SUPERADMINISTRADOR)
             ->where('activo', true)
-            ->whereKeyNot($usuario->getKey())
-            ->doesntExist();
+            ->lockForUpdate()
+            ->pluck('id')
+            ->reject(fn (int $id): bool => $id === $usuario->getKey())
+            ->isEmpty();
     }
 
     /**
