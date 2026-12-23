@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { CreditCard } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import BarraFiltros from '@/components/admin/BarraFiltros.vue';
@@ -12,6 +12,7 @@ import Paginacion from '@/components/admin/Paginacion.vue';
 import SelectorFiltro from '@/components/admin/SelectorFiltro.vue';
 import { formatearCentavos } from '@/components/catalogo/importes';
 import { claseInput } from '@/components/finanzas/estados';
+import { nuevaClaveIdempotencia } from '@/components/inventario/formato';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -25,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { show as pedidoShow } from '@/routes/admin/comercial/pedidos';
 import { index, reembolsar } from '@/routes/admin/tienda/intentos';
+import { completar as completarReembolso } from '@/routes/admin/tienda/intentos/reembolsos';
 import type {
     ColumnaTabla,
     OpcionSelector,
@@ -48,6 +50,12 @@ type IntentoFila = {
     confirmado: string | null;
     pago_folio: string | null;
     reembolsable: boolean;
+    reembolso_pendiente: {
+        id: number;
+        monto_centavos: number;
+        confirmado_en_pasarela: boolean;
+    } | null;
+    notas_credito: OpcionSelector[];
 };
 
 const props = defineProps<{
@@ -84,7 +92,21 @@ const tonos: Record<string, TonoSemantico> = {
 };
 
 const seleccionado = ref<IntentoFila | null>(null);
-const form = useForm({ monto: '', motivo: '', descripcion: '' });
+const form = useForm({
+    monto: '',
+    motivo: '',
+    descripcion: '',
+    nota_credito_id: '',
+    clave_idempotencia: '',
+});
+const completando = ref<number | null>(null);
+const erroresGenerales = computed(() => {
+    const errores = form.errors as Record<string, string | undefined>;
+
+    return ['intento', 'monto', 'pago', 'reembolso', 'cuenta_financiera_id']
+        .map((clave) => errores[clave])
+        .filter((mensaje): mensaje is string => Boolean(mensaje));
+});
 
 function abrir(fila: IntentoFila): void {
     seleccionado.value = fila;
@@ -92,6 +114,8 @@ function abrir(fila: IntentoFila): void {
         monto: `${Math.trunc(fila.monto_centavos / 100)}.${String(fila.monto_centavos % 100).padStart(2, '0')}`,
         motivo: '',
         descripcion: '',
+        nota_credito_id: '',
+        clave_idempotencia: nuevaClaveIdempotencia(),
     });
     form.reset();
     form.clearErrors();
@@ -114,12 +138,28 @@ function guardar(): void {
         monto_centavos: centavos(d.monto),
         motivo: d.motivo,
         descripcion: d.descripcion,
+        nota_credito_id: d.nota_credito_id === '' ? null : Number(d.nota_credito_id),
+        clave_idempotencia: d.clave_idempotencia,
     })).submit(reembolsar(seleccionado.value.id), {
         preserveScroll: true,
         onSuccess: () => {
             seleccionado.value = null;
         },
     });
+}
+
+function completar(fila: IntentoFila): void {
+    completando.value = fila.id;
+    router.post(
+        completarReembolso.url(fila.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                completando.value = null;
+            },
+        },
+    );
 }
 </script>
 
@@ -189,6 +229,20 @@ function guardar(): void {
                 >
                 <template #celda-acciones="{ fila }">
                     <Button
+                        v-if="puedeReembolsar && fila.reembolso_pendiente"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        :disabled="completando === fila.id"
+                        :title="
+                            fila.reembolso_pendiente.confirmado_en_pasarela
+                                ? 'La pasarela aplicó el reembolso; falta su registro.'
+                                : 'Reembolso sin respuesta de la pasarela; se consultará el cargo.'
+                        "
+                        @click="completar(fila)"
+                        >Completar reembolso</Button
+                    >
+                    <Button
                         v-if="puedeReembolsar && fila.reembolsable"
                         type="button"
                         variant="outline"
@@ -226,7 +280,8 @@ function guardar(): void {
                         Pedido {{ seleccionado?.folio }} · cobro
                         {{ seleccionado?.pago_folio }}. El reembolso se aplica
                         en Openpay y se registra como pago de salida. Si la
-                        venta ya se reconoció, primero emite la nota de crédito.
+                        venta ya se reconoció, primero emite la nota de crédito
+                        y selecciónala.
                     </DialogDescription>
                 </DialogHeader>
                 <form
@@ -265,6 +320,23 @@ function guardar(): void {
                         />
                     </CampoFormulario>
                     <CampoFormulario
+                        v-if="(seleccionado?.notas_credito.length ?? 0) > 0"
+                        v-slot="{ id }"
+                        etiqueta="Nota de crédito"
+                        :error="
+                            (form.errors as Record<string, string | undefined>)
+                                .nota_credito_id
+                        "
+                    >
+                        <SelectorFiltro
+                            :id="id"
+                            v-model="form.nota_credito_id"
+                            :opciones="seleccionado?.notas_credito ?? []"
+                            etiqueta="Nota de crédito"
+                            texto-todos="Sin nota (contra el anticipo)"
+                        />
+                    </CampoFormulario>
+                    <CampoFormulario
                         v-slot="{ id }"
                         etiqueta="Descripción"
                         :error="form.errors.descripcion"
@@ -278,16 +350,11 @@ function guardar(): void {
                         />
                     </CampoFormulario>
                     <p
-                        v-if="
-                            (form.errors as Record<string, string | undefined>)
-                                .intento
-                        "
+                        v-for="mensaje in erroresGenerales"
+                        :key="mensaje"
                         class="text-compacto text-destructive"
                     >
-                        {{
-                            (form.errors as Record<string, string | undefined>)
-                                .intento
-                        }}
+                        {{ mensaje }}
                     </p>
                     <DialogFooter>
                         <Button

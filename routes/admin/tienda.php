@@ -27,6 +27,7 @@ Route::prefix('tienda')->name('tienda.')->group(function () {
 
     Route::get('intentos-pago', [PagosEnLineaController::class, 'intentos'])->name('intentos.index');
     Route::post('intentos-pago/{intento}/reembolsos', [PagosEnLineaController::class, 'reembolsar'])->name('intentos.reembolsar');
+    Route::post('intentos-pago/{intento}/reembolsos/completar', [PagosEnLineaController::class, 'completarReembolso'])->name('intentos.reembolsos.completar');
 
     Route::get('eventos-pasarela', [PagosEnLineaController::class, 'eventos'])->name('eventos.index');
     Route::post('eventos-pasarela/{evento}/reintentar', [PagosEnLineaController::class, 'reintentar'])->name('eventos.reintentar');

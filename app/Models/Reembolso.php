@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $descripcion
  * @property string|null $id_reembolso_pasarela
  * @property EstadoReembolso $estado
+ * @property string|null $clave_idempotencia
  * @property int $autorizado_por
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -84,6 +85,14 @@ class Reembolso extends Model
     public function notaCredito(): BelongsTo
     {
         return $this->belongsTo(NotaCredito::class, 'nota_credito_id');
+    }
+
+    /**
+     * @return BelongsTo<IntentoPago, $this>
+     */
+    public function intentoPago(): BelongsTo
+    {
+        return $this->belongsTo(IntentoPago::class, 'intento_pago_id');
     }
 
     /**

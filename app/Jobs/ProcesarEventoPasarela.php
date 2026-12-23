@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Actions\Finanzas\RegistrarReembolso;
 use App\Actions\Tienda\ConfirmarIntentoPago;
 use App\Enums\EstadoCargoPasarela;
 use App\Enums\EstadoProcesamientoEvento;
+use App\Enums\EstadoReembolso;
 use App\Models\EventoPasarela;
 use App\Models\IntentoPago;
 use App\Models\Reembolso;
@@ -34,7 +36,7 @@ class ProcesarEventoPasarela implements ShouldQueue
 
     public function __construct(public readonly int $eventoId) {}
 
-    public function handle(ConfirmarIntentoPago $confirmar): void
+    public function handle(ConfirmarIntentoPago $confirmar, RegistrarReembolso $reembolsos): void
     {
         Context::add('origen_auditoria', 'webhook');
 
@@ -89,10 +91,29 @@ class ProcesarEventoPasarela implements ShouldQueue
             return;
         }
 
-        if ($cargo->estado === EstadoCargoPasarela::Reembolsado && ! Reembolso::query()->where('intento_pago_id', $intento->id)->orWhereIn('pago_origen_id', $intento->pago()->select('id'))->exists()) {
-            $this->cerrar($evento, EstadoProcesamientoEvento::Error, 'Reembolso en la pasarela sin registro local: concíliese en Finanzas.');
+        if ($cargo->estado === EstadoCargoPasarela::Reembolsado) {
+            $locales = Reembolso::query()
+                ->where('estado', '!=', EstadoReembolso::Fallido)
+                ->where(fn ($q) => $q->where('intento_pago_id', $intento->id)->orWhereIn('pago_origen_id', $intento->pago()->select('id')));
 
-            return;
+            if (! (clone $locales)->exists()) {
+                $this->cerrar($evento, EstadoProcesamientoEvento::Error, 'Reembolso en la pasarela sin registro local: concíliese en Finanzas.');
+
+                return;
+            }
+
+            // Reembolso aplicado por la pasarela cuyo registro local quedó pendiente: se completa ahora.
+            $pendiente = (clone $locales)->where('estado', EstadoReembolso::Solicitado)->first();
+
+            if ($pendiente !== null) {
+                try {
+                    $reembolsos->completar($pendiente, $pendiente->autorizadoPor()->firstOrFail());
+                } catch (ValidationException $excepcion) {
+                    $this->cerrar($evento, EstadoProcesamientoEvento::Error, "Reembolso #{$pendiente->id} aplicado en la pasarela sin registro local: ".collect($excepcion->errors())->flatten()->implode(' '));
+
+                    return;
+                }
+            }
         }
 
         if ($cargo->estado->esContracargo()) {
