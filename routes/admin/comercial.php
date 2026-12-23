@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\Comercial\BuscarComercialController;
 use App\Http\Controllers\Admin\Comercial\ClienteController;
+use App\Http\Controllers\Admin\Comercial\CotizacionController;
 use App\Http\Controllers\Admin\Comercial\NotaCreditoController;
 use App\Http\Controllers\Admin\Comercial\PedidoController;
 use App\Http\Controllers\Admin\Comercial\VentaController;
@@ -32,4 +33,15 @@ Route::prefix('comercial')->name('comercial.')->group(function () {
 
     Route::get('notas-credito', [NotaCreditoController::class, 'index'])->name('notas-credito.index');
     Route::get('notas-credito/{nota}', [NotaCreditoController::class, 'show'])->name('notas-credito.show');
+
+    // ── Cotizaciones a clientes (agente de posventa y cotizaciones) ──────────────────────────────────────────
+    Route::get('cotizaciones/buscar/clientes', [CotizacionController::class, 'buscarClientes'])->name('cotizaciones.buscar.clientes');
+    Route::get('cotizaciones/buscar/variantes', [CotizacionController::class, 'buscarVariantes'])->name('cotizaciones.buscar.variantes');
+    Route::resource('cotizaciones', CotizacionController::class)->except(['destroy'])->parameters(['cotizaciones' => 'cotizacion']);
+    Route::post('cotizaciones/{cotizacion}/enviar', [CotizacionController::class, 'enviar'])->name('cotizaciones.enviar');
+    Route::post('cotizaciones/{cotizacion}/versiones', [CotizacionController::class, 'versionar'])->name('cotizaciones.versionar');
+    Route::post('cotizaciones/{cotizacion}/cancelar', [CotizacionController::class, 'cancelar'])->name('cotizaciones.cancelar');
+    Route::post('cotizaciones/{cotizacion}/convertir', [CotizacionController::class, 'convertir'])->name('cotizaciones.convertir');
+    Route::get('cotizaciones/{cotizacion}/documento', [CotizacionController::class, 'documento'])->name('cotizaciones.documento');
+    // ── Fin de cotizaciones a clientes ───────────────────────────────────────────────────────────────────────
 });
