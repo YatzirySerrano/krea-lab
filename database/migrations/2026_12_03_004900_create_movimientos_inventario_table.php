@@ -11,6 +11,10 @@ return new class extends Migration
      * Bitácora inmutable de inventario: fuente auditable de las existencias.
      * `cantidad` con signo; `saldo_resultante` y `costo_promedio_resultante` permiten reconstruir la historia.
      * `clave_idempotencia` única evita duplicar movimientos ante reintentos.
+     *
+     * `periodo_financiero_id`: mes comercial del movimiento, validado abierto por `AsegurarPeriodoAbierto` dentro de
+     * `ServicioInventario::registrar()`. Sin llave foránea porque `periodos_financieros` se crea después
+     * (2026_12_10_*); la integridad la garantiza el servicio, único escritor de esta tabla.
      */
     public function up(): void
     {
@@ -31,6 +35,7 @@ return new class extends Migration
             $table->string('clave_idempotencia', 120)->nullable()->unique();
             $table->string('motivo', 500)->nullable();
             $table->unsignedBigInteger('usuario_id')->nullable()->index();
+            $table->unsignedBigInteger('periodo_financiero_id')->nullable()->index();
             $table->timestamp('created_at')->useCurrent()->index();
 
             $table->index(['articulo_inventario_id', 'almacen_id', 'id'], 'movimientos_inventario_kardex_index');

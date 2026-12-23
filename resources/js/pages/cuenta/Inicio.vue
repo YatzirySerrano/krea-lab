@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, useHttp, usePage } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import IndicadorEstado from '@/components/admin/IndicadorEstado.vue';
+import { formatearCentavos } from '@/components/catalogo/importes';
+import { resumen as resumenCompras } from '@/routes/cuenta/compras';
+import { index as direccionesIndex } from '@/routes/cuenta/direcciones';
+import { index as pagosIndex } from '@/routes/cuenta/pagos';
+import { index as pedidosIndex } from '@/routes/cuenta/pedidos';
 import { edit as editarPerfil } from '@/routes/profile';
 import { edit as editarSeguridad } from '@/routes/security';
+import type { PedidoResumenCliente } from '@/types/tiendaEnLinea';
+
+type ResumenCompras = {
+    pedidosActivos: number;
+    referenciasPendientes: number;
+    ultimoPedido: PedidoResumenCliente | null;
+};
 
 const page = usePage();
 const usuario = computed(() => page.props.auth.user);
@@ -17,6 +29,43 @@ const correoVerificado = computed(() =>
 const dosFactores = computed(() =>
     Boolean(usuario.value?.two_factor_confirmed_at),
 );
+
+/** Resumen real de compras (pedidos y referencias), consultado sin recargar la página. */
+const http = useHttp<Record<string, never>, ResumenCompras>({});
+const compras = ref<ResumenCompras | null>(null);
+const errorCompras = ref(false);
+
+onMounted(async () => {
+    try {
+        compras.value = await http.get(resumenCompras().url);
+    } catch {
+        errorCompras.value = true;
+    }
+});
+
+const accesosCompras = computed(() => [
+    {
+        titulo: 'Mis pedidos',
+        detalle:
+            compras.value && compras.value.pedidosActivos > 0
+                ? `${compras.value.pedidosActivos} en curso`
+                : 'Estado de pago, fabricación y envío',
+        href: pedidosIndex().url,
+    },
+    {
+        titulo: 'Mis pagos',
+        detalle:
+            compras.value && compras.value.referenciasPendientes > 0
+                ? `${compras.value.referenciasPendientes} referencia(s) por pagar`
+                : 'Pagos y referencias',
+        href: pagosIndex().url,
+    },
+    {
+        titulo: 'Mis direcciones',
+        detalle: 'Direcciones de entrega',
+        href: direccionesIndex().url,
+    },
+]);
 </script>
 
 <template>
@@ -28,7 +77,8 @@ const dosFactores = computed(() =>
                 {{ primerNombre ? `Hola, ${primerNombre}` : 'Mi cuenta' }}
             </h1>
             <p class="text-sm text-muted-foreground">
-                Administra tus datos y la seguridad de tu cuenta.
+                Consulta tus compras y administra tus datos y la seguridad de tu
+                cuenta.
             </p>
         </header>
 
@@ -69,6 +119,53 @@ const dosFactores = computed(() =>
                     </dd>
                 </div>
             </dl>
+        </section>
+
+        <section aria-labelledby="compras-cuenta" class="flex flex-col gap-3">
+            <h2 id="compras-cuenta" class="text-sm font-medium">Compras</h2>
+            <div
+                v-if="compras === null && !errorCompras"
+                class="h-16 animate-pulse rounded-md border bg-surface"
+                aria-hidden="true"
+            />
+            <Link
+                v-else-if="compras?.ultimoPedido"
+                :href="compras.ultimoPedido.url"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-surface px-4 py-3 text-sm hover:bg-accent/60 focus-visible:bg-accent/60"
+            >
+                <span>
+                    <span class="block font-medium"
+                        >Último pedido {{ compras.ultimoPedido.folio }}</span
+                    >
+                    <span class="block text-muted-foreground"
+                        >{{ compras.ultimoPedido.estado.etiqueta }} · Pago:
+                        {{ compras.ultimoPedido.estadoPago.etiqueta }}</span
+                    >
+                </span>
+                <span class="font-medium tabular-nums">{{
+                    formatearCentavos(compras.ultimoPedido.totalCentavos)
+                }}</span>
+            </Link>
+            <ul class="divide-y rounded-md border bg-surface">
+                <li v-for="acceso in accesosCompras" :key="acceso.href">
+                    <Link
+                        :href="acceso.href"
+                        class="group flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors duration-(--duracion-rapida) outline-none hover:bg-accent/60 focus-visible:bg-accent/60"
+                    >
+                        <span>
+                            <span class="block font-medium">{{
+                                acceso.titulo
+                            }}</span>
+                            <span class="block text-muted-foreground">{{
+                                acceso.detalle
+                            }}</span>
+                        </span>
+                        <ArrowRight
+                            class="size-4 text-muted-foreground transition-transform duration-(--duracion-rapida) group-hover:translate-x-0.5"
+                        />
+                    </Link>
+                </li>
+            </ul>
         </section>
 
         <section aria-labelledby="accesos-cuenta">

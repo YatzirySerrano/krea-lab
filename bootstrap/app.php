@@ -26,6 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->prepend(AsignarIdentificadorCorrelacion::class);
 
+        // Openpay autentica el webhook con HTTP Basic (docs/OPENPAY.md §9.3); no puede enviar el token CSRF.
+        $middleware->validateCsrfTokens(except: ['webhooks/openpay']);
+
         $middleware->alias([
             'erp' => AccesoErp::class,
         ]);

@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Actions\Tienda;
+
+use App\Enums\EstadoIntentoPago;
+use App\Enums\EstadoPedido;
+use App\Enums\EstadoReservaInventario;
+use App\Models\IntentoPago;
+use App\Models\Pedido;
+use App\Models\ReservaInventario;
+use App\Services\Inventario\ServicioInventario;
+use App\Services\Pagos\DiscrepanciaPagoPasarela;
+use App\Services\Pagos\ErrorPasarela;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Conciliación programada (docs/OPENPAY.md §9.3 paso 7) y liberación de reservas.
+ *
+ * - `conciliar()`: re-consulta los intentos `pendiente`/`requiere_autenticacion` por si se perdió un webhook.
+ *   Una referencia vencida que la pasarela aún no reporta pagada queda `expirado` localmente (la pasarela no expira
+ *   con fecha exacta; si después llega el pago se aplica igual, porque `expirado → completado` está permitido).
+ * - `liberarReservasVencidas()`: antes de liberar, concilia los intentos del pedido; si sigue sin pago, las reservas
+ *   activas pasan a `expirada`. También libera reservas que quedaron de pedidos ya completados o cancelados.
+ */
+class ConciliarIntentosPendientes
+{
+    public function __construct(
+        private readonly ConfirmarIntentoPago $confirmar,
+        private readonly ServicioInventario $inventario,
+    ) {}
+
+    /**
+     * @return array{revisados: int, completados: int, errores: int}
+     */
+    public function conciliar(?int $pedidoId = null): array
+    {
+        $intentos = IntentoPago::query()
+            ->whereIn('estado', [EstadoIntentoPago::Pendiente->value, EstadoIntentoPago::RequiereAutenticacion->value])
+            ->when($pedidoId !== null, fn ($q) => $q->where('pedido_id', $pedidoId))
+            ->where('created_at', '>=', CarbonImmutable::now()->subDays(35))
+            ->orderBy('id')
+            ->get();
+
+        $resultado = ['revisados' => 0, 'completados' => 0, 'errores' => 0];
+
+        foreach ($intentos as $intento) {
+            $resultado['revisados']++;
+
+            try {
+                $this->confirmar->ejecutar($intento);
+            } catch (ErrorPasarela|DiscrepanciaPagoPasarela|ValidationException $excepcion) {
+                $resultado['errores']++;
+                Log::warning('Conciliación de pagos: intento no confirmado', ['intento' => $intento->uuid, 'motivo' => $excepcion::class]);
+
+                continue;
+            }
+
+            $intento->refresh();
+
+            if ($intento->estado === EstadoIntentoPago::Completado) {
+                $resultado['completados']++;
+
+                continue;
+            }
+
+            $vencido = $intento->vence_en !== null
+                ? $intento->vence_en->isPast()
+                : $intento->created_at?->lt(CarbonImmutable::now()->subMinutes(30 + 24 * 60));
+
+            if ($vencido && in_array($intento->estado, [EstadoIntentoPago::Pendiente, EstadoIntentoPago::RequiereAutenticacion], true)) {
+                $intento->forceFill(['estado' => EstadoIntentoPago::Expirado])->save();
+            }
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * @return int Reservas liberadas.
+     */
+    public function liberarReservasVencidas(): int
+    {
+        $liberadas = 0;
+
+        foreach ($this->inventario->pedidosConReservasVencidas() as $pedidoId) {
+            $this->conciliar($pedidoId);
+            $pedido = Pedido::query()->find($pedidoId);
+
+            if ($pedido === null || $pedido->intentosPago()->where('estado', EstadoIntentoPago::Completado)->exists()) {
+                continue;
+            }
+
+            $liberadas += $this->inventario->liberarReservas($pedido, EstadoReservaInventario::Expirada, 'Venció sin pago confirmado', soloActivas: true);
+        }
+
+        $cerrados = ReservaInventario::query()
+            ->whereIn('estado', EstadoReservaInventario::vigentes())
+            ->whereHas('pedido', fn ($q) => $q->whereIn('estado', [EstadoPedido::Completado->value, EstadoPedido::Cancelado->value]))
+            ->distinct()
+            ->pluck('pedido_id');
+
+        foreach (Pedido::query()->whereKey($cerrados->all())->get() as $pedido) {
+            $liberadas += $this->inventario->liberarReservas($pedido, EstadoReservaInventario::Liberada, "Pedido {$pedido->estado->etiqueta()}");
+        }
+
+        return $liberadas;
+    }
+}
