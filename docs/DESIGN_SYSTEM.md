@@ -271,26 +271,35 @@ Variantes: `up | fade | left | right | scale | clip | image`. El estado oculto s
 Todos reciben `seccion` con el tipo exacto del contrato y aplican `superficie`, `ancla` y `efectos`. No contienen textos
 comerciales (solo etiquetas de interfaz como «Escena siguiente» o «Sujeto a cotización»).
 
-| Componente              | Props                                                                                                                                    | Cuándo usar / no usar                                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `RenderizadorSecciones` | `secciones: SeccionContenido[]`                                                                                                          | Páginas del CMS. Un tipo desconocido se omite.                                                                                       |
-| `HeroFabricacion`       | `seccion: SeccionHero`                                                                                                                   | Primera sección de inicio. Pide `encabezadoTransparente` al layout. Titular y CTA siempre visibles.                                  |
-| `ManifiestoAnimado`     | `seccion: SeccionManifiesto`                                                                                                             | Texto corto de postura. Palabras 0.18 → 1 con scrub; fijado breve si `efectos.fijar`. Estático en móvil.                             |
-| `IndiceLineas`          | `seccion: SeccionIndiceLineas`                                                                                                           | Líneas de negocio. Escritorio: lista + foto sticky; móvil: lista con foto.                                                           |
-| `MarqueeEditorial`      | `seccion: SeccionMarquee`                                                                                                                | Transición entre bloques. Un marquee por página como máximo.                                                                         |
-| `ProcesoFabricacion`    | `seccion: SeccionProceso`                                                                                                                | 3–6 escenas. Fijo en escritorio; manual con pausa en móvil/reducido.                                                                 |
-| `CapasImpresion`        | `capas?` (6), `grosor?` (6 px)                                                                                                           | Separador entre secciones (`tipo: 'capas'`). Decorativo.                                                                             |
-| `BarridoLaser`          | `activo?` (true) + slot                                                                                                                  | Solo sobre medios de grabado láser (`barridoLaser`).                                                                                 |
-| `FotoEditorial`         | `medio: Medio`, `sizes?`, `relacion?`, `prioridad?`, `parallax?`, `revelar?` (true), `ajuste?`, `mostrarCredito?` (true)                 | Toda imagen/video del CMS. `prioridad` solo en el hero. `parallax` nunca en producto. `data-sin-parallax` en un ancestro lo excluye. |
-| `TituloRevelado`        | `texto`, `etiqueta?` (`h2`), `modo?` (`palabras`/`lineas`), `escalon?` (60, 40–80 ms), `retraso?`, `animar?`                             | Titulares de sección. Texto completo en `sr-only`; fragmentos `aria-hidden`.                                                         |
-| `BotonMagnetico`        | `href?`, `variante?` (`primario`/`secundario`), `externo?`, `magnetico?`, `intensidad?` (0.15), `type?`                                  | CTA editoriales. Nunca en formularios, checkout, ERP ni acciones destructivas.                                                       |
-| `EnlaceEditorial`       | `enlace: Enlace`                                                                                                                         | Enlaces de texto de sección.                                                                                                         |
-| `BarraProgresoLectura`  | —                                                                                                                                        | Ya incluida en `StoreLayout` (`progresoLectura`). Verde agua, 2 px, sin animación propia.                                            |
-| `secciones/Seccion*`    | `seccion` del tipo correspondiente (`TextoMedio`, `Productos`, `Colecciones`, `Preguntas`, `Llamado`, `TextoLargo`) y `EnvolturaSeccion` | `SeccionTextoLargo` es el ÚNICO lugar con `v-html` (HTML sanitizado por el servidor).                                                |
+| Componente               | Props                                                                                                                                    | Cuándo usar / no usar                                                                                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RenderizadorSecciones`  | `secciones: SeccionContenido[]`                                                                                                          | Páginas del CMS. Un tipo desconocido se omite; una sección con su lista esencial vacía (productos, colecciones, líneas, escenas, imágenes, preguntas) no se muestra. `capas` entre dos superficies distintas es un **puente**.                                                |
+| `HeroFabricacion`        | `seccion: SeccionHero`                                                                                                                   | Primera sección de inicio. Pide `encabezadoTransparente` al layout. Titular y CTA siempre visibles.                                                                                                                                                                           |
+| `ManifiestoAnimado`      | `seccion: SeccionManifiesto`                                                                                                             | Texto corto de postura. Palabras 0.18 → 1 con scrub; fijado breve si `efectos.fijar`. Estático en móvil.                                                                                                                                                                      |
+| `IndiceLineas`           | `seccion: SeccionIndiceLineas`                                                                                                           | Líneas de negocio. Escritorio: lista + foto sticky; móvil: lista con foto.                                                                                                                                                                                                    |
+| `MarqueeEditorial`       | `seccion: SeccionMarquee`                                                                                                                | Transición entre bloques. Un marquee por página como máximo.                                                                                                                                                                                                                  |
+| `ProcesoFabricacion`     | `seccion: SeccionProceso`                                                                                                                | 3–6 escenas. Fijo en escritorio; manual con pausa en móvil/reducido.                                                                                                                                                                                                          |
+| `CapasImpresion`         | `capas?` (6), `grosor?` (6 px), `puente?`                                                                                                | `tipo: 'capas'`. Puente: sobre el fondo del capítulo anterior se depositan 6 bandas a todo el ancho, cada vez más gruesas, del color del siguiente. Úsese a la entrada de capítulos de alto impacto (p. ej. blanco → galería marino). Sin vecinos distintos: bandas de marca. |
+| `BarridoLaser`           | `activo?` (true) + slot                                                                                                                  | Solo sobre medios de grabado láser (`barridoLaser`).                                                                                                                                                                                                                          |
+| `FotoEditorial`          | `medio: Medio`, `sizes?`, `relacion?`, `prioridad?`, `parallax?`, `revelar?` (true), `ajuste?`, `mostrarCredito?` (true)                 | Toda imagen/video del CMS. `prioridad` solo en el hero. `parallax` nunca en producto. `data-sin-parallax` en un ancestro lo excluye.                                                                                                                                          |
+| `TituloRevelado`         | `texto`, `etiqueta?` (`h2`), `modo?` (`palabras`/`lineas`), `escalon?` (60, 40–80 ms), `retraso?`, `animar?`                             | Titulares de sección. Texto completo en `sr-only`; fragmentos `aria-hidden`.                                                                                                                                                                                                  |
+| `BotonMagnetico`         | `href?`, `variante?` (`primario`/`secundario`), `externo?`, `magnetico?`, `intensidad?` (0.15), `type?`                                  | CTA editoriales. Nunca en formularios, checkout, ERP ni acciones destructivas.                                                                                                                                                                                                |
+| `EnlaceEditorial`        | `enlace: Enlace`                                                                                                                         | Enlaces de texto de sección.                                                                                                                                                                                                                                                  |
+| `BarraProgresoLectura`   | —                                                                                                                                        | Ya incluida en `StoreLayout` (`progresoLectura`). Verde agua, 2 px, sin animación propia.                                                                                                                                                                                     |
+| `SeccionGaleria`         | `seccion: SeccionGaleria`                                                                                                                | `mosaico` (1–5 fotos asimétricas en 12 columnas, parallax, barrido láser opcional en la principal) · `franja` (fila justificada por relación de aspecto; carrusel nativo en móvil). Sin tarjetas.                                                                             |
+| `SeccionPersonalizacion` | `seccion: SeccionPersonalizacion`                                                                                                        | `pasos` (titular, CTA y foto fijos a la izquierda; pasos a la derecha) · `dividida` (foto a sangre fija en la mitad izquierda). Línea de progreso vertical con scrub y marca por paso (`--paso-alcanzado`).                                                                   |
+| `SeccionEnvios`          | `seccion: SeccionEnvios`                                                                                                                 | `lista`: métodos del ERP con icono Lucide por tipo; «Desde $X» solo con `costoDesdeCentavos`, tiempo solo si existe. Sin métodos: texto y enlace.                                                                                                                             |
+| `secciones/Seccion*`     | `seccion` del tipo correspondiente (`TextoMedio`, `Productos`, `Colecciones`, `Preguntas`, `Llamado`, `TextoLargo`) y `EnvolturaSeccion` | `SeccionTextoLargo` es el ÚNICO lugar con `v-html` (HTML sanitizado por el servidor).                                                                                                                                                                                         |
 
 Variantes reconocidas (nombres canónicos validados por el CMS en el servidor): `texto_medio` → `medio_derecha` (omisión)
-| `medio_izquierda`; `productos` → `rejilla` (omisión) | `carrusel` (destacado, con más de dos productos). Cualquier otro
+| `medio_izquierda`; `productos` → `rejilla` (omisión) | `carrusel` (destacado, con más de dos productos); `galeria` →
+`mosaico` (omisión) | `franja`; `personalizacion` → `pasos` (omisión) | `dividida`; `envios` → `lista`. Cualquier otro
 valor usa la presentación por omisión.
+
+Ritmo recomendado de la portada: alternar capítulos de alto impacto (hero, manifiesto, galería, proceso) con capítulos
+tranquilos (colecciones, productos, envíos) y superficies marino / crema / blanco / agua; nunca dos capítulos seguidos
+con la misma superficie y composición. Sin portada publicada, `tienda/Inicio` muestra una portada de marca (logotipo
+oficial, eslogan y «Ver catálogo») sobre marino profundo.
 
 Ejemplo de página de la tienda:
 
@@ -348,10 +357,10 @@ Sin CSS (un solo `app.css`: 151.8 kB, 24.9 kB gzip).
 
 | Página                  | Antes | Ahora | Presupuesto |
 | ----------------------- | ----- | ----- | ----------- |
-| `tienda/Inicio`         | 226.4 | 143.6 | ≤ 160 kB    |
-| `tienda/catalogo/Index` | 221.6 | 139.0 | ≤ 160 kB    |
-| `tienda/productos/Show` | 222.0 | 139.1 | ≤ 160 kB    |
-| `cuenta/Inicio`         | 216.4 | 133.5 | ≤ 150 kB    |
+| `tienda/Inicio`         | 226.4 | 149.0 | ≤ 160 kB    |
+| `tienda/catalogo/Index` | 221.6 | 141.0 | ≤ 160 kB    |
+| `tienda/productos/Show` | 222.0 | 141.2 | ≤ 160 kB    |
+| `cuenta/Inicio`         | 216.4 | 135.6 | ≤ 150 kB    |
 | `auth/Login`            | —     | 155.3 | ≤ 170 kB    |
 | `admin/Panel` (+ shell) | —     | 260.7 | ≤ 300 kB    |
 
@@ -436,8 +445,14 @@ Búsqueda: la lupa abre un panel (foco al campo, Escape cierra y devuelve el foc
 Encabezado (`EncabezadoPublico`): 72 px de barra (+44 px de anuncios cuando los hay), siempre sobre marino profundo (el logotipo es crema),
 indicador de sección activa (línea verde agua), desplegables por clic/hover/teclado (flecha abajo, Escape), «Saltar al
 contenido», menú móvil a pantalla completa (`MenuMovilPublico`: diálogo modal, trampa de foco, Escape, restaura el foco y
-detiene Lenis). Navegación en `lib/navegacionPublica.ts` (`ElementoNavegacionPublica` con `hijos` opcionales); hoy solo
-«Inicio» y los accesos de cuenta.
+detiene Lenis). Navegación en `lib/navegacionPublica.ts`: base fija Inicio + Catálogo y, en orden, Personalización,
+Impresión 3D, Grabado láser, Nosotros y Contacto (`DESTINOS_EDITORIALES`) **solo si están publicadas**: se detectan en
+los enlaces del pie administrable (`tienda.pie.columnas`, que el servidor arma con páginas publicadas) y usan el texto
+del ERP. Cuenta: un solo icono (Ingresar o Mi cuenta; «ERP» si hay acceso); registro desde el inicio de sesión y el menú móvil.
+
+Pie (`PiePublico`, marino profundo): logotipo oficial, eslogan, `pie.descripcion`; columnas de `pie.columnas` (respaldo:
+navegación base); fila de contacto (correo, teléfono, WhatsApp), horario y dirección (+ mapa) y redes, cada bloque solo
+si existe; leyenda legal y © año + nombre comercial.
 
 `AccountLayout`: mismo encabezado (no se oculta) y pie, sin Lenis ni efectos. `AuthSimpleLayout`: panel marino con el
 logotipo y el eslogan (prop) a la izquierda, formulario a la derecha (en móvil, banda superior).
