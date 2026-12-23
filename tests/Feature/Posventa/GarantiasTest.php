@@ -1,8 +1,11 @@
 <?php
 
+use App\Actions\Comercial\CrearNotaCredito;
+use App\Actions\Posventa\GestionarGarantias;
 use App\Enums\EstadoReclamacionGarantia;
 use App\Enums\FuenteGarantia;
 use App\Enums\MetodoPago;
+use App\Enums\MotivoNotaCredito;
 use App\Enums\TipoMovimientoInventario;
 use App\Models\Cliente;
 use App\Models\Garantia;
@@ -110,6 +113,63 @@ test('a customer cannot claim or view another customer warranty', function () {
 
     $reclamacion = reclamarDesdePortal($this, $garantia);
     $this->actingAs($intruso)->get(route('cuenta.garantias.show', $reclamacion))->assertForbidden();
+});
+
+test('a warranty on a sale fully credited (return, ticket cancellation) cannot be claimed', function () {
+    $this->actingAs($this->clienteUsuario)->get(route('cuenta.garantias.index'));
+    $garantia = Garantia::query()->sole();
+
+    app(CrearNotaCredito::class)->ejecutar($this->venta, MotivoNotaCredito::Devolucion, [
+        ['linea_venta_id' => $garantia->linea_venta_id, 'cantidad' => '1', 'revendible' => true],
+    ], $this->mundo->usuario, 'cancelacion-garantia');
+
+    expect(app(GestionarGarantias::class)->cantidadReclamable($garantia))->toBe('0.0000');
+    $this->actingAs($this->clienteUsuario)->get(route('cuenta.garantias.index'))
+        ->assertInertia(fn ($pagina) => $pagina->where('garantias.0.reclamable', false));
+
+    $this->actingAs($this->clienteUsuario)->post(route('cuenta.garantias.store'), [
+        'garantia_id' => $garantia->id,
+        'cantidad' => '1',
+        'descripcion_falla' => 'Dejó de funcionar.',
+        'clave_idempotencia' => (string) Str::uuid(),
+    ])->assertSessionHasErrors('cantidad');
+
+    expect(ReclamacionGarantia::query()->count())->toBe(0);
+});
+
+test('an already replaced unit cannot be replaced again and a credit issued during diagnosis blocks the replacement', function () {
+    $this->actingAs($this->clienteUsuario)->get(route('cuenta.garantias.index'));
+    $garantia = Garantia::query()->sole();
+    $erp = $this->mundo->usuario;
+
+    $primera = reclamarDesdePortal($this, $garantia);
+    $this->actingAs($erp)->post(route('admin.posventa.garantias.diagnosticar', $primera), ['diagnostico' => 'Falla.'])->assertSessionHasNoErrors();
+    $this->actingAs($erp)->post(route('admin.posventa.garantias.resolver', $primera), ['resolucion' => 'reposicion'])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->clienteUsuario)->post(route('cuenta.garantias.store'), [
+        'garantia_id' => $garantia->id,
+        'cantidad' => '1',
+        'descripcion_falla' => 'Otra vez.',
+        'clave_idempotencia' => (string) Str::uuid(),
+    ])->assertSessionHasErrors('cantidad');
+
+    // Segunda venta: la reclamación queda en diagnóstico y entre tanto se acredita la línea.
+    $pedido = $this->mundo->pedido();
+    $this->mundo->cobrar($pedido, 116000, $this->mundo->caja, MetodoPago::Efectivo, 'cobro-g3');
+    $venta = $this->mundo->entregar($pedido);
+    $otra = Garantia::query()->where('venta_id', $venta->id)->sole();
+    $reclamacion = reclamarDesdePortal($this, $otra);
+    $this->actingAs($erp)->post(route('admin.posventa.garantias.diagnosticar', $reclamacion), ['diagnostico' => 'Falla.'])->assertSessionHasNoErrors();
+
+    app(CrearNotaCredito::class)->ejecutar($venta, MotivoNotaCredito::Devolucion, [
+        ['linea_venta_id' => $otra->linea_venta_id, 'cantidad' => '1', 'revendible' => true],
+    ], $erp, 'devolucion-durante-garantia');
+    $salidas = MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::SalidaVenta)->count();
+
+    $this->actingAs($erp)->post(route('admin.posventa.garantias.resolver', $reclamacion), ['resolucion' => 'reposicion'])->assertSessionHasErrors('cantidad');
+
+    expect($reclamacion->fresh()->estado)->toBe(EstadoReclamacionGarantia::EnDiagnostico)
+        ->and(MovimientoInventario::query()->where('tipo', TipoMovimientoInventario::SalidaVenta)->count())->toBe($salidas);
 });
 
 if (! function_exists('personalGarantiasCon')) {

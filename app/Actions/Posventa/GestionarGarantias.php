@@ -4,13 +4,17 @@ namespace App\Actions\Posventa;
 
 use App\Actions\Comercial\CrearNotaCredito;
 use App\Enums\ConceptoLinea;
+use App\Enums\EstadoDevolucion;
 use App\Enums\EstadoReclamacionGarantia;
+use App\Enums\EstadoVentaMostrador;
 use App\Enums\FuenteGarantia;
 use App\Enums\MotivoNotaCredito;
 use App\Enums\OrigenPosventa;
 use App\Enums\ResolucionGarantia;
 use App\Models\Cliente;
 use App\Models\Garantia;
+use App\Models\LineaDevolucion;
+use App\Models\LineaNotaCredito;
 use App\Models\LineaVenta;
 use App\Models\PoliticaGarantiaProducto;
 use App\Models\PoliticaPosventa;
@@ -18,6 +22,7 @@ use App\Models\ReclamacionGarantia;
 use App\Models\User;
 use App\Models\VarianteProducto;
 use App\Models\Venta;
+use App\Models\VentaSesionCaja;
 use App\Services\Auditoria\RegistradorAuditoria;
 use App\Services\Folios\GeneradorFolios;
 use App\Support\Decimal;
@@ -113,8 +118,8 @@ class GestionarGarantias
 
         $cantidad = Decimal::normalizar($cantidad);
 
-        if (! Decimal::esPositivo($cantidad) || Decimal::comparar($cantidad, Decimal::normalizar($garantia->cantidad)) > 0) {
-            throw ValidationException::withMessages(['cantidad' => 'La cantidad debe ser mayor que cero y no exceder '.Decimal::normalizar($garantia->cantidad).'.']);
+        if (! Decimal::esPositivo($cantidad)) {
+            throw ValidationException::withMessages(['cantidad' => 'La cantidad debe ser mayor que cero.']);
         }
 
         return DB::transaction(function () use ($garantia, $origen, $cantidad, $descripcionFalla, $usuario, $clave): ReclamacionGarantia {
@@ -124,6 +129,8 @@ class GestionarGarantias
             if ($garantia->reclamaciones()->whereIn('estado', EstadoReclamacionGarantia::activos())->exists()) {
                 throw ValidationException::withMessages(['garantia' => 'Ya hay una reclamación en curso para este producto.']);
             }
+
+            $this->asegurarCantidadReclamable($garantia, $cantidad);
 
             $reclamacion = ReclamacionGarantia::query()->forceCreate([
                 'folio' => $this->folios->siguiente('reclamacion_garantia'),
@@ -203,9 +210,15 @@ class GestionarGarantias
                 throw ValidationException::withMessages(['estado' => 'Registra el diagnóstico antes de resolver la reclamación.']);
             }
 
+            /** @var Garantia $garantia */
+            $garantia = Garantia::query()->whereKey($reclamacion->garantia_id)->lockForUpdate()->firstOrFail();
             /** @var LineaVenta $linea */
-            $linea = $reclamacion->garantia()->firstOrFail()->lineaVenta()->firstOrFail();
+            $linea = $garantia->lineaVenta()->firstOrFail();
             $cantidad = Decimal::normalizar($reclamacion->cantidad);
+
+            if ($resolucion !== ResolucionGarantia::Reparacion) {
+                $this->asegurarCantidadReclamable($garantia, $cantidad);
+            }
             $clave = "garantia:{$reclamacion->id}";
             $cambios = ['resolucion' => $resolucion, 'detalle_resolucion' => $detalle !== null ? mb_substr($detalle, 0, 1000) : null, 'resuelta_por' => $usuario->id, 'resuelta_en' => CarbonImmutable::now()];
 
@@ -270,6 +283,56 @@ class GestionarGarantias
         $dias = ($politica ?? PoliticaPosventa::vigente())->dias_garantia;
 
         return $dias === null ? null : [$dias, FuenteGarantia::Politica, null];
+    }
+
+    /**
+     * Unidades de la garantía que todavía pueden reclamarse: las garantizadas menos las acreditadas con nota de crédito
+     * (devoluciones, cancelaciones de ticket, garantías resueltas con nota), las que están en una devolución en curso y
+     * las ya repuestas por garantía. Una venta de mostrador cancelada (aun sin nota, total cero) anula su garantía.
+     */
+    public function cantidadReclamable(Garantia $garantia): string
+    {
+        $cancelada = VentaSesionCaja::query()
+            ->where('venta_id', $garantia->venta_id)
+            ->where('estado', EstadoVentaMostrador::Cancelada)
+            ->exists();
+
+        if ($cancelada) {
+            return Decimal::normalizar('0');
+        }
+
+        $sumar = fn (iterable $cantidades): string => collect($cantidades)
+            ->reduce(fn (string $suma, mixed $valor): string => Decimal::sumar($suma, Decimal::normalizar((string) $valor)), '0');
+
+        $acreditada = $sumar(LineaNotaCredito::query()->where('linea_venta_id', $garantia->linea_venta_id)->pluck('cantidad'));
+        $enDevolucion = $sumar(LineaDevolucion::query()
+            ->where('linea_venta_id', $garantia->linea_venta_id)
+            ->whereHas('devolucion', fn ($consulta) => $consulta->whereIn('estado', [EstadoDevolucion::Solicitada, EstadoDevolucion::Aprobada, EstadoDevolucion::Recibida]))
+            ->pluck('cantidad'));
+        $repuesta = $sumar($garantia->reclamaciones()
+            ->where('estado', EstadoReclamacionGarantia::Resuelta)
+            ->where('resolucion', ResolucionGarantia::Reposicion)
+            ->pluck('cantidad'));
+
+        $disponible = Decimal::restar(Decimal::normalizar($garantia->cantidad), Decimal::sumar(Decimal::sumar($acreditada, $enDevolucion), $repuesta));
+
+        return Decimal::esPositivo($disponible) ? $disponible : Decimal::normalizar('0');
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function asegurarCantidadReclamable(Garantia $garantia, string $cantidad): void
+    {
+        $disponible = $this->cantidadReclamable($garantia);
+
+        if (! Decimal::esPositivo($disponible)) {
+            throw ValidationException::withMessages(['cantidad' => 'La garantía ya no cubre unidades: la venta se canceló, se devolvió, se acreditó o ya se repuso.']);
+        }
+
+        if (Decimal::comparar($cantidad, $disponible) > 0) {
+            throw ValidationException::withMessages(['cantidad' => "La cantidad no puede exceder {$disponible} (unidades garantizadas que no se han devuelto, acreditado ni repuesto)."]);
+        }
     }
 
     private function bloquear(ReclamacionGarantia $reclamacion): ReclamacionGarantia

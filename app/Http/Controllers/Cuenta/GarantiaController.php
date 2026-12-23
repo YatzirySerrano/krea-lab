@@ -15,6 +15,7 @@ use App\Models\Garantia;
 use App\Models\PoliticaPosventa;
 use App\Models\ReclamacionGarantia;
 use App\Models\User;
+use App\Support\Decimal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -47,7 +48,9 @@ class GarantiaController extends Controller
                 ->get()
                 ->map(fn (Garantia $g): array => [
                     ...$this->garantiaFila($g),
-                    'reclamable' => $g->estaVigente() && ! $g->reclamaciones->contains(fn (ReclamacionGarantia $r): bool => in_array($r->estado, EstadoReclamacionGarantia::activos(), true)),
+                    'reclamable' => $g->estaVigente()
+                        && ! $g->reclamaciones->contains(fn (ReclamacionGarantia $r): bool => in_array($r->estado, EstadoReclamacionGarantia::activos(), true))
+                        && Decimal::esPositivo($this->garantias->cantidadReclamable($g)),
                 ])
                 ->values()
                 ->all();
