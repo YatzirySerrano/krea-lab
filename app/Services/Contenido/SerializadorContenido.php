@@ -3,15 +3,19 @@
 namespace App\Services\Contenido;
 
 use App\Enums\EstadoPagina;
+use App\Enums\TipoMetodoEnvio;
 use App\Enums\TipoPagina;
 use App\Enums\TipoSeccion;
 use App\Models\Coleccion;
 use App\Models\EscenaProceso;
 use App\Models\LineaNegocio;
+use App\Models\MetodoEnvio;
 use App\Models\PaginaContenido;
 use App\Models\PreguntaFrecuente;
 use App\Models\Producto;
 use App\Models\SeccionContenido;
+use App\Models\TarifaEnvio;
+use App\Models\ZonaEnvio;
 use App\Services\Contenido\Secciones\EsquemaSecciones;
 use App\Services\Tienda\PresentadorProductos;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,8 +24,10 @@ use stdClass;
 /**
  * Serializa páginas y secciones al contrato `resources/js/types/contenido.ts`.
  *
- * Las referencias (líneas, escenas, preguntas, productos, colecciones, medios) se resuelven en vivo:
- * un producto despublicado o una línea oculta desaparecen aunque la instantánea publicada los mencione.
+ * Las referencias (líneas, escenas, preguntas, productos, colecciones, medios, métodos de envío) se resuelven en
+ * vivo: un producto despublicado o una línea oculta desaparecen aunque la instantánea publicada los mencione.
+ * Una sección cuyo contenido depende de esas referencias y queda vacía se omite (p. ej. «productos» sin productos
+ * publicados), y un enlace interno a una página del CMS que no está publicada se entrega como null (nunca un 404).
  *
  * @phpstan-import-type MetaSeo from ConstructorSeo
  *
@@ -29,6 +35,24 @@ use stdClass;
  */
 class SerializadorContenido
 {
+    /**
+     * Tipos que se omiten cuando su lista resuelta en vivo queda vacía (clave de `datos` del contrato).
+     *
+     * @var array<string, string>
+     */
+    private const array LISTAS_REQUERIDAS = [
+        'indice_lineas' => 'lineas',
+        'proceso' => 'escenas',
+        'productos' => 'productos',
+        'colecciones' => 'colecciones',
+        'preguntas' => 'preguntas',
+        'galeria' => 'imagenes',
+        'envios' => 'metodos',
+    ];
+
+    /** @var array<string, true>|null Rutas (path) de las páginas del CMS publicadas. */
+    private ?array $rutasPublicadas = null;
+
     public function __construct(
         private readonly SerializadorMedios $medios,
         private readonly MarkdownRestringido $markdown,
@@ -116,6 +140,13 @@ class SerializadorContenido
             $datos = EsquemaSecciones::normalizar($tipo, $seccion['datos']);
             $variante = in_array($seccion['variante'], $tipo->variantes(), true) ? $seccion['variante'] : $tipo->variantes()[0];
 
+            $serializados = $this->datos($tipo, $datos);
+            $lista = self::LISTAS_REQUERIDAS[$tipo->value] ?? null;
+
+            if ($lista !== null && is_array($serializados) && ($serializados[$lista] ?? []) === []) {
+                continue;
+            }
+
             $resultado[] = [
                 'id' => $seccion['id'],
                 'tipo' => $tipo->value,
@@ -123,7 +154,7 @@ class SerializadorContenido
                 'ancla' => $seccion['ancla'],
                 'superficie' => $seccion['superficie'],
                 'efectos' => EsquemaSecciones::normalizarEfectos($tipo, $seccion['efectos']),
-                'datos' => $this->datos($tipo, $datos),
+                'datos' => $serializados,
             ];
         }
 
@@ -147,7 +178,9 @@ class SerializadorContenido
     {
         $texto = fn (string $campo): ?string => is_string($d[$campo] ?? null) ? $d[$campo] : null;
         $entero = fn (string $campo): ?int => is_int($d[$campo] ?? null) ? $d[$campo] : null;
-        $enlace = fn (string $campo): ?array => is_array($d[$campo] ?? null) ? ['texto' => (string) $d[$campo]['texto'], 'url' => (string) $d[$campo]['url']] : null;
+        $enlace = fn (string $campo): ?array => is_array($d[$campo] ?? null) && $this->enlaceVigente((string) $d[$campo]['url'])
+            ? ['texto' => (string) $d[$campo]['texto'], 'url' => (string) $d[$campo]['url']]
+            : null;
 
         return match ($tipo) {
             TipoSeccion::Hero => [
@@ -206,7 +239,143 @@ class SerializadorContenido
                 'titulo' => $texto('titulo'),
                 'html' => $this->markdown->convertir((string) $texto('markdown')),
             ],
+            TipoSeccion::Galeria => [
+                'titulo' => $texto('titulo'),
+                'texto' => $texto('texto'),
+                'imagenes' => $this->imagenesGaleria(is_array($d['imagenes'] ?? null) ? $d['imagenes'] : []),
+                'barridoLaser' => (bool) ($d['barrido_laser'] ?? false),
+            ],
+            TipoSeccion::Personalizacion => [
+                'titulo' => (string) $texto('titulo'),
+                'texto' => $texto('texto'),
+                'pasos' => $this->pasos(is_array($d['pasos'] ?? null) ? $d['pasos'] : []),
+                'medio' => $this->medios->porId($entero('medio_id')),
+                'ctaPrimario' => $enlace('cta_primario'),
+                'ctaSecundario' => $enlace('cta_secundario'),
+            ],
+            TipoSeccion::Envios => [
+                'titulo' => (string) $texto('titulo'),
+                'texto' => $texto('texto'),
+                'metodos' => $this->metodosEnvio(),
+                'enlace' => $enlace('enlace'),
+            ],
         };
+    }
+
+    /**
+     * Un enlace a una página del CMS (`/paginas/x`, `/servicios/x`) solo se entrega si esa página está publicada.
+     * Otros destinos (catálogo, cuenta, https, mailto, tel) pasan tal cual: ya se validaron al guardar la sección.
+     */
+    private function enlaceVigente(string $url): bool
+    {
+        $base = rtrim(url('/'), '/');
+
+        if (! str_starts_with($url, '/') && ! str_starts_with($url, $base.'/')) {
+            return true;
+        }
+
+        $ruta = parse_url($url, PHP_URL_PATH);
+        $ruta = '/'.trim(is_string($ruta) ? $ruta : '', '/');
+
+        if (preg_match('#^/(paginas|servicios)/[^/]+$#', $ruta) !== 1) {
+            return true;
+        }
+
+        if ($this->rutasPublicadas === null) {
+            $this->rutasPublicadas = [];
+
+            foreach (PaginaContenido::query()->publicadas()->get(['id', 'slug', 'tipo']) as $pagina) {
+                $this->rutasPublicadas[(string) parse_url($this->urlPublica($pagina), PHP_URL_PATH)] = true;
+            }
+        }
+
+        return isset($this->rutasPublicadas[$ruta]);
+    }
+
+    /**
+     * @param  array<mixed>  $imagenes
+     * @return list<array{medio: array<string, mixed>, pie: string|null}>
+     */
+    private function imagenesGaleria(array $imagenes): array
+    {
+        $resultado = [];
+
+        foreach ($imagenes as $imagen) {
+            $medio = is_array($imagen) && is_int($imagen['medio_id'] ?? null) ? $this->medios->porId($imagen['medio_id']) : null;
+
+            if ($medio === null || $medio['tipo'] !== 'imagen') {
+                continue;
+            }
+
+            $resultado[] = ['medio' => $medio, 'pie' => is_string($imagen['pie'] ?? null) ? $imagen['pie'] : null];
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * @param  array<mixed>  $pasos
+     * @return list<array{titulo: string, texto: string}>
+     */
+    private function pasos(array $pasos): array
+    {
+        $resultado = [];
+
+        foreach ($pasos as $paso) {
+            if (is_array($paso) && is_string($paso['titulo'] ?? null) && is_string($paso['texto'] ?? null)) {
+                $resultado[] = ['titulo' => $paso['titulo'], 'texto' => $paso['texto']];
+            }
+        }
+
+        return $resultado;
+    }
+
+    /**
+     * Métodos de envío activos que la tienda realmente ofrece: recoger en tienda (sin costo) y paquetería con al
+     * menos una tarifa activa en una zona activa. El costo «desde» es la tarifa menor y el plazo, el rango de días
+     * capturado en las tarifas; null si no hay dato (nunca se inventan).
+     *
+     * @return list<array{id: int, nombre: string, descripcion: string|null, tipo: string, costoDesdeCentavos: int|null, tiempo: string|null}>
+     */
+    public function metodosEnvio(): array
+    {
+        $metodos = MetodoEnvio::query()->where('activo', true)
+            ->with(['zonas' => fn ($zonas) => $zonas->where('activo', true)->with(['tarifas' => fn ($tarifas) => $tarifas->where('activo', true)])])
+            ->orderBy('orden')->orderBy('id')->get();
+
+        $resultado = [];
+
+        foreach ($metodos as $metodo) {
+            $tarifas = $metodo->zonas->flatMap(fn (ZonaEnvio $zona) => $zona->tarifas);
+
+            if ($metodo->tipo === TipoMetodoEnvio::Paqueteria && $tarifas->isEmpty()) {
+                continue;
+            }
+
+            $minimos = $tarifas->map(fn (TarifaEnvio $tarifa): ?int => $tarifa->dias_entrega_minimo ?? $tarifa->dias_entrega_maximo)->filter(fn (?int $dias): bool => $dias !== null);
+            $maximos = $tarifas->map(fn (TarifaEnvio $tarifa): ?int => $tarifa->dias_entrega_maximo ?? $tarifa->dias_entrega_minimo)->filter(fn (?int $dias): bool => $dias !== null);
+            $esPaqueteria = $metodo->tipo === TipoMetodoEnvio::Paqueteria;
+
+            $resultado[] = [
+                'id' => $metodo->id,
+                'nombre' => $metodo->nombre,
+                'descripcion' => $metodo->descripcion,
+                'tipo' => $metodo->tipo->value,
+                'costoDesdeCentavos' => $esPaqueteria ? (int) $tarifas->min('costo_centavos') : 0,
+                'tiempo' => $esPaqueteria && $minimos->isNotEmpty() ? self::plazo((int) $minimos->min(), (int) $maximos->max()) : null,
+            ];
+        }
+
+        return $resultado;
+    }
+
+    private static function plazo(int $minimo, int $maximo): string
+    {
+        if ($minimo !== $maximo) {
+            return "{$minimo} a {$maximo} días hábiles";
+        }
+
+        return $maximo === 1 ? '1 día hábil' : "{$maximo} días hábiles";
     }
 
     /**
@@ -348,6 +517,12 @@ class SerializadorContenido
             foreach (['medio_id', 'medio_respaldo_id'] as $campo) {
                 if (is_int($seccion['datos'][$campo] ?? null)) {
                     $ids[] = $seccion['datos'][$campo];
+                }
+            }
+
+            foreach (is_array($seccion['datos']['imagenes'] ?? null) ? $seccion['datos']['imagenes'] : [] as $imagen) {
+                if (is_array($imagen) && is_int($imagen['medio_id'] ?? null)) {
+                    $ids[] = $imagen['medio_id'];
                 }
             }
         }

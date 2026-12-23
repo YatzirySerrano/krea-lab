@@ -23,10 +23,20 @@ final class EsquemaSecciones
 
     public const int MAXIMO_PRODUCTOS = 24;
 
+    /** Campos de cada imagen de la galería. */
+    public const array CAMPOS_IMAGEN_GALERIA = ['medio_id', 'pie'];
+
+    /** Campos de cada paso de la sección de personalización. */
+    public const array CAMPOS_PASO = ['titulo', 'texto'];
+
+    public const int MAXIMO_IMAGENES_GALERIA = 5;
+
+    public const int MAXIMO_PASOS = 6;
+
     /**
      * Campos permitidos por tipo y si son un enlace (para validar sus subcampos).
      *
-     * @return array<string, 'texto'|'enlace'|'medio'|'entero'|'lista'|'booleano'>
+     * @return array<string, 'texto'|'enlace'|'medio'|'entero'|'lista'|'booleano'|'imagenes'|'pasos'>
      */
     public static function campos(TipoSeccion $tipo): array
     {
@@ -42,6 +52,9 @@ final class EsquemaSecciones
             TipoSeccion::Preguntas => ['titulo' => 'texto', 'categoria' => 'texto'],
             TipoSeccion::Llamado => ['titulo' => 'texto', 'texto' => 'texto', 'cta_primario' => 'enlace', 'cta_secundario' => 'enlace'],
             TipoSeccion::TextoLargo => ['titulo' => 'texto', 'markdown' => 'texto'],
+            TipoSeccion::Galeria => ['titulo' => 'texto', 'texto' => 'texto', 'imagenes' => 'imagenes', 'barrido_laser' => 'booleano'],
+            TipoSeccion::Personalizacion => ['titulo' => 'texto', 'texto' => 'texto', 'pasos' => 'pasos', 'medio_id' => 'medio', 'cta_primario' => 'enlace', 'cta_secundario' => 'enlace'],
+            TipoSeccion::Envios => ['titulo' => 'texto', 'texto' => 'texto', 'enlace' => 'enlace'],
         };
     }
 
@@ -109,6 +122,28 @@ final class EsquemaSecciones
                 $p('titulo') => $texto(160),
                 $p('markdown') => $texto(20000, true),
             ],
+            TipoSeccion::Galeria => [
+                $p('titulo') => $texto(160),
+                $p('texto') => $texto(600),
+                $p('imagenes') => ['required', 'array', 'min:1', 'max:'.self::MAXIMO_IMAGENES_GALERIA],
+                $p('imagenes.*') => ['array'],
+                $p('imagenes.*.medio_id') => ['required', 'integer', 'distinct', Rule::exists('archivos_medios', 'id')->where('tipo', TipoMultimedia::Imagen->value)],
+                $p('imagenes.*.pie') => $texto(200),
+                $p('barrido_laser') => ['boolean'],
+            ],
+            TipoSeccion::Personalizacion => [
+                $p('titulo') => $texto(160, true),
+                $p('texto') => $texto(600),
+                $p('pasos') => ['required', 'array', 'min:1', 'max:'.self::MAXIMO_PASOS],
+                $p('pasos.*') => ['array'],
+                $p('pasos.*.titulo') => $texto(80, true),
+                $p('pasos.*.texto') => $texto(400, true),
+                $p('medio_id') => $imagen(),
+            ],
+            TipoSeccion::Envios => [
+                $p('titulo') => $texto(160, true),
+                $p('texto') => $texto(800),
+            ],
         };
 
         foreach (self::campos($tipo) as $campo => $clase) {
@@ -147,6 +182,22 @@ final class EsquemaSecciones
                     }
                 }
             }
+
+            $permitidosElemento = match ($campos[$clave]) {
+                'imagenes' => self::CAMPOS_IMAGEN_GALERIA,
+                'pasos' => self::CAMPOS_PASO,
+                default => null,
+            };
+
+            if ($permitidosElemento !== null && is_array($valor)) {
+                foreach ($valor as $indice => $elemento) {
+                    foreach (is_array($elemento) ? array_keys($elemento) : [] as $subclave) {
+                        if (! in_array($subclave, $permitidosElemento, true)) {
+                            $sobrantes[] = "{$clave}.{$indice}.{$subclave}";
+                        }
+                    }
+                }
+            }
         }
 
         return $sobrantes;
@@ -171,6 +222,8 @@ final class EsquemaSecciones
                 'booleano' => filter_var($valor, FILTER_VALIDATE_BOOLEAN),
                 'lista' => is_array($valor) ? array_values(array_map('intval', array_filter($valor, 'is_numeric'))) : [],
                 'enlace' => self::normalizarEnlace($valor),
+                'imagenes' => self::normalizarImagenes($valor),
+                'pasos' => self::normalizarPasos($valor),
             };
         }
 
@@ -197,6 +250,54 @@ final class EsquemaSecciones
         }
 
         return $normalizados;
+    }
+
+    /**
+     * Imágenes de la galería: solo elementos con medio, en orden y sin repetir (máximo 5).
+     *
+     * @return list<array{medio_id: int, pie: string|null}>
+     */
+    private static function normalizarImagenes(mixed $valor): array
+    {
+        $imagenes = [];
+
+        foreach (is_array($valor) ? $valor : [] as $elemento) {
+            if (! is_array($elemento) || ! is_numeric($elemento['medio_id'] ?? null)) {
+                continue;
+            }
+
+            $medio = (int) $elemento['medio_id'];
+
+            if (in_array($medio, array_column($imagenes, 'medio_id'), true)) {
+                continue;
+            }
+
+            $pie = is_string($elemento['pie'] ?? null) ? trim($elemento['pie']) : '';
+            $imagenes[] = ['medio_id' => $medio, 'pie' => $pie === '' ? null : $pie];
+        }
+
+        return array_slice($imagenes, 0, self::MAXIMO_IMAGENES_GALERIA);
+    }
+
+    /**
+     * Pasos de personalización: solo los que tienen título y texto (máximo 6).
+     *
+     * @return list<array{titulo: string, texto: string}>
+     */
+    private static function normalizarPasos(mixed $valor): array
+    {
+        $pasos = [];
+
+        foreach (is_array($valor) ? $valor : [] as $elemento) {
+            $titulo = is_array($elemento) && is_string($elemento['titulo'] ?? null) ? trim($elemento['titulo']) : '';
+            $texto = is_array($elemento) && is_string($elemento['texto'] ?? null) ? trim($elemento['texto']) : '';
+
+            if ($titulo !== '' && $texto !== '') {
+                $pasos[] = ['titulo' => $titulo, 'texto' => $texto];
+            }
+        }
+
+        return array_slice($pasos, 0, self::MAXIMO_PASOS);
     }
 
     /**

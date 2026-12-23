@@ -23,7 +23,7 @@ class PublicarPagina
         private readonly RegistradorAuditoria $auditoria,
     ) {}
 
-    public function publicar(PaginaContenido $pagina, User $actor): void
+    public function publicar(PaginaContenido $pagina, ?User $actor): void
     {
         DB::transaction(function () use ($pagina, $actor): void {
             $pagina = PaginaContenido::query()->lockForUpdate()->findOrFail($pagina->id);
@@ -41,7 +41,7 @@ class PublicarPagina
                 'contenido_publicado' => $instantanea,
                 'huella_publicada' => $huella,
                 'publicada_en' => now(),
-                'publicada_por' => $actor->id,
+                'publicada_por' => $actor?->id,
             ])->save();
 
             $this->auditoria->registrar(

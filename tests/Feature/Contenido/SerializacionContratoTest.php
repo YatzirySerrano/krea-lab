@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\SuperficieSeccion;
+use App\Enums\TipoMetodoEnvio;
 use App\Enums\TipoSeccion;
 use App\Models\ArchivoMedio;
 use App\Models\Coleccion;
 use App\Models\EscenaProceso;
 use App\Models\LineaNegocio;
+use App\Models\MetodoEnvio;
 use App\Models\PaginaContenido;
 use App\Models\PreguntaFrecuente;
 use App\Models\Producto;
@@ -31,7 +33,29 @@ dataset('claves del contrato', [
     'preguntas' => ['preguntas', ['titulo', 'preguntas']],
     'llamado' => ['llamado', ['titulo', 'texto', 'ctaPrimario', 'ctaSecundario']],
     'texto_largo' => ['texto_largo', ['titulo', 'html']],
+    'galeria' => ['galeria', ['titulo', 'texto', 'imagenes', 'barridoLaser']],
+    'personalizacion' => ['personalizacion', ['titulo', 'texto', 'pasos', 'medio', 'ctaPrimario', 'ctaSecundario']],
+    'envios' => ['envios', ['titulo', 'texto', 'metodos', 'enlace']],
 ]);
+
+/**
+ * Las secciones que dependen de contenido vivo se omiten si queda vacío: crea lo mínimo para que se serialicen.
+ *
+ * @return array<string, mixed>
+ */
+function datosConReferencias(TipoSeccion $tipo): array
+{
+    return match ($tipo) {
+        TipoSeccion::IndiceLineas => tap([], fn () => LineaNegocio::factory()->publica()->create()),
+        TipoSeccion::Proceso => tap([], fn () => EscenaProceso::factory()->create()),
+        TipoSeccion::Productos => tap([], fn () => VarianteProducto::factory()->create(['producto_id' => Producto::factory()->publicado()->create(['destacado' => true])])),
+        TipoSeccion::Colecciones => tap([], fn () => Coleccion::factory()->create(['visible' => true, 'destacada' => true])),
+        TipoSeccion::Preguntas => tap([], fn () => PreguntaFrecuente::factory()->create()),
+        TipoSeccion::Galeria => ['imagenes' => [['medio_id' => ArchivoMedio::factory()->create()->id, 'pie' => null]]],
+        TipoSeccion::Envios => tap([], fn () => MetodoEnvio::query()->forceCreate(['nombre' => 'Recoger', 'clave' => 'recoger', 'tipo' => TipoMetodoEnvio::RecogerEnTienda, 'activo' => true, 'orden' => 0])),
+        default => [],
+    };
+}
 
 test('every section type serializes to the exact contract shape', function (string $tipo, array $claves) {
     $tipoSeccion = TipoSeccion::from($tipo);
@@ -41,7 +65,7 @@ test('every section type serializes to the exact contract shape', function (stri
         'variante' => $tipoSeccion->variantes()[0],
         'superficie' => SuperficieSeccion::Agua,
         'efectos' => ['revelado' => true, 'escena3d' => true, 'fijar' => true],
-        'datos' => EsquemaSecciones::normalizar($tipoSeccion, []),
+        'datos' => EsquemaSecciones::normalizar($tipoSeccion, datosConReferencias($tipoSeccion)),
     ]);
 
     $serializada = app(SerializadorContenido::class)->pagina($pagina->refresh(), vistaPrevia: true)['secciones'][0];

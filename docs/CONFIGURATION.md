@@ -64,3 +64,29 @@ Textos, imágenes, líneas de negocio, escenas del proceso, preguntas frecuentes
 (instantánea); las páginas legales requieren aprobación de la versión publicada (`contenido.legales.aprobar`) y
 mientras tanto muestran un aviso y no se indexan. `ContenidoSeeder` crea solo estructura en borrador con textos
 marcados como pendientes.
+
+### Secciones editoriales y pie de página
+
+- Tipos de sección adicionales: `galeria` (1 a 5 imágenes con pie; variantes `mosaico`/`franja`; efecto `parallax`
+  y barrido láser opcional), `personalizacion` (pasos editables, imagen y dos botones; `pasos`/`dividida`) y `envios`
+  (texto y enlace; los métodos se toman en vivo de los métodos de envío **activos** con tarifa, con costo «desde» y
+  plazo solo si están capturados). Las secciones que dependen de contenido vivo (productos, colecciones, líneas,
+  escenas, preguntas, galería, envíos) no se muestran si quedan vacías, y un botón hacia una página del CMS no
+  publicada se oculta.
+- Pie de página (`tienda.pie`): grupo `pie_pagina` (`/admin/configuracion/pie_pagina`, permisos
+  `contenido.paginas.consultar`/`editar`) con descripción y leyenda; correo, teléfono y horario salen de «Datos de la
+  empresa». Las columnas se generan con catálogo, cuenta y páginas publicadas (las legales solo si están aprobadas).
+
+### Publicación inicial (`php artisan krea:publicar-contenido-inicial [--dry-run]`)
+
+- Crea la estructura que falte, importa las fotografías de `database/seeders/medios/` a la biblioteca (mismo servicio
+  de optimización: variantes WebP y `srcset`), crea las escenas del proceso si no hay ninguna y redacta las líneas de
+  negocio que sigan con el resumen provisional.
+- Solo reemplaza y publica páginas **intactas desde el seeder** (borrador, nunca publicadas, sin SEO y con las mismas
+  secciones). Nunca toca páginas editadas o publicadas ni configuraciones. Es idempotente y se audita.
+- Quedan en borrador: legales, «Nuestra historia», preguntas frecuentes y corte láser. Contacto, envíos y formas de
+  pago se publican solo si hay canal de contacto, métodos de envío con tarifa o métodos de pago habilitados.
+- En `local`, `DatabaseSeeder` lo ejecuta (`ContenidoInicialSeeder`). En otros entornos se ejecuta a mano.
+- Las fotografías son de stock (Unsplash/Pexels, créditos en `database/seeders/medios/CREDITOS.md`), ilustran procesos
+  y no trabajos de KREA LAB. Se reemplazan desde el ERP: subir la foto propia en Tienda en línea → Medios y
+  elegirla en la sección, línea o escena; un archivo en uso no se puede eliminar hasta desasignarlo.

@@ -1,0 +1,145 @@
+[
+    {
+        "archivo": "impresion-boquilla.webp",
+        "alt": "Boquilla de una impresora 3D depositando filamento rojo sobre la cama de impresión, con fondo oscuro",
+        "foco_x": 68,
+        "foco_y": 68,
+        "credito": "Foto: Christian Englmeier / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/drTIJgAc58w",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "impresion-capas.webp",
+        "alt": "Pieza cilíndrica recién impresa en 3D con las capas de filamento visibles, bajo el cabezal de la impresora",
+        "foco_x": 53,
+        "foco_y": 70,
+        "credito": "Foto: Jakub Zerdzicki / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/3d-printing-filament-19835322/",
+        "ancho": 2400,
+        "alto": 1659
+    },
+    {
+        "archivo": "impresion-piezas.webp",
+        "alt": "Mano retirando con una espátula piezas impresas en 3D de color naranja de la cama de impresión",
+        "foco_x": 55,
+        "foco_y": 45,
+        "credito": "Foto: Jakub Zerdzicki / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/hand-over-3d-printer-17509941/",
+        "ancho": 2400,
+        "alto": 1601
+    },
+    {
+        "archivo": "impresora-3d.webp",
+        "alt": "Cabezal de una impresora 3D imprimiendo una serie de piezas pequeñas en un taller",
+        "foco_x": 55,
+        "foco_y": 65,
+        "credito": "Foto: Jakub Zerdzicki / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/close-up-of-a-3d-printer-20552667/",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "filamento-bobinas.webp",
+        "alt": "Bobinas de filamento verde y naranja para impresión 3D montadas en un soporte",
+        "foco_x": 65,
+        "foco_y": 50,
+        "credito": "Foto: Jakub Żerdzicki / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/MzLDrWp3NYc",
+        "ancho": 2400,
+        "alto": 1601
+    },
+    {
+        "archivo": "grabado-laser-madera.webp",
+        "alt": "Cabezal de grabado láser marcando letras sobre la cara superior de un bloque de madera",
+        "foco_x": 54,
+        "foco_y": 48,
+        "credito": "Foto: seojin lim / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/elzG-eRItgQ",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "grabado-laser-detalle.webp",
+        "alt": "Manos sosteniendo una lámina de madera con una cuadrícula de prueba de grabado láser en distintas intensidades",
+        "foco_x": 50,
+        "foco_y": 45,
+        "credito": "Foto: seojin lim / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/SJfyn0cSnhs",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "maquina-laser.webp",
+        "alt": "Cabezal y estructura de una máquina de corte y grabado láser sobre la mesa de trabajo",
+        "foco_x": 51,
+        "foco_y": 58,
+        "credito": "Foto: Alex Gallegos / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/VrxdSv0xDJs",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "corte-laser.webp",
+        "alt": "Boquilla de una cortadora láser recorriendo el borde de una lámina de MDF",
+        "foco_x": 49,
+        "foco_y": 50,
+        "credito": "Foto: Jonathan Castañeda / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/bY812uTZbT8",
+        "ancho": 2400,
+        "alto": 1350
+    },
+    {
+        "archivo": "diseno-boceto.webp",
+        "alt": "Manos trazando un plano técnico con regla y plumón sobre papel blanco",
+        "foco_x": 50,
+        "foco_y": 62,
+        "credito": "Foto: SHVETS production / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/close-up-photo-of-person-drawing-lines-on-paper-with-ruler-and-pen-9052535/",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "acabado-manual.webp",
+        "alt": "Manos lijando a mano el borde de una pieza sobre una base de corte",
+        "foco_x": 45,
+        "foco_y": 50,
+        "credito": "Foto: Anna Tarazevich / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/person-wearing-gold-ring-holding-brown-and-green-plastic-pack-5963181/",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "personalizacion-pieza.webp",
+        "alt": "Estuche redondo de madera con una frase y un corazón grabados con láser",
+        "foco_x": 58,
+        "foco_y": 45,
+        "credito": "Foto: Andy Holmes / Unsplash",
+        "licencia": "Unsplash License",
+        "origen": "https://unsplash.com/photos/XaQ-aaMJKgc",
+        "ancho": 2400,
+        "alto": 1600
+    },
+    {
+        "archivo": "taller-herramientas.webp",
+        "alt": "Manos lijando una pieza de madera en un banco de taller con herramientas de carpintería",
+        "foco_x": 45,
+        "foco_y": 55,
+        "credito": "Foto: Anna Shvets / Pexels",
+        "licencia": "Pexels License",
+        "origen": "https://www.pexels.com/photo/crop-artisan-polishing-wooden-board-5711885/",
+        "ancho": 2400,
+        "alto": 1600
+    }
+]

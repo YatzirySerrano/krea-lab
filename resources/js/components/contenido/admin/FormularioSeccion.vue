@@ -23,7 +23,8 @@ import {
     ETIQUETAS_VARIANTES,
     FUENTES_PRODUCTOS,
 } from './camposSeccion';
-import type { CampoSeccion } from './camposSeccion';
+import type { CampoSeccion, ElementoLista } from './camposSeccion';
+import ListaElementosSeccion from './ListaElementosSeccion.vue';
 import SeleccionMultiple from './SeleccionMultiple.vue';
 import SelectorMedio from './SelectorMedio.vue';
 
@@ -43,7 +44,28 @@ const props = defineProps<{
 
 const emit = defineEmits<{ guardada: [] }>();
 
-type ValorCampo = string | boolean | number[] | EnlaceDatos;
+type ValorCampo = string | boolean | number[] | EnlaceDatos | ElementoLista[];
+
+function elementosIniciales(
+    campo: CampoSeccion,
+    dato: unknown,
+): ElementoLista[] {
+    if (!Array.isArray(dato)) {
+        return [];
+    }
+
+    return dato.map((elemento: Record<string, unknown>) =>
+        campo.clase === 'imagenes'
+            ? {
+                  a: elemento.medio_id == null ? '' : String(elemento.medio_id),
+                  b: typeof elemento.pie === 'string' ? elemento.pie : '',
+              }
+            : {
+                  a: typeof elemento.titulo === 'string' ? elemento.titulo : '',
+                  b: typeof elemento.texto === 'string' ? elemento.texto : '',
+              },
+    );
+}
 
 const campos = computed<CampoSeccion[]>(
     () => CAMPOS_SECCION[props.tipo.valor] ?? [],
@@ -59,6 +81,9 @@ function valorInicial(campo: CampoSeccion, dato: unknown): ValorCampo {
         case 'productos':
         case 'colecciones':
             return Array.isArray(dato) ? dato.map(Number) : [];
+        case 'imagenes':
+        case 'pasos':
+            return elementosIniciales(campo, dato);
         case 'booleano':
             return dato === true;
         case 'fuente':
@@ -144,7 +169,28 @@ function enlace(clave: string): EnlaceDatos {
 function lista(clave: string): number[] {
     const valor = valores[clave];
 
-    return Array.isArray(valor) ? valor : [];
+    return Array.isArray(valor) ? (valor as number[]) : [];
+}
+
+function elementos(clave: string): ElementoLista[] {
+    const valor = valores[clave];
+
+    return Array.isArray(valor) ? (valor as ElementoLista[]) : [];
+}
+
+function serializarElementos(campo: CampoSeccion): Record<string, unknown>[] {
+    return elementos(campo.clave)
+        .filter(
+            (elemento) => elemento.a.trim() !== '' || elemento.b.trim() !== '',
+        )
+        .map((elemento) =>
+            campo.clase === 'imagenes'
+                ? {
+                      medio_id: elemento.a === '' ? null : Number(elemento.a),
+                      pie: elemento.b.trim() === '' ? null : elemento.b.trim(),
+                  }
+                : { titulo: elemento.a.trim(), texto: elemento.b.trim() },
+        );
 }
 
 function serializar(): Record<string, unknown> {
@@ -169,6 +215,10 @@ function serializar(): Record<string, unknown> {
             case 'productos':
             case 'colecciones':
                 datos[campo.clave] = aplica ? lista(campo.clave) : [];
+                break;
+            case 'imagenes':
+            case 'pasos':
+                datos[campo.clave] = serializarElementos(campo);
                 break;
             case 'booleano':
                 datos[campo.clave] = valor === true;
@@ -304,6 +354,8 @@ function guardar(): void {
                             'markdown',
                             'productos',
                             'colecciones',
+                            'imagenes',
+                            'pasos',
                         ].includes(campo.clase)
                             ? 'sm:col-span-2'
                             : undefined
@@ -406,6 +458,21 @@ function guardar(): void {
                                 : opciones?.colecciones
                         "
                         :maximo="campo.clase === 'productos' ? 24 : 12"
+                        :described-by="describedBy"
+                    />
+                    <ListaElementosSeccion
+                        v-else-if="
+                            campo.clase === 'imagenes' ||
+                            campo.clase === 'pasos'
+                        "
+                        :model-value="elementos(campo.clave)"
+                        @update:model-value="(v) => (valores[campo.clave] = v)"
+                        :clase="campo.clase"
+                        :clave="campo.clave"
+                        :maximo-elementos="campo.maximoElementos ?? 5"
+                        :maximo-texto="campo.maximo ?? 200"
+                        :medios="opciones?.medios"
+                        :errores="errores"
                         :described-by="describedBy"
                     />
                     <Input
